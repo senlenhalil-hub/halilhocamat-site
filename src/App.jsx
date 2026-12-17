@@ -53,16 +53,66 @@ import {
 } from './lib/supabase';
 
 const WIZARD_OPTIONS = {
-  grade: ['6. Sınıf', '7. Sınıf', '8. Sınıf (LGS)', '9. Sınıf', '10. Sınıf'],
+  grade: [
+    '3. Sınıf',
+    '4. Sınıf',
+    '5. Sınıf',
+    '6. Sınıf',
+    '7. Sınıf',
+    '8. Sınıf (LGS)',
+    '9. Sınıf',
+    '10. Sınıf',
+    '11. Sınıf',
+    '12. Sınıf (YKS)',
+  ],
   goal: [
     'Okul Yazılılarında Yüksek Not',
-    'LGS Yeni Nesil Hazırlık',
+    'LGS / YKS Yeni Nesil Hazırlık',
     'Temel Eksikleri Kapatma',
     'Soru Hızı & Derece Hedefi',
   ],
-  level: ['Temelden Destek Gerekiyor', 'Orta Seviye (İstikrar Lazım)', 'İyi Seviye (İleri Hedef)'],
+  level: [
+    'Temelden Destek Gerekiyor',
+    'Orta Seviye (İstikrar Lazım)',
+    'İyi Seviye (İleri Hedef)',
+  ],
   mode: ['Adana Yüz Yüze Birebir', 'Türkiye Geneli Online (Tablet Ekranlı)'],
 };
+
+const CLASS_HIGHLIGHTS = [
+  {
+    grade: '4. Sınıf',
+    url: 'https://www.instagram.com/s/aGlnaGxpZ2h0OjE4MDYyMzAyODk1MTExMjM3?story_media_id=3631557163350498484&cnvx=ZnRvOTE4ZTBxaWQz',
+  },
+  {
+    grade: '5. Sınıf',
+    url: 'https://www.instagram.com/s/aGlnaGxpZ2h0OjE4MDY2MjEzNDMxMDU0ODQ1?story_media_id=3703224490873377752&dmpr=aW8yeXU3cGZhYjIx',
+  },
+  {
+    grade: '6. Sınıf',
+    url: 'https://www.instagram.com/s/aGlnaGxpZ2h0OjE4MDgxNDgzNTQ3Nzc1ODgy?story_media_id=3635055809434031887&jplx=MWhzMmxvM21sYzJtdw==',
+  },
+  {
+    grade: '7. Sınıf',
+    url: 'https://www.instagram.com/s/aGlnaGxpZ2h0OjE4MDczMjI5NTEyOTE2NDU4?story_media_id=3632234574710929274&knvt=NmJsaTM5eHdiMTRh',
+  },
+  {
+    grade: '8. Sınıf',
+    url: 'https://www.instagram.com/s/aGlnaGxpZ2h0OjE4MDUzMDMxMDg2MDYzOTcw?story_media_id=3631034987216227692&gwpx=dDYyN3ZwYjh5aXZl',
+  },
+  {
+    grade: '9. Sınıf',
+    url: 'https://www.instagram.com/s/aGlnaGxpZ2h0OjE4MDY2OTk3Nzk5MDQ4ODg1?story_media_id=3645368935236912048&lqvp=NTI0cGVwZWJlcDZh',
+  },
+  {
+    grade: '10. Sınıf',
+    url: 'https://www.instagram.com/s/aGlnaGxpZ2h0OjE4NTA1MzU4ODEyMDU2MDkx?story_media_id=3632466537455630965&jplx=MTdvMHQxcGJ3Mzcycw==',
+  },
+  {
+    grade: '12. Sınıf',
+    url: 'https://www.instagram.com/s/aGlnaGxpZ2h0OjE4MDk2NjQ1OTc5NTYxODkx?story_media_id=3636700205267251515&avpt=MWU3M2NocWxmcWM4cg==',
+  },
+];
 
 function buildWhatsAppUrl(number, message) {
   const clean = String(number || '').replace(/\D/g, '');
@@ -71,24 +121,63 @@ function buildWhatsAppUrl(number, message) {
 }
 
 function getRecommendation(answers) {
-  const isLgs = answers.grade?.includes('8. Sınıf') || answers.goal?.includes('LGS');
-  const isFoundation = answers.level?.includes('Temelden');
+  const grade = answers.grade || '';
+  const goal = answers.goal || '';
+  const level = answers.level || '';
 
-  const frequency = isLgs || isFoundation ? 'Haftada 2 Gün (2 + 2 Saat)' : 'Haftada 1–2 Gün (Blok Ders)';
-  const focus = isLgs
+  const isPrimary = grade.includes('3. Sınıf') || grade.includes('4. Sınıf');
+  const isLgs = grade.includes('8. Sınıf') || goal.includes('LGS');
+  const isYks = grade.includes('12. Sınıf') || goal.includes('YKS');
+  const isHighSchool =
+    grade.includes('9. Sınıf') ||
+    grade.includes('10. Sınıf') ||
+    grade.includes('11. Sınıf') ||
+    grade.includes('12. Sınıf');
+
+  const isFoundation = level.includes('Temelden');
+  const isAdvanced = level.includes('İyi Seviye');
+
+  let frequency = 'Haftada 4 Saat (2 Saat Konu + 2 Saat Soru)';
+  let splitSummary = '2 saat konu anlatımı + 2 saat soru çözümü';
+  let levelNote =
+    'Konu anlatımı ve soru çözümünü dengeli ilerleterek istikrarlı bir çalışma düzeni ve kalıcı öğrenme sağlanır.';
+
+  if (isFoundation) {
+    frequency = 'Haftada 4 Saat (3 Saat Konu + 1 Saat Soru)';
+    splitSummary = '3 saat konu anlatımı + 1 saat soru çözümü';
+    levelNote =
+      'Öncelikle eksik temel kazanımlar adım adım oturtulur, ardından rehberli soru çözümü ve düzenli ödevlerle özgüven kazandırılır.';
+  } else if (isAdvanced) {
+    frequency = 'Haftada 4 Saat (1 Saat Konu + 3 Saat Soru)';
+    splitSummary = '1 saat konu anlatımı + 3 saat soru çözümü';
+    levelNote =
+      'Kısa ve nokta atışı konu özeti sonrası ağırlıklı olarak seçici, yeni nesil ve farklı yayınlardan karma soru çözümleriyle hız ve net artırılır.';
+  }
+
+  const gradeFocus = isLgs
     ? 'LGS yeni nesil soru çözüm stratejileri, zaman yönetimi ve düzenli deneme analizi'
-    : isFoundation
-      ? 'Eksik kazanımları tespit edip temeli sağlamlaştırma ve özgüven kazandırma'
-      : 'Okul müfredatına paralel ilerleme, yazılı provası ve farklı yayınlardan karma soru pratiği';
+    : isYks
+      ? 'TYT–AYT Matematik & Geometri konu bütünlüğü, hız kazanımı ve sınav provası'
+      : isPrimary
+        ? 'Matematiği sevdirerek temel işlem becerisi, mantık yürütme ve sağlam okul temeli oluşturma'
+        : isHighSchool
+          ? 'Lise Matematik & Geometri müfredatına paralel ilerleme, yazılı hazırlığı ve sınav temeli'
+          : 'Okul müfredatına paralel ilerleme, yazılı provası ve yeni nesil soru alışkanlığı kazanma';
+
+  const focus = `${gradeFocus}. Seviye dağılımı (${splitSummary}): ${levelNote}`;
 
   const roadmap = [
-    '1. Hafta: Tanışma, seviye tespiti ve öğrenciye özel çalışma planının çıkarılması',
-    '2. Hafta: Tablet & mobil kütüphane üzerinden temel mantık ve kazanım soruları',
-    '3. Hafta: Farklı yayınevlerinden karma & yeni nesil soru tipleriyle pekiştirme',
-    '4. Hafta: Mini tarama testi, yanlış analizi ve Veli Takip Ekranı üzerinden gelişim raporu',
+    `1. Hafta: Tanışma, seviye tespiti ve ${grade} düzeyine özel haftalık 4 saatlik planın çıkarılması`,
+    isFoundation
+      ? '2. Hafta: 3 saat detaylı temel konu anlatımı + 1 saat kazanım soruları ve pekiştirme ödevleri'
+      : isAdvanced
+        ? '2. Hafta: 1 saat kritik konu özeti + 3 saat farklı yayınevlerinden seçici ve yeni nesil soru çözümü'
+        : '2. Hafta: 2 saat konu anlatımı + 2 saat tablet ve mobil kütüphane üzerinden karma soru pratiği',
+    '3. Hafta: Yayınevlerinden detaylı soru çözümü, ek kaynak kitap üzerinden ödev takibi ve eksik kapatma',
+    '4. Hafta: Mini tarama testi, yanlış analizi ve Veli Takip Ekranı üzerinden güncel gelişim raporu',
   ];
 
-  return { frequency, focus, roadmap };
+  return { frequency, splitSummary, focus, roadmap };
 }
 
 function ScoreChart({ scores, maxScore = 100, unit = 'Puan' }) {
@@ -165,7 +254,6 @@ function ScoreChart({ scores, maxScore = 100, unit = 'Puan' }) {
 }
 
 export default function App() {
-  // Route detection: /link or #link opens Instagram Bio view; /yonetim or #yonetim opens Admin login
   const detectInitialView = () => {
     const path = window.location.pathname.toLowerCase();
     const hash = window.location.hash.toLowerCase();
@@ -278,7 +366,6 @@ export default function App() {
       setShowAdminModal(true);
     }
 
-    // Live Realtime sync when Supabase is connected
     let channel = null;
     if (supabase) {
       channel = supabase
@@ -630,6 +717,30 @@ export default function App() {
               </div>
             </div>
 
+            {/* Sınıf Bazlı Öne Çıkanlar */}
+            <div className="pt-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2 px-1">
+                Sınıf Bazlı Öne Çıkanlar
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {CLASS_HIGHLIGHTS.map((item) => (
+                  <a
+                    key={item.grade}
+                    href={item.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-between rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-3.5 py-2.5 text-xs font-bold transition"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Instagram className="w-3.5 h-3.5 text-pink-400 shrink-0" />
+                      <span>{item.grade}</span>
+                    </span>
+                    <ExternalLink className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                  </a>
+                ))}
+              </div>
+            </div>
+
             <a
               href={settings.instagramUrl}
               target="_blank"
@@ -938,7 +1049,7 @@ export default function App() {
             </h1>
 
             <p className="text-slate-300 text-base sm:text-lg leading-relaxed max-w-2xl">
-              {settings.grades} için birebir <strong>Matematik & Geometri</strong> özel dersleri. Öğrencilerin bakış
+              3 – 12. Sınıflar için birebir <strong>Matematik & Geometri</strong> özel dersleri. Öğrencilerin bakış
               açısıyla, teknolojiden faydalanarak ve yayınevlerinin mobil kütüphaneleriyle her soru tipine eksiksiz
               hazırlık.
             </p>
@@ -997,7 +1108,7 @@ export default function App() {
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div className="rounded-2xl bg-slate-950/50 border border-white/10 p-3.5">
                   <div className="text-slate-400">Ders Seviyeleri</div>
-                  <div className="font-bold text-white mt-1">6 – 10. Sınıflar</div>
+                  <div className="font-bold text-white mt-1">3 – 12. Sınıflar</div>
                 </div>
                 <div className="rounded-2xl bg-slate-950/50 border border-white/10 p-3.5">
                   <div className="text-slate-400">Kaynak Avantajı</div>
@@ -1028,7 +1139,7 @@ export default function App() {
         </div>
       </section>
 
-      {/* About & Lesson Details (Exact Superprof Texts) */}
+      {/* About & Lesson Details */}
       <section id="hakkimda" className="max-w-6xl mx-auto px-4 py-16">
         <div className="grid md:grid-cols-2 gap-6">
           <div className="bg-white rounded-3xl border border-slate-200 p-7 sm:p-8 shadow-sm">
@@ -1068,7 +1179,7 @@ export default function App() {
         </div>
       </section>
 
-      {/* Video Clips (Instagram Reels Buttons) */}
+      {/* Video Clips & Class Highlights */}
       <section id="kesitler" className="bg-slate-900 text-white py-16">
         <div className="max-w-6xl mx-auto px-4">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
@@ -1078,7 +1189,7 @@ export default function App() {
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold mt-1">Derslerden Bazı Kesitler</h2>
               <p className="text-sm text-slate-300 mt-1">
-                Anlatım tarzımı ve soru çözüm yaklaşımımı kısa Reels videolarından hemen inceleyebilirsiniz.
+                Anlatım tarzımı ve soru çözüm yaklaşımımı kısa Reels videolarından ve sınıf bazlı öne çıkanlardan hemen inceleyebilirsiniz.
               </p>
             </div>
             <a
@@ -1120,6 +1231,42 @@ export default function App() {
               </a>
             ))}
           </div>
+
+          {/* Sınıf Bazlı Instagram Öne Çıkanlar */}
+          <div className="mt-10 pt-8 border-t border-white/10">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+              <div>
+                <h3 className="text-lg sm:text-xl font-extrabold text-white">
+                  Sınıf Bazlı Instagram Öne Çıkanlar
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Sınıf düzeyinizi seçerek o sınıfa ait ders paylaşımlarına ve içeriklere doğrudan ulaşabilirsiniz.
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {CLASS_HIGHLIGHTS.map((item) => (
+                <a
+                  key={item.grade}
+                  href={item.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group rounded-2xl bg-white/5 hover:bg-white/10 border border-white/15 hover:border-pink-400/50 p-4 flex items-center justify-between gap-2 transition"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-fuchsia-600 via-rose-500 to-amber-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
+                      <Instagram className="w-4 h-4 text-white" />
+                    </div>
+                    <div>
+                      <div className="font-extrabold text-sm text-white">{item.grade}</div>
+                      <div className="text-[11px] text-slate-400">Öne Çıkanlar</div>
+                    </div>
+                  </div>
+                  <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-white transition shrink-0" />
+                </a>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1136,7 +1283,7 @@ export default function App() {
                 Çocuğunuz İçin Hangi Program Uygun?
               </h2>
               <p className="text-sm text-slate-600 mt-1">
-                4 kısa soruyu seçin; size özel ders sıklığı ve 4 haftalık çalışma yol haritası anında oluşsun.
+                4 kısa soruyu seçin; sınıf ve seviyeye özel haftalık konu/soru dağılımı ile 4 haftalık çalışma yol haritası anında oluşsun.
               </p>
             </div>
             <button
@@ -1176,7 +1323,7 @@ export default function App() {
               {wizardStep === 0 && (
                 <div>
                   <h3 className="font-bold text-slate-900 mb-3">1. Öğrencimiz kaçıncı sınıfta?</h3>
-                  <div className="grid sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                     {WIZARD_OPTIONS.grade.map((opt) => (
                       <button
                         key={opt}
@@ -1282,7 +1429,7 @@ export default function App() {
                     </h3>
                   </div>
                   <span className="rounded-full bg-white border border-blue-200 px-4 py-1.5 text-xs font-extrabold text-blue-700">
-                    Önerilen Sıklık: {recommendation.frequency}
+                    {recommendation.frequency}
                   </span>
                 </div>
 
@@ -1302,7 +1449,7 @@ export default function App() {
                   <a
                     href={buildWhatsAppUrl(
                       settings.whatsappNumber,
-                      `Merhaba ${settings.teacherName} Hocam, web sitenizdeki program analizini doldurdum:\n• Sınıf: ${wizardAnswers.grade}\n• Hedef: ${wizardAnswers.goal}\n• Seviye: ${wizardAnswers.level}\n• Ders Türü: ${wizardAnswers.mode}\nÖnerilen program hakkında detaylı bilgi alabilir miyim?`
+                      `Merhaba ${settings.teacherName} Hocam, web sitenizdeki program analizini doldurdum:\n• Sınıf: ${wizardAnswers.grade}\n• Hedef: ${wizardAnswers.goal}\n• Seviye: ${wizardAnswers.level}\n• Önerilen Plan: ${recommendation.frequency}\n• Ders Türü: ${wizardAnswers.mode}\nDetaylı bilgi alabilir miyim?`
                     )}
                     target="_blank"
                     rel="noreferrer"
@@ -1629,7 +1776,7 @@ export default function App() {
                     <select
                       value={bookingForm.grade}
                       onChange={(e) => setBookingForm((p) => ({ ...p, grade: e.target.value }))}
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
                       {WIZARD_OPTIONS.grade.map((g) => (
                         <option key={g}>{g}</option>
@@ -1642,7 +1789,7 @@ export default function App() {
                   <select
                     value={bookingForm.lessonType}
                     onChange={(e) => setBookingForm((p) => ({ ...p, lessonType: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option>Adana Yüz Yüze</option>
                     <option>Online (Tablet Ekranlı)</option>
