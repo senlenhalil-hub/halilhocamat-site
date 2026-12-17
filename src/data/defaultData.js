@@ -5,7 +5,7 @@ export const DEFAULT_SETTINGS = {
   instagramUrl: 'https://instagram.com/halilhocamat_01',
   whatsappNumber: '905550000000', // Yönetici panelinden kendi numaranızla güncelleyin
   city: 'Adana (Yüz Yüze) & Türkiye Geneli Online',
-  grades: '6, 7, 8, 9 ve 10. Sınıflar',
+  grades: '3, 4, 5, 6, 7, 8, 9, 10, 11 ve 12. Sınıflar',
   profilePhotoUrl: '',
   adminPin: '0101',
   aboutText:
@@ -244,7 +244,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Ekstra çok fazla kaynak kitap almamız gerekiyor mu?',
-    a: 'Hayır. Derslerimi tablet aracılığı ile yayınevlerinin mobil kütüphaneleri üzerinden işlediğim için öğrenciler ücretsiz şekilde pek çok farklı yayınevinden soru tipiyle karşılaşır.',
+    a: 'Derslerde yayınevlerinin mobil kütüphaneleri üzerinden farklı soru tipleriyle detaylı soru çözümü yapıyoruz. Ancak öğrencinin öğrendiklerini unutmaması, kalıcı tekrar yapması ve konuyu pekiştirmesi için seviyesine uygun ekstra kaynak kitap aldırılıp düzenli ödevlendirme yapıyoruz.',
   },
   {
     q: 'Veli Takip Ekranı nasıl çalışıyor?',
@@ -252,10 +252,10 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Hangi sınıflara ve alanlara ders veriyorsunuz?',
-    a: '6, 7, 8, 9 ve 10. sınıflar için Matematik ve Geometri alanlarında; okul yazılılarına hazırlık, temel eksik giderme ve LGS yeni nesil soru pratiği odaklı birebir dersler veriyorum.',
+    a: '3, 4, 5, 6, 7, 8, 9, 10, 11 ve 12. sınıflar için Matematik ve Geometri alanlarında; okul yazılılarına hazırlık, temel eksik giderme, LGS ve YKS odaklı birebir dersler veriyorum.',
   },
   {
     q: 'Ders süresi ve haftalık sıklık nasıl belirleniyor?',
-    a: 'Öğrencinin seviyesi ve hedefine göre ilk görüşmede karar veriyoruz. Genellikle haftada 1 veya 2 gün, verimli blok ders şeklinde ilerliyoruz.',
+    a: 'Öğrencinin seviyesi ve hedefine göre ilk görüşmede karar veriyoruz. Seviyeye göre haftalık 4 saatlik planı konu anlatımı ve soru çözümü dengesiyle (Temel: 3 saat konu + 1 saat soru, Orta: 2 saat konu + 2 saat soru, İleri: 1 saat konu + 3 saat soru) şekillendiriyoruz.',
   },
 ];
