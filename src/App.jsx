@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -17,6 +18,7 @@ import {
   Lock,
   LogOut,
   MessageCircle,
+  Pencil,
   Play,
   Plus,
   Quote,
@@ -32,18 +34,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  DEFAULT_QUOTES,
-  DEFAULT_RESOURCES,
-  DEFAULT_REVIEWS,
-  DEFAULT_SCHEDULE,
-  DEFAULT_SETTINGS,
-  DEFAULT_STUDENTS,
-  DEFAULT_VIDEOS,
-  FAQ_ITEMS,
-  PRINCIPLES,
-  PROCESS_STEPS,
-} from './data/defaultData';
-import {
   addMotivationQuote,
   createLessonRequest,
   deleteLessonRequest,
@@ -54,6 +44,239 @@ import {
   supabase,
   updateLessonRequestStatus,
 } from './lib/supabase';
+
+const DEFAULT_SETTINGS = {
+  teacherName: 'Halil Şenlen',
+  brandSubtitle: 'Matematik & Geometri Özel Ders',
+  instagramHandle: 'halilhocamat_01',
+  instagramUrl: 'https://instagram.com/halilhocamat_01',
+  whatsappNumber: '905550000000',
+  city: 'Adana (Yüz Yüze) & Türkiye Geneli Online',
+  grades: '3, 4, 5, 6, 7, 8, 9, 10, 11 ve 12. Sınıflar',
+  profilePhotoUrl: '',
+  adminPin: '0101',
+  aboutText:
+    'Öğrencilere matematiği sevdirmek istiyorum. Öğrencilere onların bakış açısı ile yaklaşıp yeni nesil eğitim anlayışı ile verimli şekilde ders işleyip başarılı olmalarını sağlamak istiyorum. Derslerde teknolojiden faydalanıp en kısa sürede en çok verimi sağlamak istiyorum. Öğrencilerin başarısını arttırmak beni mutlu ediyor. Bu işi severek yapıyorum.',
+  lessonText:
+    'Derslerimi tablet aracılığı ile yayınevlerinin mobil kütüphaneleri ile işliyorum. Böylelikle ücretsiz şekilde birçok yayınevinden farklı soru tipleri ile her soruya hazırlıklı olmanızı sağlıyorum. Öğrenciye özel çalışma yapıyorum. Matematik ve geometri alanında özel ders veriyorum. Matematiğin zor olmadığını görmenizi istiyorum. Benimle tanış matematikle yeniden tanış!',
+};
+
+const DEFAULT_VIDEOS = [
+  {
+    id: 'reel-1',
+    title: 'Derslerden Kesit #1',
+    subtitle: 'Mantığını kavrayarak yeni nesil soru çözümü',
+    tag: 'Instagram Reels',
+    url: 'https://www.instagram.com/reel/DMfzFzQCcPo/?avpt=Nzlnd2V1MXl3cmt6',
+  },
+  {
+    id: 'reel-2',
+    title: 'Derslerden Kesit #2',
+    subtitle: 'Tablet üzerinden akıcı ve görsel anlatım',
+    tag: 'Instagram Reels',
+    url: 'https://www.instagram.com/reel/DbdrxpRinOg/?fqnt=NTFsa3A4YmxpaGti',
+  },
+];
+
+const DEFAULT_SCHEDULE = [
+  {
+    day: 'Pazartesi',
+    slots: [
+      { id: 'pzt-16', time: '16:00 - 17:00', status: 'musait' },
+      { id: 'pzt-1730', time: '17:30 - 18:30', status: 'dolu' },
+      { id: 'pzt-19', time: '19:00 - 20:00', status: 'musait' },
+    ],
+  },
+  {
+    day: 'Salı',
+    slots: [
+      { id: 'sal-16', time: '16:00 - 17:00', status: 'musait' },
+      { id: 'sal-18', time: '18:00 - 20:00', status: 'dolu' },
+    ],
+  },
+  {
+    day: 'Çarşamba',
+    slots: [
+      { id: 'car-16', time: '16:00 - 17:00', status: 'musait' },
+      { id: 'car-1730', time: '17:30 - 18:30', status: 'musait' },
+      { id: 'car-19', time: '19:00 - 20:00', status: 'dolu' },
+    ],
+  },
+  {
+    day: 'Perşembe',
+    slots: [
+      { id: 'per-1630', time: '16:30 - 17:30', status: 'musait' },
+      { id: 'per-18', time: '18:00 - 19:00', status: 'musait' },
+      { id: 'per-1930', time: '19:30 - 20:30', status: 'dolu' },
+    ],
+  },
+  {
+    day: 'Cuma',
+    slots: [
+      { id: 'cum-15', time: '15:00 - 16:00', status: 'musait' },
+      { id: 'cum-17', time: '17:00 - 18:00', status: 'musait' },
+      { id: 'cum-19', time: '19:00 - 20:00', status: 'dolu' },
+    ],
+  },
+  {
+    day: 'Cumartesi',
+    slots: [
+      { id: 'cmt-10', time: '10:00 - 11:00', status: 'dolu' },
+      { id: 'cmt-1130', time: '11:30 - 12:30', status: 'musait' },
+      { id: 'cmt-14', time: '14:00 - 15:00', status: 'musait' },
+      { id: 'cmt-16', time: '16:00 - 17:00', status: 'musait' },
+    ],
+  },
+  {
+    day: 'Pazar',
+    slots: [
+      { id: 'paz-11', time: '11:00 - 12:00', status: 'musait' },
+      { id: 'paz-1330', time: '13:30 - 14:30', status: 'dolu' },
+      { id: 'paz-1530', time: '15:30 - 16:30', status: 'musait' },
+    ],
+  },
+];
+
+const DEFAULT_QUOTES = [
+  {
+    id: 'q1',
+    text: 'Matematik zor değildir; doğru bakış açısıyla tanışmayı bekleyen bir mantık oyunudur.',
+    author: 'Halil Şenlen',
+  },
+  {
+    id: 'q2',
+    text: 'Bir soruyu ezberlemek günü kurtarır, mantığını anlamak tüm sınavları kazandırır.',
+    author: 'Halil Şenlen',
+  },
+  {
+    id: 'q3',
+    text: 'Başarı, her gün atılan küçük ama istikrarlı adımların toplamıdır.',
+    author: 'Eğitim Notu',
+  },
+  {
+    id: 'q4',
+    text: 'Her yanlış soru, sınavda yapacağın doğruya açılan en değerli ipucudur.',
+    author: 'Halil Şenlen',
+  },
+];
+
+const DEFAULT_STUDENTS = [];
+
+const DEFAULT_REVIEWS = [
+  {
+    id: 'r1',
+    author: 'Ayşe K.',
+    role: '8. Sınıf Velisi • Adana',
+    rating: 5,
+    text: 'Oğlum matematiğe karşı tamamen ön yargılıydı. Halil Hocamızın tablet üzerinden farklı yayınlardan soru çözmesi ve sakin, anlaşılır anlatımı sayesinde hem dersleri sevmeye başladı hem de deneme netleri kısa sürede yükseldi.',
+  },
+  {
+    id: 'r2',
+    author: 'Murat D.',
+    role: '7. Sınıf Velisi • Adana',
+    rating: 5,
+    text: 'Her dersten sonra ne işlendiğini ve ödev durumunu düzenli olarak takip edebilmek veli olarak çok güven veriyor. Ekstra kitap masrafı çıkmadan farklı kaynakları görmesi büyük avantaj.',
+  },
+  {
+    id: 'r3',
+    author: 'Zeynep T.',
+    role: '9. Sınıf Öğrencisi • Online',
+    rating: 5,
+    text: 'Online derste tablet ekranı o kadar net ve düzenli ki yüz yüze gibi verim alıyorum. Formülleri ezberletmek yerine mantığını gösterdiği için sınavda hiç panik yapmıyorum.',
+  },
+];
+
+const PROCESS_STEPS = [
+  {
+    step: '01',
+    title: 'Tanışma & Seviye Tespiti',
+    desc: 'Öğrencinin mevcut matematik temelini, okul müfredatındaki yerini ve öğrenme stilini analiz ediyoruz.',
+  },
+  {
+    step: '02',
+    title: 'Öğrenciye Özel Çalışma Planı',
+    desc: 'Herkese aynı kalıp yerine; hedefe (yazılı, LGS, temel güçlendirme) göre kişiselleştirilmiş haftalık rota çıkarıyoruz.',
+  },
+  {
+    step: '03',
+    title: 'Tablet & Mobil Kütüphane ile Ders',
+    desc: 'Farklı yayınevlerinin mobil kütüphanelerinden zengin ve yeni nesil soru tipleriyle akıcı, görsel dersler işliyoruz.',
+  },
+  {
+    step: '04',
+    title: 'Ödev & Canlı Veli Takibi',
+    desc: 'İşlenen konular, ödev durumu ve sınav/deneme gelişimi düzenli olarak Veli Takip Ekranı üzerinden paylaşılır.',
+  },
+];
+
+const PRINCIPLES = [
+  {
+    title: '24 Saat İptal & Telafi Kuralı',
+    desc: 'Ders iptali veya saat değişikliği taleplerinin en az 24 saat önceden bildirilmesi gerekir. Zamanında bildirilen dersler için ortak uygun saatte mutlaka telafi yapılır.',
+  },
+  {
+    title: 'Düzenli Ödev & Kaynak Takibi',
+    desc: 'Verilen ödevler bir sonraki dersten önce kontrol edilir; yapılamayan soruların mantığı derste birlikte çözümlenerek eksik bırakılmaz.',
+  },
+  {
+    title: 'Şeffaf Veli Geri Bildirimi',
+    desc: 'Veliler, öğrencilerine özel erişim koduyla işlenen konuları, ödev durumunu ve puan/net gelişimini diledikleri zaman telefonlarından inceleyebilir.',
+  },
+  {
+    title: 'Disiplinli & Motive Edici İlerleme',
+    desc: 'Öğrenciyi baskılamadan, küçük başarıları görünür kılarak özgüven kazandıran ve sürdürülebilir çalışma alışkanlığı oluşturan bir yaklaşım benimsenir.',
+  },
+];
+
+const FAQ_ITEMS = [
+  {
+    q: 'Dersler yüz yüze mi yoksa online mı işleniyor?',
+    a: 'Adana içinde yüz yüze birebir ders, Türkiye’nin her yerinden öğrenciler için ise tablet ekran paylaşımlı yüksek verimli online ders seçenekleri mevcuttur.',
+  },
+  {
+    q: 'Ekstra çok fazla kaynak kitap almamız gerekiyor mu?',
+    a: 'Derslerde yayınevlerinin mobil kütüphaneleri üzerinden farklı soru tipleriyle detaylı soru çözümü yapıyoruz. Ancak öğrencinin öğrendiklerini unutmaması, kalıcı tekrar yapması ve konuyu pekiştirmesi için seviyesine uygun ekstra kaynak kitap aldırılıp düzenli ödevlendirme yapıyoruz.',
+  },
+  {
+    q: 'Veli Takip Ekranı nasıl çalışıyor?',
+    a: 'Derse başlayan her öğrencimize özel bir erişim kodu (ör. KEREM-8A) tanımlanır. Veliler bu kodla siteye girerek işlenen konuları, ödev durumunu, gelişim grafiğini ve haftalık değerlendirme notumu anlık görebilir.',
+  },
+  {
+    q: 'Hangi sınıflara ve alanlara ders veriyorsunuz?',
+    a: '3, 4, 5, 6, 7, 8, 9, 10, 11 ve 12. sınıflar için Matematik ve Geometri alanlarında; okul yazılılarına hazırlık, temel eksik giderme, LGS ve YKS odaklı birebir dersler veriyorum.',
+  },
+  {
+    q: 'Ders süresi ve haftalık sıklık nasıl belirleniyor?',
+    a: 'Öğrencinin seviyesi ve hedefine göre ilk görüşmede karar veriyoruz. Seviyeye göre haftalık 4 saatlik planı konu anlatımı ve soru çözümü dengesiyle (Temel: 3 saat konu + 1 saat soru, Orta: 2 saat konu + 2 saat soru, İleri: 1 saat konu + 3 saat soru) şekillendiriyoruz.',
+  },
+];
+
+const DEFAULT_RESOURCES = [
+  {
+    id: 'pdf-8-yazili',
+    grade: '8. Sınıf',
+    category: 'Yazılıya Hazırlık',
+    title: '8. Sınıf 1. Dönem 2. Yazılı Hazırlık Föyü',
+    desc: 'MEB örnek senaryolarına uyumlu, yeni nesil ve açık uçlu yazılı soruları.',
+    url: 'https://instagram.com/halilhocamat_01',
+  },
+  {
+    id: 'pdf-7-yazili',
+    grade: '7. Sınıf',
+    category: 'Yazılıya Hazırlık',
+    title: '7. Sınıf Matematik Yazılı Çalışma Föyü',
+    desc: 'Rasyonel sayılar ve cebirsel ifadeler odaklı tekrar ve yazılı provası.',
+    url: 'https://instagram.com/halilhocamat_01',
+  },
+  {
+    id: 'pdf-6-yazili',
+    grade: '6. Sınıf',
+    category: 'Konu & Soru Föyü',
+    title: '6. Sınıf Matematik Yazılıya Hazırlık PDF',
+    desc: 'Kazanım temelli özet notlar ve yazılıda çıkabilecek soru tipleri.',
+    url: 'https://instagram.com/halilhocamat_01',
+  },
+];
 
 const WIZARD_OPTIONS = {
   grade: [
@@ -139,6 +362,7 @@ const CLASS_HIGHLIGHTS = [
 
 function buildWhatsAppUrl(number, message) {
   const clean = String(number || '').replace(/\D/g, '');
+  if (!clean) return '#takvim';
   const formatted = clean.startsWith('90') ? clean : clean.startsWith('0') ? '9' + clean : '90' + clean;
   return `https://wa.me/${formatted}?text=${encodeURIComponent(message)}`;
 }
@@ -344,7 +568,7 @@ export default function App() {
   const [pinError, setPinError] = useState('');
   const [adminTab, setAdminTab] = useState('talepler');
 
-  // Admin creation forms
+  // Admin creation & edit forms
   const [newSlotDay, setNewSlotDay] = useState('Pazartesi');
   const [newSlotTime, setNewSlotTime] = useState('');
   const [newVideo, setNewVideo] = useState({ title: '', subtitle: '', url: '' });
@@ -356,11 +580,19 @@ export default function App() {
     desc: '',
     url: '',
   });
-  const [editingStudentCode, setEditingStudentCode] = useState('KEREM-8A');
+  const [editingStudentCode, setEditingStudentCode] = useState('');
   const [newStudentForm, setNewStudentForm] = useState({ code: '', name: '', grade: '', target: '' });
   const [newTopicTitle, setNewTopicTitle] = useState('');
   const [newTopicDate, setNewTopicDate] = useState('');
   const [newHwTitle, setNewHwTitle] = useState('');
+
+  // Inline edit state for topics & homeworks
+  const [editingTopicId, setEditingTopicId] = useState(null);
+  const [topicDraft, setTopicDraft] = useState({ date: '', title: '', status: 'Tamamlandı' });
+
+  const [editingHwId, setEditingHwId] = useState(null);
+  const [hwDraft, setHwDraft] = useState({ title: '', status: 'Devam Ediyor' });
+
   const [newScoreLabel, setNewScoreLabel] = useState('');
   const [newScoreValue, setNewScoreValue] = useState('');
 
@@ -378,16 +610,17 @@ export default function App() {
       reviews: DEFAULT_REVIEWS,
       quotes: DEFAULT_QUOTES,
     });
-    setSettings(res.settings);
+    setSettings({ ...DEFAULT_SETTINGS, ...(res.settings || {}) });
     setSchedule(res.schedule);
-    setStudents(res.students);
-    setVideos(res.videos);
+    setStudents(Array.isArray(res.students) ? res.students : []);
+    setVideos(
+      Array.isArray(res.videos) && res.videos.length > 0 ? res.videos : DEFAULT_VIDEOS
+    );
     setReviews(res.reviews);
     setQuotes(res.quotes);
     setRequests(res.requests);
     setCloudConnected(res.cloudConnected);
 
-    // Load PDF resources from Supabase site_state or localStorage fallback
     try {
       if (supabase) {
         const { data } = await supabase
@@ -403,7 +636,7 @@ export default function App() {
         if (saved) setResources(JSON.parse(saved));
       }
     } catch {
-      // Fallback to default resources silently
+      // Fallback silently
     }
 
     setLoading(false);
@@ -436,6 +669,12 @@ export default function App() {
       if (channel && supabase) supabase.removeChannel(channel);
     };
   }, []);
+
+  useEffect(() => {
+    if (students.length > 0 && !students.some((s) => s.code === editingStudentCode)) {
+      setEditingStudentCode(students[0].code);
+    }
+  }, [students, editingStudentCode]);
 
   const navigateView = (nextView) => {
     setView(nextView);
@@ -502,7 +741,7 @@ export default function App() {
   const handleAddQuote = async (e) => {
     e.preventDefault();
     if (!newQuoteText.trim()) return;
-    const res = await addMotivationQuote(newQuoteText.trim(), newQuoteAuthor.trim() || 'Halil Şenlen', quotes);
+    const res = await addMotivationQuote(newQuoteText.trim(), newQuoteAuthor.trim() || 'Öğrenci / Veli', quotes);
     if (res.item) {
       setQuotes((prev) => [res.item, ...prev]);
       setQuoteIdx(0);
@@ -692,6 +931,17 @@ export default function App() {
   };
 
   const currentQuote = quotes[quoteIdx % Math.max(1, quotes.length)] || DEFAULT_QUOTES[0];
+  const displayTeacherName = settings.teacherName || 'Halil Şenlen';
+  const displaySubtitle = settings.brandSubtitle || 'Matematik & Geometri Özel Ders';
+  const displayHandle = settings.instagramHandle || 'halilhocamat_01';
+  const displayInstagramUrl =
+    settings.instagramUrl || (displayHandle ? `https://instagram.com/${displayHandle}` : 'https://instagram.com');
+  const displayCity = settings.city || 'Adana (Yüz Yüze) & Online';
+
+  const groupClassWaUrl = buildWhatsAppUrl(
+    settings.whatsappNumber,
+    `Merhaba ${displayTeacherName} Hocam, "KANKANLA GEL!" grup dersi hakkında bilgi almak istiyorum.`
+  );
 
   // =========================================================================
   // VIEW 1: INSTAGRAM BIO (/link)
@@ -699,7 +949,7 @@ export default function App() {
   if (view === 'bio') {
     const bioWaUrl = buildWhatsAppUrl(
       settings.whatsappNumber,
-      `Merhaba ${settings.teacherName} Hocam, Instagram (@${settings.instagramHandle}) üzerinden ulaşıyorum. Matematik özel ders hakkında bilgi almak istiyorum.`
+      `Merhaba ${displayTeacherName} Hocam, Instagram (@${displayHandle}) üzerinden ulaşıyorum. Matematik özel ders hakkında bilgi almak istiyorum.`
     );
 
     return (
@@ -711,7 +961,7 @@ export default function App() {
               {settings.profilePhotoUrl ? (
                 <img
                   src={settings.profilePhotoUrl}
-                  alt={settings.teacherName}
+                  alt={displayTeacherName}
                   className="w-full h-full rounded-full object-cover bg-slate-900"
                 />
               ) : (
@@ -725,26 +975,31 @@ export default function App() {
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                 {availableSlotCount} Müsait Ders Saati Açık
               </span>
-              <h1 className="text-2xl font-extrabold tracking-tight">{settings.teacherName}</h1>
-              <p className="text-sm text-blue-200">{settings.brandSubtitle}</p>
-              <p className="text-xs text-slate-400 mt-1">@{settings.instagramHandle} • {settings.city}</p>
+              <h1 className="text-2xl font-extrabold tracking-tight">{displayTeacherName}</h1>
+              <p className="text-sm text-blue-200">{displaySubtitle}</p>
+              <p className="text-xs text-slate-400 mt-1">
+                {displayHandle ? `@${displayHandle} • ` : ''}
+                {displayCity}
+              </p>
             </div>
           </div>
 
           {/* Primary Bio Action Buttons */}
           <div className="space-y-3 pt-2">
-            <a
-              href={bioWaUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center justify-between w-full rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-5 py-4 shadow-lg shadow-emerald-900/30 transition"
-            >
-              <span className="flex items-center gap-3">
-                <MessageCircle className="w-5 h-5" />
-                <span>WhatsApp ile Özel Ders Bilgisi Al</span>
-              </span>
-              <ExternalLink className="w-4 h-4" />
-            </a>
+            {settings.whatsappNumber && (
+              <a
+                href={bioWaUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-between w-full rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-5 py-4 shadow-lg shadow-emerald-900/30 transition"
+              >
+                <span className="flex items-center gap-3">
+                  <MessageCircle className="w-5 h-5" />
+                  <span>WhatsApp ile Özel Ders Bilgisi Al</span>
+                </span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            )}
 
             <button
               onClick={() => {
@@ -800,33 +1055,35 @@ export default function App() {
             </button>
 
             {/* Reels Kesitleri */}
-            <div className="pt-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2 px-1">
-                Derslerden Bazı Kesitler
-              </p>
-              <div className="space-y-2.5">
-                {videos.map((v) => (
-                  <a
-                    key={v.id}
-                    href={v.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center justify-between w-full rounded-2xl bg-gradient-to-r from-fuchsia-600/25 via-rose-500/20 to-amber-500/20 hover:from-fuchsia-600/35 hover:to-amber-500/30 border border-white/15 px-5 py-3.5 transition"
-                  >
-                    <span className="flex items-center gap-3">
-                      <span className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
-                        <Play className="w-4 h-4 fill-white text-white" />
+            {videos.length > 0 && (
+              <div className="pt-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2 px-1">
+                  Derslerden Bazı Kesitler
+                </p>
+                <div className="space-y-2.5">
+                  {videos.map((v) => (
+                    <a
+                      key={v.id}
+                      href={v.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between w-full rounded-2xl bg-gradient-to-r from-fuchsia-600/25 via-rose-500/20 to-amber-500/20 hover:from-fuchsia-600/35 hover:to-amber-500/30 border border-white/15 px-5 py-3.5 transition"
+                    >
+                      <span className="flex items-center gap-3">
+                        <span className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
+                          <Play className="w-4 h-4 fill-white text-white" />
+                        </span>
+                        <span>
+                          <span className="block text-sm font-bold">{v.title}</span>
+                          <span className="block text-xs text-slate-300">{v.subtitle}</span>
+                        </span>
                       </span>
-                      <span>
-                        <span className="block text-sm font-bold">{v.title}</span>
-                        <span className="block text-xs text-slate-300">{v.subtitle}</span>
-                      </span>
-                    </span>
-                    <ExternalLink className="w-4 h-4 text-slate-300 shrink-0" />
-                  </a>
-                ))}
+                      <ExternalLink className="w-4 h-4 text-slate-300 shrink-0" />
+                    </a>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Sınıf Bazlı Öne Çıkanlar */}
             <div className="pt-2">
@@ -852,15 +1109,17 @@ export default function App() {
               </div>
             </div>
 
-            <a
-              href={settings.instagramUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center justify-center gap-2 w-full rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 px-5 py-3.5 text-sm font-semibold text-slate-200 transition"
-            >
-              <Instagram className="w-4 h-4 text-pink-400" />
-              @{settings.instagramHandle} Instagram Profili
-            </a>
+            {displayHandle && (
+              <a
+                href={displayInstagramUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-center gap-2 w-full rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 px-5 py-3.5 text-sm font-semibold text-slate-200 transition"
+              >
+                <Instagram className="w-4 h-4 text-pink-400" />
+                @{displayHandle} Instagram Profili
+              </a>
+            )}
 
             <button
               onClick={() => navigateView('home')}
@@ -929,7 +1188,7 @@ export default function App() {
                 type="text"
                 value={studentCodeInput}
                 onChange={(e) => setStudentCodeInput(e.target.value)}
-                placeholder="Örn: KEREM-8A"
+                placeholder="Öğrenci erişim kodunu girin"
                 className="flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold uppercase tracking-wider focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <button
@@ -942,20 +1201,21 @@ export default function App() {
 
             {portalError && <p className="text-sm text-rose-600 font-medium mt-3">{portalError}</p>}
 
-            {/* Quick demo buttons */}
-            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-              <span>Örnek demo kodları deneyin:</span>
-              {students.slice(0, 3).map((s) => (
-                <button
-                  key={s.code}
-                  type="button"
-                  onClick={() => handlePortalLookup(s.code)}
-                  className="rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 px-2.5 py-1 font-bold text-slate-700 transition"
-                >
-                  {s.code}
-                </button>
-              ))}
-            </div>
+            {students.length > 0 && (
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <span>Kayıtlı kodlar:</span>
+                {students.slice(0, 4).map((s) => (
+                  <button
+                    key={s.code}
+                    type="button"
+                    onClick={() => handlePortalLookup(s.code)}
+                    className="rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 px-2.5 py-1 font-bold text-slate-700 transition"
+                  >
+                    {s.code}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {activeStudent && (
@@ -981,7 +1241,7 @@ export default function App() {
               <div className="bg-blue-50 border border-blue-200 rounded-3xl p-6">
                 <div className="flex items-center gap-2 text-blue-800 font-bold text-sm mb-2">
                   <Sparkles className="w-4 h-4" />
-                  Halil Öğretmenin Haftalık Değerlendirme Notu
+                  Haftalık Öğretmen Değerlendirme Notu
                 </div>
                 <p className="text-slate-800 text-sm leading-relaxed">{activeStudent.weeklyNote}</p>
               </div>
@@ -1079,7 +1339,7 @@ export default function App() {
 
   const generalWaUrl = buildWhatsAppUrl(
     settings.whatsappNumber,
-    `Merhaba ${settings.teacherName} Hocam, web siteniz üzerinden ulaşıyorum. Matematik & Geometri özel ders hakkında bilgi almak istiyorum.`
+    `Merhaba ${displayTeacherName} Hocam, web siteniz üzerinden ulaşıyorum. Matematik & Geometri özel ders hakkında bilgi almak istiyorum.`
   );
 
   return (
@@ -1105,8 +1365,10 @@ export default function App() {
               HŞ
             </div>
             <div className="leading-tight">
-              <div className="font-extrabold text-slate-900 text-sm sm:text-base">{settings.teacherName}</div>
-              <div className="text-[11px] font-medium text-slate-500">@{settings.instagramHandle}</div>
+              <div className="font-extrabold text-slate-900 text-sm sm:text-base">{displayTeacherName}</div>
+              {displayHandle && (
+                <div className="text-[11px] font-medium text-slate-500">@{displayHandle}</div>
+              )}
             </div>
           </a>
 
@@ -1210,7 +1472,7 @@ export default function App() {
                   {settings.profilePhotoUrl ? (
                     <img
                       src={settings.profilePhotoUrl}
-                      alt={settings.teacherName}
+                      alt={displayTeacherName}
                       className="w-full h-full rounded-2xl object-cover bg-slate-900"
                     />
                   ) : (
@@ -1220,9 +1482,9 @@ export default function App() {
                   )}
                 </div>
                 <div>
-                  <div className="font-extrabold text-lg">{settings.teacherName}</div>
-                  <div className="text-xs text-blue-200">{settings.brandSubtitle}</div>
-                  <div className="text-xs text-slate-300 mt-1">{settings.city}</div>
+                  <div className="font-extrabold text-lg">{displayTeacherName}</div>
+                  <div className="text-xs text-blue-200">{displaySubtitle}</div>
+                  <div className="text-xs text-slate-300 mt-1">{displayCity}</div>
                 </div>
               </div>
 
@@ -1261,44 +1523,50 @@ export default function App() {
       </section>
 
       {/* About & Lesson Details */}
-      <section id="hakkimda" className="max-w-6xl mx-auto px-4 py-16">
-        <div className="grid md:grid-cols-2 gap-6">
-          <div className="bg-white rounded-3xl border border-slate-200 p-7 sm:p-8 shadow-sm">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 text-blue-700 px-3 py-1 text-xs font-bold mb-4">
-              <Sparkles className="w-3.5 h-3.5" />
-              Hakkımda
-            </span>
-            <h2 className="text-2xl font-extrabold text-slate-900 mb-4">Öğrencinin Bakış Açısıyla Matematik</h2>
-            <p className="text-slate-700 leading-relaxed text-[15px]">{settings.aboutText}</p>
-          </div>
-
-          <div className="bg-white rounded-3xl border border-slate-200 p-7 sm:p-8 shadow-sm">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 text-emerald-700 px-3 py-1 text-xs font-bold mb-4">
-              <Tablet className="w-3.5 h-3.5" />
-              Ders Hakkında
-            </span>
-            <h2 className="text-2xl font-extrabold text-slate-900 mb-4">Tablet & Mobil Kütüphane ile Zengin İçerik</h2>
-            <p className="text-slate-700 leading-relaxed text-[15px]">{settings.lessonText}</p>
-          </div>
-        </div>
-
-        {/* 4-Step Process */}
-        <div className="mt-10">
-          <div className="text-center max-w-2xl mx-auto mb-8">
-            <h3 className="text-2xl font-extrabold text-slate-900">Ders Süreci Nasıl İşliyor?</h3>
-            <p className="text-sm text-slate-600 mt-1">İlk tanışmadan sınava kadar planlı, ölçülebilir 4 adım</p>
-          </div>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {PROCESS_STEPS.map((item) => (
-              <div key={item.step} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-                <div className="text-xs font-extrabold text-blue-600 mb-2">ADIM {item.step}</div>
-                <h4 className="font-bold text-slate-900 text-base mb-1.5">{item.title}</h4>
-                <p className="text-xs text-slate-600 leading-relaxed">{item.desc}</p>
+      {(settings.aboutText || settings.lessonText) && (
+        <section id="hakkimda" className="max-w-6xl mx-auto px-4 py-16">
+          <div className="grid md:grid-cols-2 gap-6">
+            {settings.aboutText && (
+              <div className="bg-white rounded-3xl border border-slate-200 p-7 sm:p-8 shadow-sm">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 text-blue-700 px-3 py-1 text-xs font-bold mb-4">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Hakkımda
+                </span>
+                <h2 className="text-2xl font-extrabold text-slate-900 mb-4">Öğrencinin Bakış Açısıyla Matematik</h2>
+                <p className="text-slate-700 leading-relaxed text-[15px]">{settings.aboutText}</p>
               </div>
-            ))}
+            )}
+
+            {settings.lessonText && (
+              <div className="bg-white rounded-3xl border border-slate-200 p-7 sm:p-8 shadow-sm">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 text-emerald-700 px-3 py-1 text-xs font-bold mb-4">
+                  <Tablet className="w-3.5 h-3.5" />
+                  Ders Hakkında
+                </span>
+                <h2 className="text-2xl font-extrabold text-slate-900 mb-4">Tablet & Mobil Kütüphane ile Zengin İçerik</h2>
+                <p className="text-slate-700 leading-relaxed text-[15px]">{settings.lessonText}</p>
+              </div>
+            )}
           </div>
-        </div>
-      </section>
+
+          {/* 4-Step Process */}
+          <div className="mt-10">
+            <div className="text-center max-w-2xl mx-auto mb-8">
+              <h3 className="text-2xl font-extrabold text-slate-900">Ders Süreci Nasıl İşliyor?</h3>
+              <p className="text-sm text-slate-600 mt-1">İlk tanışmadan sınava kadar planlı, ölçülebilir 4 adım</p>
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {PROCESS_STEPS.map((item) => (
+                <div key={item.step} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                  <div className="text-xs font-extrabold text-blue-600 mb-2">ADIM {item.step}</div>
+                  <h4 className="font-bold text-slate-900 text-base mb-1.5">{item.title}</h4>
+                  <p className="text-xs text-slate-600 leading-relaxed">{item.desc}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Free PDF & Exam Prep Resources Section */}
       <section id="kaynaklar" className="bg-white border-y border-slate-200 py-16">
@@ -1388,34 +1656,38 @@ export default function App() {
               >
                 Müsait Saatleri Gör
               </a>
-              <a
-                href={generalWaUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold px-4 py-2.5 text-xs transition"
-              >
-                WhatsApp'tan Sor
-              </a>
+              {settings.whatsappNumber && (
+                <a
+                  href={generalWaUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold px-4 py-2.5 text-xs transition"
+                >
+                  WhatsApp'tan Sor
+                </a>
+              )}
             </div>
           </div>
         </div>
       </section>
 
-      {/* Video Clips & Class Highlights */}
+      {/* Video Clips, KANKANLA GEL! & Class Highlights */}
       <section id="kesitler" className="bg-slate-900 text-white py-16">
         <div className="max-w-6xl mx-auto px-4">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-pink-400">
-                @{settings.instagramHandle}
-              </span>
+              {displayHandle && (
+                <span className="text-xs font-bold uppercase tracking-wider text-pink-400">
+                  @{displayHandle}
+                </span>
+              )}
               <h2 className="text-2xl sm:text-3xl font-extrabold mt-1">Derslerden Bazı Kesitler</h2>
               <p className="text-sm text-slate-300 mt-1">
                 Anlatım tarzımı ve soru çözüm yaklaşımımı kısa Reels videolarından ve sınıf bazlı öne çıkanlardan hemen inceleyebilirsiniz.
               </p>
             </div>
             <a
-              href={settings.instagramUrl}
+              href={displayInstagramUrl}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-4 py-2.5 text-xs font-bold transition self-start"
@@ -1425,33 +1697,61 @@ export default function App() {
             </a>
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-5">
-            {videos.map((video) => (
-              <a
-                key={video.id}
-                href={video.url}
-                target="_blank"
-                rel="noreferrer"
-                className="group relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-800 via-slate-800 to-blue-900/80 border border-white/15 p-6 flex items-center justify-between gap-4 hover:border-pink-400/50 hover:shadow-xl hover:shadow-blue-950/50 transition"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-fuchsia-600 via-rose-500 to-amber-500 flex items-center justify-center shadow-lg group-hover:scale-105 transition shrink-0">
-                    <Play className="w-6 h-6 fill-white text-white ml-0.5" />
+          {videos.length > 0 && (
+            <div className="grid sm:grid-cols-2 gap-5">
+              {videos.map((video) => (
+                <a
+                  key={video.id}
+                  href={video.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-800 via-slate-800 to-blue-900/80 border border-white/15 p-6 flex items-center justify-between gap-4 hover:border-pink-400/50 hover:shadow-xl hover:shadow-blue-950/50 transition"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-fuchsia-600 via-rose-500 to-amber-500 flex items-center justify-center shadow-lg group-hover:scale-105 transition shrink-0">
+                      <Play className="w-6 h-6 fill-white text-white ml-0.5" />
+                    </div>
+                    <div>
+                      <span className="inline-block text-[11px] font-bold text-pink-300 mb-1">{video.tag}</span>
+                      <h3 className="font-extrabold text-lg text-white group-hover:text-blue-200 transition">
+                        {video.title}
+                      </h3>
+                      <p className="text-xs text-slate-300 mt-0.5">{video.subtitle}</p>
+                    </div>
                   </div>
-                  <div>
-                    <span className="inline-block text-[11px] font-bold text-pink-300 mb-1">{video.tag}</span>
-                    <h3 className="font-extrabold text-lg text-white group-hover:text-blue-200 transition">
-                      {video.title}
-                    </h3>
-                    <p className="text-xs text-slate-300 mt-0.5">{video.subtitle}</p>
-                  </div>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-white shrink-0">
-                  İzle
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </span>
-              </a>
-            ))}
+                  <span className="inline-flex items-center gap-1 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-white shrink-0">
+                    İzle
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </span>
+                </a>
+              ))}
+            </div>
+          )}
+
+          {/* KANKANLA GEL! Grup Dersi Banner */}
+          <div className="mt-8 rounded-3xl bg-gradient-to-r from-amber-500/20 via-orange-500/15 to-rose-500/20 border border-amber-400/35 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                <Users className="w-4 h-4" />
+                Grup Dersi Fırsatı
+              </div>
+              <h3 className="text-2xl sm:text-3xl font-black tracking-wide text-white uppercase">
+                KANKANLA GEL!
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-200">
+                Arkadaşınla birlikte katılabileceğin grup dersi kontenjanları, program detayları ve ücretlendirme için WhatsApp'tan hemen bilgi al.
+              </p>
+            </div>
+
+            <a
+              href={groupClassWaUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-5 py-3.5 text-xs sm:text-sm shadow-lg transition shrink-0"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Grup Dersi İçin WhatsApp'tan Bilgi Al</span>
+            </a>
           </div>
 
           {/* Sınıf Bazlı Instagram Öne Çıkanlar */}
@@ -1668,18 +1968,20 @@ export default function App() {
                 </div>
 
                 <div className="flex flex-wrap gap-3 pt-2">
-                  <a
-                    href={buildWhatsAppUrl(
-                      settings.whatsappNumber,
-                      `Merhaba ${settings.teacherName} Hocam, web sitenizdeki program analizini doldurdum:\n• Sınıf: ${wizardAnswers.grade}\n• Hedef: ${wizardAnswers.goal}\n• Seviye: ${wizardAnswers.level}\n• Önerilen Plan: ${recommendation.frequency}\n• Ders Türü: ${wizardAnswers.mode}\nDetaylı bilgi alabilir miyim?`
-                    )}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-3.5 text-sm transition"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    Bu Planı WhatsApp'tan Gönder & Bilgi Al
-                  </a>
+                  {settings.whatsappNumber && (
+                    <a
+                      href={buildWhatsAppUrl(
+                        settings.whatsappNumber,
+                        `Merhaba ${displayTeacherName} Hocam, web sitenizdeki program analizini doldurdum:\n• Sınıf: ${wizardAnswers.grade}\n• Hedef: ${wizardAnswers.goal}\n• Seviye: ${wizardAnswers.level}\n• Önerilen Plan: ${recommendation.frequency}\n• Ders Türü: ${wizardAnswers.mode}\nDetaylı bilgi alabilir miyim?`
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-3.5 text-sm transition"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      Bu Planı WhatsApp'tan Gönder & Bilgi Al
+                    </a>
+                  )}
                   <a
                     href="#takvim"
                     className="inline-flex items-center gap-2 rounded-2xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold px-5 py-3.5 text-sm transition"
@@ -1914,8 +2216,11 @@ export default function App() {
       <footer className="bg-slate-950 text-slate-400 py-10">
         <div className="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
           <div>
-            <div className="font-bold text-white text-sm">{settings.teacherName} • {settings.brandSubtitle}</div>
-            <div className="mt-1">© {new Date().getFullYear()} Tüm hakları saklıdır. • @{settings.instagramHandle}</div>
+            <div className="font-bold text-white text-sm">{displayTeacherName} • {displaySubtitle}</div>
+            <div className="mt-1">
+              © {new Date().getFullYear()} Tüm hakları saklıdır.
+              {displayHandle ? ` • @${displayHandle}` : ''}
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <button onClick={() => navigateView('bio')} className="hover:text-white transition">
@@ -1941,15 +2246,17 @@ export default function App() {
       </footer>
 
       {/* Floating Sticky WhatsApp Button */}
-      <a
-        href={generalWaUrl}
-        target="_blank"
-        rel="noreferrer"
-        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold px-5 py-3.5 text-sm shadow-xl shadow-emerald-900/30 transition"
-      >
-        <MessageCircle className="w-5 h-5" />
-        <span>Hızlı Bilgi Al</span>
-      </a>
+      {settings.whatsappNumber && (
+        <a
+          href={generalWaUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold px-5 py-3.5 text-sm shadow-xl shadow-emerald-900/30 transition"
+        >
+          <MessageCircle className="w-5 h-5" />
+          <span>Hızlı Bilgi Al</span>
+        </a>
+      )}
 
       {/* =====================================================================
           MODAL 1: SLOT BOOKING REQUEST
@@ -1978,7 +2285,7 @@ export default function App() {
                     required
                     value={bookingForm.parentName}
                     onChange={(e) => setBookingForm((p) => ({ ...p, parentName: e.target.value }))}
-                    placeholder="Örn: Mehmet Yılmaz"
+                    placeholder="Ad Soyad"
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -2023,7 +2330,7 @@ export default function App() {
                     rows={2}
                     value={bookingForm.note}
                     onChange={(e) => setBookingForm((p) => ({ ...p, note: e.target.value }))}
-                    placeholder="Örn: LGS hazırlık için haftada 2 gün düşünüyoruz."
+                    placeholder="Hedef veya ders tercihinizle ilgili not..."
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -2038,20 +2345,22 @@ export default function App() {
               <div className="mt-4 space-y-4">
                 <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-900">
                   <strong>Talebiniz alındı!</strong> {bookingSuccess.day} {bookingSuccess.timeSlot} saati için kaydınız
-                  öğretmen paneline iletildi. Hızlı dönüş için WhatsApp'tan da yazabilirsiniz.
+                  öğretmen paneline iletildi.
                 </div>
-                <a
-                  href={buildWhatsAppUrl(
-                    settings.whatsappNumber,
-                    `Merhaba ${settings.teacherName} Hocam, web sitenizden ${bookingSuccess.day} ${bookingSuccess.timeSlot} saati için talep oluşturdum.\n• Ad Soyad: ${bookingSuccess.parentName}\n• Sınıf: ${bookingSuccess.grade}\n• Ders Türü: ${bookingSuccess.lessonType}${bookingSuccess.note ? `\n• Not: ${bookingSuccess.note}` : ''}`
-                  )}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold py-3 text-sm transition"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  WhatsApp'tan Hemen Gönder
-                </a>
+                {settings.whatsappNumber && (
+                  <a
+                    href={buildWhatsAppUrl(
+                      settings.whatsappNumber,
+                      `Merhaba ${displayTeacherName} Hocam, web sitenizden ${bookingSuccess.day} ${bookingSuccess.timeSlot} saati için talep oluşturdum.\n• Ad Soyad: ${bookingSuccess.parentName}\n• Sınıf: ${bookingSuccess.grade}\n• Ders Türü: ${bookingSuccess.lessonType}${bookingSuccess.note ? `\n• Not: ${bookingSuccess.note}` : ''}`
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold py-3 text-sm transition"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    WhatsApp'tan Hemen Gönder
+                  </a>
+                )}
               </div>
             )}
           </div>
@@ -2079,8 +2388,6 @@ export default function App() {
                 <h3 className="text-xl font-extrabold text-slate-900">Öğretmen Yönetim Paneli</h3>
                 <p className="text-xs text-slate-500">
                   Takvim, gelen veli talepleri ve öğrenci takip ekranını yönetmek için PIN kodunuzu girin.
-                  <br />
-                  (Varsayılan PIN: <strong>0101</strong>)
                 </p>
                 <input
                   type="password"
@@ -2106,14 +2413,14 @@ export default function App() {
                       {cloudConnected ? (
                         <span className="inline-flex items-center gap-1.5 text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
                           <Cloud className="w-3.5 h-3.5" />
-                          Canlı Bulut Bağlı (Supabase) — Değişiklikler Tüm Velilerde Anlık Güncellenir
+                          Canlı Bulut Bağlı (Supabase)
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full">
                           <CloudOff className="w-3.5 h-3.5" />
                           {isSupabaseConfigured
-                            ? 'Supabase tablo kurulumu bekleniyor (supabase-kurulum.sql çalıştırın)'
-                            : 'Yerel Mod — Tüm cihazlarda canlı senkron için Vercel’e Supabase anahtarlarını ekleyin'}
+                            ? 'Supabase tablo kurulumu bekleniyor'
+                            : 'Yerel Mod'}
                         </span>
                       )}
                     </div>
@@ -2281,7 +2588,7 @@ export default function App() {
                         required
                         value={newStudentForm.code}
                         onChange={(e) => setNewStudentForm((p) => ({ ...p, code: e.target.value }))}
-                        placeholder="Kod (AHMET-8C)"
+                        placeholder="Öğrenci Kodu (Örn: KEREM-8A)"
                         className="rounded-xl border border-slate-300 px-3 py-2 text-xs uppercase font-bold"
                       />
                       <input
@@ -2294,7 +2601,7 @@ export default function App() {
                       <input
                         value={newStudentForm.grade}
                         onChange={(e) => setNewStudentForm((p) => ({ ...p, grade: e.target.value }))}
-                        placeholder="Sınıf (8. Sınıf)"
+                        placeholder="Sınıf"
                         className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
                       />
                       <input
@@ -2308,178 +2615,401 @@ export default function App() {
                       </button>
                     </form>
 
-                    {/* Select Student to Edit */}
-                    <div className="flex flex-wrap gap-2">
-                      {students.map((s) => (
-                        <button
-                          key={s.code}
-                          onClick={() => setEditingStudentCode(s.code)}
-                          className={`rounded-xl px-3.5 py-2 text-xs font-bold border ${
-                            editingStudent?.code === s.code
-                              ? 'bg-slate-900 text-white border-slate-900'
-                              : 'bg-white border-slate-200 text-slate-700'
-                          }`}
-                        >
-                          {s.name} ({s.code})
-                        </button>
-                      ))}
-                    </div>
-
-                    {editingStudent && (
-                      <div className="rounded-2xl border border-slate-200 p-5 space-y-4">
-                        <div className="flex items-center justify-between">
-                          <h4 className="font-extrabold text-slate-900">
-                            {editingStudent.name} — Erişim Kodu: {editingStudent.code}
-                          </h4>
-                          <div className="flex items-center gap-2 text-xs">
-                            <span className="font-bold text-slate-500">Ödev %:</span>
-                            <input
-                              type="number"
-                              min="0"
-                              max="100"
-                              value={editingStudent.homeworkRate}
-                              onChange={(e) =>
-                                updateCurrentStudent((s) => ({ ...s, homeworkRate: Number(e.target.value) }))
-                              }
-                              className="w-16 rounded-lg border border-slate-300 px-2 py-1 font-bold"
-                            />
-                          </div>
+                    {students.length === 0 ? (
+                      <p className="text-sm text-slate-500 py-4 text-center">
+                        Henüz kayıtlı öğrenci yok. Yukarıdaki formdan yeni öğrenci ekleyebilirsiniz.
+                      </p>
+                    ) : (
+                      <>
+                        <div className="flex flex-wrap gap-2">
+                          {students.map((s) => (
+                            <button
+                              key={s.code}
+                              onClick={() => {
+                                setEditingStudentCode(s.code);
+                                setEditingTopicId(null);
+                                setEditingHwId(null);
+                              }}
+                              className={`rounded-xl px-3.5 py-2 text-xs font-bold border ${
+                                editingStudent?.code === s.code
+                                  ? 'bg-slate-900 text-white border-slate-900'
+                                  : 'bg-white border-slate-200 text-slate-700'
+                              }`}
+                            >
+                              {s.name} ({s.code})
+                            </button>
+                          ))}
                         </div>
 
-                        <div>
-                          <label className="block text-xs font-bold text-slate-600 mb-1">Haftalık Veli Notu</label>
-                          <textarea
-                            rows={2}
-                            value={editingStudent.weeklyNote}
-                            onChange={(e) => updateCurrentStudent((s) => ({ ...s, weeklyNote: e.target.value }))}
-                            className="w-full rounded-xl border border-slate-300 p-3 text-xs"
-                          />
-                        </div>
+                        {editingStudent && (
+                          <div className="rounded-2xl border border-slate-200 p-5 space-y-5">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <h4 className="font-extrabold text-slate-900">
+                                {editingStudent.name} — Erişim Kodu: {editingStudent.code}
+                              </h4>
+                              <div className="flex items-center gap-2 text-xs">
+                                <span className="font-bold text-slate-500">Ödev %:</span>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  value={editingStudent.homeworkRate}
+                                  onChange={(e) =>
+                                    updateCurrentStudent((s) => ({ ...s, homeworkRate: Number(e.target.value) }))
+                                  }
+                                  className="w-16 rounded-lg border border-slate-300 px-2 py-1 font-bold"
+                                />
+                              </div>
+                            </div>
 
-                        <div className="grid md:grid-cols-3 gap-4">
-                          {/* Add Topic */}
-                          <div className="bg-slate-50 rounded-xl p-3 space-y-2">
-                            <div className="text-xs font-bold text-slate-700">Konu Ekle</div>
-                            <input
-                              value={newTopicDate}
-                              onChange={(e) => setNewTopicDate(e.target.value)}
-                              placeholder="Tarih (Örn: 20 Aralık)"
-                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                            />
-                            <input
-                              value={newTopicTitle}
-                              onChange={(e) => setNewTopicTitle(e.target.value)}
-                              placeholder="Konu adı"
-                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                            />
-                            <button
-                              onClick={() => {
-                                if (!newTopicTitle.trim()) return;
-                                updateCurrentStudent((s) => ({
-                                  ...s,
-                                  topics: [
-                                    {
-                                      id: String(Date.now()),
-                                      date: newTopicDate.trim() || 'Bugün',
-                                      title: newTopicTitle.trim(),
-                                      status: 'Tamamlandı',
-                                    },
-                                    ...s.topics,
-                                  ],
-                                }));
-                                setNewTopicTitle('');
-                                setNewTopicDate('');
-                              }}
-                              className="w-full rounded-lg bg-slate-900 text-white text-xs font-bold py-1.5"
-                            >
-                              + Konu Kaydet
-                            </button>
-                          </div>
+                            <div>
+                              <label className="block text-xs font-bold text-slate-600 mb-1">Haftalık Veli Notu</label>
+                              <textarea
+                                rows={2}
+                                value={editingStudent.weeklyNote}
+                                onChange={(e) => updateCurrentStudent((s) => ({ ...s, weeklyNote: e.target.value }))}
+                                className="w-full rounded-xl border border-slate-300 p-3 text-xs"
+                              />
+                            </div>
 
-                          {/* Add Homework */}
-                          <div className="bg-slate-50 rounded-xl p-3 space-y-2">
-                            <div className="text-xs font-bold text-slate-700">Ödev Ekle</div>
-                            <input
-                              value={newHwTitle}
-                              onChange={(e) => setNewHwTitle(e.target.value)}
-                              placeholder="Ödev açıklaması"
-                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                            />
-                            <button
-                              onClick={() => {
-                                if (!newHwTitle.trim()) return;
-                                updateCurrentStudent((s) => ({
-                                  ...s,
-                                  homeworks: [
-                                    { id: String(Date.now()), title: newHwTitle.trim(), status: 'Devam Ediyor' },
-                                    ...s.homeworks,
-                                  ],
-                                }));
-                                setNewHwTitle('');
-                              }}
-                              className="w-full rounded-lg bg-slate-900 text-white text-xs font-bold py-1.5"
-                            >
-                              + Ödev Ekle
-                            </button>
-                            <div className="space-y-1 max-h-24 overflow-y-auto pt-1">
-                              {editingStudent.homeworks.map((h) => (
+                            {/* Konu Anlatımı Ekle / Düzenle / Sil */}
+                            <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-3">
+                              <div className="text-xs font-extrabold text-slate-800">
+                                Konu Anlatımı Kayıtları (Ekle / Düzenle / Sil)
+                              </div>
+                              <div className="grid sm:grid-cols-3 gap-2">
+                                <input
+                                  value={newTopicDate}
+                                  onChange={(e) => setNewTopicDate(e.target.value)}
+                                  placeholder="Tarih (Örn: 18 Aralık)"
+                                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white"
+                                />
+                                <input
+                                  value={newTopicTitle}
+                                  onChange={(e) => setNewTopicTitle(e.target.value)}
+                                  placeholder="Konu anlatımı başlığı"
+                                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white"
+                                />
                                 <button
-                                  key={h.id}
-                                  onClick={() =>
+                                  type="button"
+                                  onClick={() => {
+                                    if (!newTopicTitle.trim()) return;
                                     updateCurrentStudent((s) => ({
                                       ...s,
-                                      homeworks: s.homeworks.map((item) =>
-                                        item.id === h.id
-                                          ? {
-                                              ...item,
-                                              status: item.status === 'Tamamlandı' ? 'Devam Ediyor' : 'Tamamlandı',
-                                            }
-                                          : item
-                                      ),
-                                    }))
-                                  }
-                                  className="w-full text-left text-[11px] px-2 py-1 rounded bg-white border border-slate-200 truncate"
+                                      topics: [
+                                        {
+                                          id: String(Date.now()),
+                                          date: newTopicDate.trim() || 'Bugün',
+                                          title: newTopicTitle.trim(),
+                                          status: 'Tamamlandı',
+                                        },
+                                        ...(s.topics || []),
+                                      ],
+                                    }));
+                                    setNewTopicTitle('');
+                                    setNewTopicDate('');
+                                  }}
+                                  className="rounded-lg bg-slate-900 text-white text-xs font-bold py-1.5 px-3"
                                 >
-                                  [{h.status}] {h.title}
+                                  + Konu Ekle
                                 </button>
-                              ))}
+                              </div>
+
+                              <div className="space-y-2 pt-1">
+                                {(editingStudent.topics || []).length === 0 ? (
+                                  <p className="text-xs text-slate-400">Henüz konu kaydı yok.</p>
+                                ) : (
+                                  (editingStudent.topics || []).map((t) => (
+                                    <div
+                                      key={t.id}
+                                      className="bg-white rounded-xl border border-slate-200 p-2.5 text-xs"
+                                    >
+                                      {editingTopicId === t.id ? (
+                                        <div className="grid sm:grid-cols-12 gap-2 items-center">
+                                          <input
+                                            value={topicDraft.date}
+                                            onChange={(e) => setTopicDraft((p) => ({ ...p, date: e.target.value }))}
+                                            placeholder="Tarih"
+                                            className="sm:col-span-3 rounded-lg border border-slate-300 px-2 py-1 text-xs"
+                                          />
+                                          <input
+                                            value={topicDraft.title}
+                                            onChange={(e) => setTopicDraft((p) => ({ ...p, title: e.target.value }))}
+                                            placeholder="Konu başlığı"
+                                            className="sm:col-span-5 rounded-lg border border-slate-300 px-2 py-1 text-xs"
+                                          />
+                                          <select
+                                            value={topicDraft.status}
+                                            onChange={(e) => setTopicDraft((p) => ({ ...p, status: e.target.value }))}
+                                            className="sm:col-span-2 rounded-lg border border-slate-300 px-2 py-1 text-xs"
+                                          >
+                                            <option value="Tamamlandı">Tamamlandı</option>
+                                            <option value="Sıradaki Konu">Sıradaki Konu</option>
+                                          </select>
+                                          <div className="sm:col-span-2 flex items-center justify-end gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                if (!topicDraft.title.trim()) return;
+                                                updateCurrentStudent((s) => ({
+                                                  ...s,
+                                                  topics: (s.topics || []).map((item) =>
+                                                    item.id === t.id
+                                                      ? {
+                                                          ...item,
+                                                          date: topicDraft.date.trim() || item.date,
+                                                          title: topicDraft.title.trim(),
+                                                          status: topicDraft.status,
+                                                        }
+                                                      : item
+                                                  ),
+                                                }));
+                                                setEditingTopicId(null);
+                                              }}
+                                              className="p-1.5 rounded-lg bg-emerald-600 text-white"
+                                              title="Kaydet"
+                                            >
+                                              <Check className="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => setEditingTopicId(null)}
+                                              className="p-1.5 rounded-lg bg-slate-100 text-slate-600"
+                                              title="İptal"
+                                            >
+                                              <X className="w-3.5 h-3.5" />
+                                            </button>
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        <div className="flex items-center justify-between gap-2">
+                                          <div className="min-w-0">
+                                            <span className="text-slate-400 font-semibold mr-2">{t.date}</span>
+                                            <span className="font-bold text-slate-800">{t.title}</span>
+                                            <span className="ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
+                                              {t.status}
+                                            </span>
+                                          </div>
+                                          <div className="flex items-center gap-1 shrink-0">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setEditingTopicId(t.id);
+                                                setTopicDraft({
+                                                  date: t.date || '',
+                                                  title: t.title || '',
+                                                  status: t.status || 'Tamamlandı',
+                                                });
+                                              }}
+                                              className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50"
+                                              title="Düzenle"
+                                            >
+                                              <Pencil className="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                updateCurrentStudent((s) => ({
+                                                  ...s,
+                                                  topics: (s.topics || []).filter((item) => item.id !== t.id),
+                                                }))
+                                              }
+                                              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
+                                              title="Sil"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Verilen Ödev Ekle / Düzenle / Sil */}
+                            <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-3">
+                              <div className="text-xs font-extrabold text-slate-800">
+                                Verilen Ödevler (Ekle / Düzenle / Sil)
+                              </div>
+                              <div className="flex flex-col sm:flex-row gap-2">
+                                <input
+                                  value={newHwTitle}
+                                  onChange={(e) => setNewHwTitle(e.target.value)}
+                                  placeholder="Yeni ödev açıklaması (Örn: Üslü İfadeler 30 Soru)"
+                                  className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (!newHwTitle.trim()) return;
+                                    updateCurrentStudent((s) => ({
+                                      ...s,
+                                      homeworks: [
+                                        { id: String(Date.now()), title: newHwTitle.trim(), status: 'Devam Ediyor' },
+                                        ...(s.homeworks || []),
+                                      ],
+                                    }));
+                                    setNewHwTitle('');
+                                  }}
+                                  className="rounded-lg bg-slate-900 text-white text-xs font-bold py-1.5 px-4"
+                                >
+                                  + Ödev Ekle
+                                </button>
+                              </div>
+
+                              <div className="space-y-2 pt-1">
+                                {(editingStudent.homeworks || []).length === 0 ? (
+                                  <p className="text-xs text-slate-400">Henüz ödev kaydı yok.</p>
+                                ) : (
+                                  (editingStudent.homeworks || []).map((h) => (
+                                    <div
+                                      key={h.id}
+                                      className="bg-white rounded-xl border border-slate-200 p-2.5 text-xs"
+                                    >
+                                      {editingHwId === h.id ? (
+                                        <div className="grid sm:grid-cols-12 gap-2 items-center">
+                                          <input
+                                            value={hwDraft.title}
+                                            onChange={(e) => setHwDraft((p) => ({ ...p, title: e.target.value }))}
+                                            placeholder="Ödev başlığı"
+                                            className="sm:col-span-7 rounded-lg border border-slate-300 px-2 py-1 text-xs"
+                                          />
+                                          <select
+                                            value={hwDraft.status}
+                                            onChange={(e) => setHwDraft((p) => ({ ...p, status: e.target.value }))}
+                                            className="sm:col-span-3 rounded-lg border border-slate-300 px-2 py-1 text-xs"
+                                          >
+                                            <option value="Tamamlandı">Tamamlandı</option>
+                                            <option value="Devam Ediyor">Devam Ediyor</option>
+                                            <option value="Eksik">Eksik</option>
+                                          </select>
+                                          <div className="sm:col-span-2 flex items-center justify-end gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                if (!hwDraft.title.trim()) return;
+                                                updateCurrentStudent((s) => ({
+                                                  ...s,
+                                                  homeworks: (s.homeworks || []).map((item) =>
+                                                    item.id === h.id
+                                                      ? {
+                                                          ...item,
+                                                          title: hwDraft.title.trim(),
+                                                          status: hwDraft.status,
+                                                        }
+                                                      : item
+                                                  ),
+                                                }));
+                                                setEditingHwId(null);
+                                              }}
+                                              className="p-1.5 rounded-lg bg-emerald-600 text-white"
+                                              title="Kaydet"
+                                            >
+                                              <Check className="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => setEditingHwId(null)}
+                                              className="p-1.5 rounded-lg bg-slate-100 text-slate-600"
+                                              title="İptal"
+                                            >
+                                              <X className="w-3.5 h-3.5" />
+                                            </button>
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        <div className="flex items-center justify-between gap-2">
+                                          <div className="min-w-0">
+                                            <span className="font-bold text-slate-800">{h.title}</span>
+                                            <span
+                                              className={`ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                                h.status === 'Tamamlandı'
+                                                  ? 'bg-emerald-100 text-emerald-700'
+                                                  : h.status === 'Eksik'
+                                                    ? 'bg-rose-100 text-rose-700'
+                                                    : 'bg-amber-100 text-amber-700'
+                                              }`}
+                                            >
+                                              {h.status}
+                                            </span>
+                                          </div>
+                                          <div className="flex items-center gap-1 shrink-0">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setEditingHwId(h.id);
+                                                setHwDraft({
+                                                  title: h.title || '',
+                                                  status: h.status || 'Devam Ediyor',
+                                                });
+                                              }}
+                                              className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50"
+                                              title="Düzenle"
+                                            >
+                                              <Pencil className="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                updateCurrentStudent((s) => ({
+                                                  ...s,
+                                                  homeworks: (s.homeworks || []).filter((item) => item.id !== h.id),
+                                                }))
+                                              }
+                                              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
+                                              title="Sil"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Grafiğe Puan / Net Ekle */}
+                            <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-2">
+                              <div className="text-xs font-extrabold text-slate-800">Grafiğe Puan / Net Ekle</div>
+                              <div className="grid sm:grid-cols-3 gap-2">
+                                <input
+                                  value={newScoreLabel}
+                                  onChange={(e) => setNewScoreLabel(e.target.value)}
+                                  placeholder="Etiket (Örn: Deneme 5)"
+                                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white"
+                                />
+                                <input
+                                  type="number"
+                                  step="0.5"
+                                  value={newScoreValue}
+                                  onChange={(e) => setNewScoreValue(e.target.value)}
+                                  placeholder="Değer (Örn: 18 veya 95)"
+                                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (!newScoreLabel.trim() || newScoreValue === '') return;
+                                    updateCurrentStudent((s) => ({
+                                      ...s,
+                                      scores: [...(s.scores || []), { label: newScoreLabel.trim(), value: Number(newScoreValue) }],
+                                    }));
+                                    setNewScoreLabel('');
+                                    setNewScoreValue('');
+                                  }}
+                                  className="rounded-lg bg-blue-600 text-white text-xs font-bold py-1.5 px-3"
+                                >
+                                  + Grafiğe Ekle
+                                </button>
+                              </div>
                             </div>
                           </div>
-
-                          {/* Add Exam Score */}
-                          <div className="bg-slate-50 rounded-xl p-3 space-y-2">
-                            <div className="text-xs font-bold text-slate-700">Grafiğe Puan / Net Ekle</div>
-                            <input
-                              value={newScoreLabel}
-                              onChange={(e) => setNewScoreLabel(e.target.value)}
-                              placeholder="Etiket (Deneme 5)"
-                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                            />
-                            <input
-                              type="number"
-                              step="0.5"
-                              value={newScoreValue}
-                              onChange={(e) => setNewScoreValue(e.target.value)}
-                              placeholder="Değer (Örn: 18 veya 95)"
-                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                            />
-                            <button
-                              onClick={() => {
-                                if (!newScoreLabel.trim() || newScoreValue === '') return;
-                                updateCurrentStudent((s) => ({
-                                  ...s,
-                                  scores: [...s.scores, { label: newScoreLabel.trim(), value: Number(newScoreValue) }],
-                                }));
-                                setNewScoreLabel('');
-                                setNewScoreValue('');
-                              }}
-                              className="w-full rounded-lg bg-blue-600 text-white text-xs font-bold py-1.5"
-                            >
-                              + Grafiğe Ekle
-                            </button>
-                          </div>
-                        </div>
-                      </div>
+                        )}
+                      </>
                     )}
                   </div>
                 )}
@@ -2489,7 +3019,7 @@ export default function App() {
                   <div className="space-y-5">
                     <form onSubmit={handleAddResource} className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
                       <div className="text-xs font-extrabold text-slate-800">
-                        Yeni Ücretsiz PDF / Yazılı Föyü Ekle (Google Drive linki yapıştırabilirsiniz)
+                        Yeni Ücretsiz PDF / Yazılı Föyü Ekle
                       </div>
                       <div className="grid sm:grid-cols-2 gap-2">
                         <select
@@ -2516,14 +3046,14 @@ export default function App() {
                           required
                           value={newResource.title}
                           onChange={(e) => setNewResource((p) => ({ ...p, title: e.target.value }))}
-                          placeholder="PDF Başlığı (Örn: 8. Sınıf 1. Dönem 2. Yazılı)"
+                          placeholder="PDF Başlığı"
                           className="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"
                         />
                         <input
                           required
                           value={newResource.url}
                           onChange={(e) => setNewResource((p) => ({ ...p, url: e.target.value }))}
-                          placeholder="Google Drive veya PDF indirme linki (https://...)"
+                          placeholder="PDF / Drive bağlantısı (https://...)"
                           className="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"
                         />
                       </div>
@@ -2531,7 +3061,7 @@ export default function App() {
                         <input
                           value={newResource.desc}
                           onChange={(e) => setNewResource((p) => ({ ...p, desc: e.target.value }))}
-                          placeholder="Kısa açıklama (Örn: MEB senaryolarına uyumlu açık uçlu sorular)"
+                          placeholder="Kısa açıklama"
                           className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"
                         />
                         <button
@@ -2595,7 +3125,7 @@ export default function App() {
                         <input
                           value={newVideo.url}
                           onChange={(e) => setNewVideo((p) => ({ ...p, url: e.target.value }))}
-                          placeholder="Instagram Reels URL"
+                          placeholder="Video / Reels URL"
                           className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
                         />
                         <button
@@ -2647,7 +3177,7 @@ export default function App() {
                         <input
                           value={newReview.role}
                           onChange={(e) => setNewReview((p) => ({ ...p, role: e.target.value }))}
-                          placeholder="8. Sınıf Velisi"
+                          placeholder="Sınıf / Veli Bilgisi"
                           className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
                         />
                         <input
@@ -2701,6 +3231,22 @@ export default function App() {
                 {adminTab === 'ayarlar' && (
                   <div className="grid sm:grid-cols-2 gap-4">
                     <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Ad Soyad / Marka Başlığı</label>
+                      <input
+                        value={settings.teacherName}
+                        onChange={(e) => setSettings((p) => ({ ...p, teacherName: e.target.value }))}
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Alt Başlık</label>
+                      <input
+                        value={settings.brandSubtitle}
+                        onChange={(e) => setSettings((p) => ({ ...p, brandSubtitle: e.target.value }))}
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                      />
+                    </div>
+                    <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1">WhatsApp Numarası (905XX...)</label>
                       <input
                         value={settings.whatsappNumber}
@@ -2709,7 +3255,7 @@ export default function App() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 mb-1">Profil Fotoğrafı URL (İsteğe Bağlı)</label>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Profil Fotoğrafı URL</label>
                       <input
                         value={settings.profilePhotoUrl}
                         onChange={(e) => setSettings((p) => ({ ...p, profilePhotoUrl: e.target.value }))}
@@ -2737,6 +3283,24 @@ export default function App() {
                         value={settings.adminPin}
                         onChange={(e) => setSettings((p) => ({ ...p, adminPin: e.target.value }))}
                         className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-bold"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Hakkımda Metni</label>
+                      <textarea
+                        rows={3}
+                        value={settings.aboutText}
+                        onChange={(e) => setSettings((p) => ({ ...p, aboutText: e.target.value }))}
+                        className="w-full rounded-xl border border-slate-300 p-3 text-sm"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Ders Hakkında Metni</label>
+                      <textarea
+                        rows={3}
+                        value={settings.lessonText}
+                        onChange={(e) => setSettings((p) => ({ ...p, lessonText: e.target.value }))}
+                        className="w-full rounded-xl border border-slate-300 p-3 text-sm"
                       />
                     </div>
                     <div className="sm:col-span-2">
