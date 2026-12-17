@@ -1,0 +1,1013 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
+
+/**
+ * Birleşik Sunucu Veri Katmanı (Supabase Service-Role + Güvenli Yerel Geliştirme Deposu)
+ * - Prodüksiyon (Vercel) ortamında SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY zorunludur.
+ * - Yalnızca yerel geliştirme/test ortamında (ALLOW_LOCAL_DEV_STORE=true) sahte prodüksiyon
+ *   bağlantısı taklit etmeden açıkça işaretlenmiş yerel test deposu kullanılır.
+ */
+
+const DEFAULT_TEACHER_ID = 'halilhocamat_01';
+const LOCAL_STORE_PATH = path.resolve(process.cwd(), '.local-dev-store.json');
+
+let cachedSupabaseAdmin = null;
+
+export function getBackendConfigStatus() {
+  const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const vapidPublicKey = (process.env.VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY || '').trim();
+  const vapidPrivateKey = (process.env.VAPID_PRIVATE_KEY || '').trim();
+  const localDevAllowed = process.env.ALLOW_LOCAL_DEV_STORE === 'true';
+
+  const hasSupabaseAdmin = Boolean(
+    supabaseUrl &&
+      serviceRoleKey &&
+      supabaseUrl.startsWith('http') &&
+      !supabaseUrl.includes('PROJE_')
+  );
+  const hasVapid = Boolean(vapidPublicKey && vapidPrivateKey);
+
+  const missingEnvVars = [];
+  if (!hasSupabaseAdmin && !localDevAllowed) {
+    if (!supabaseUrl) missingEnvVars.push('SUPABASE_URL');
+    if (!serviceRoleKey) missingEnvVars.push('SUPABASE_SERVICE_ROLE_KEY');
+  }
+  if (!hasVapid) {
+    if (!vapidPublicKey) missingEnvVars.push('VAPID_PUBLIC_KEY / VITE_VAPID_PUBLIC_KEY');
+    if (!vapidPrivateKey) missingEnvVars.push('VAPID_PRIVATE_KEY');
+  }
+
+  return {
+    mode: hasSupabaseAdmin ? 'supabase' : localDevAllowed ? 'local_dev' : 'unconfigured',
+    hasSupabaseAdmin,
+    hasVapid,
+    vapidPublicKey: vapidPublicKey || null,
+    missingEnvVars,
+  };
+}
+
+function getSupabaseAdmin() {
+  const status = getBackendConfigStatus();
+  if (!status.hasSupabaseAdmin) return null;
+  if (!cachedSupabaseAdmin) {
+    const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL).trim();
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY.trim();
+    cachedSupabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+  return cachedSupabaseAdmin;
+}
+
+/* ============================================================================
+ * YEREL GELİŞTİRME / OTOMATİK TEST DEPOSU (YALNIZCA ALLOW_LOCAL_DEV_STORE=true)
+ * ============================================================================ */
+function readLocalDevStore() {
+  const empty = {
+    site_state: {
+      settings: { adminPin: '0101', teacherName: 'Halil Şenlen' },
+      students: [],
+    },
+    app_users: [],
+    push_subscriptions: [],
+    notifications: [],
+    notification_recipients: [],
+    scheduled_notifications: [],
+  };
+  try {
+    if (!fs.existsSync(LOCAL_STORE_PATH)) return empty;
+    const parsed = JSON.parse(fs.readFileSync(LOCAL_STORE_PATH, 'utf8'));
+    return { ...empty, ...parsed };
+  } catch {
+    return empty;
+  }
+}
+
+function writeLocalDevStore(store) {
+  fs.writeFileSync(LOCAL_STORE_PATH, JSON.stringify(store, null, 2), 'utf8');
+}
+
+export function seedLocalDevSiteState({ settings, students } = {}) {
+  if (process.env.ALLOW_LOCAL_DEV_STORE !== 'true') return;
+  const store = readLocalDevStore();
+  if (settings) {
+    store.site_state.settings = { ...store.site_state.settings, ...settings };
+  }
+  if (Array.isArray(students)) {
+    store.site_state.students = students;
+  }
+  writeLocalDevStore(store);
+}
+
+function requireConfiguredStore() {
+  const sb = getSupabaseAdmin();
+  if (sb) return { type: 'supabase', sb };
+  if (process.env.ALLOW_LOCAL_DEV_STORE === 'true') {
+    return { type: 'local_dev', sb: null };
+  }
+  const status = getBackendConfigStatus();
+  const err = new Error(
+    `Sunucu veritabanı yapılandırması eksik: ${status.missingEnvVars.join(', ')}. Lütfen Vercel Environment Variables ayarlarını tamamlayın.`
+  );
+  err.code = 'CONFIG_MISSING';
+  throw err;
+}
+
+/* ============================================================================
+ * MEVCUT SİTE VERİSİ OKUMA & KULLANICI SENKRONİZASYONU
+ * ============================================================================ */
+export async function getAdminPinAndStudents(teacherId = DEFAULT_TEACHER_ID, clientHints = {}) {
+  const backend = requireConfiguredStore();
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    if (Array.isArray(clientHints.students) && clientHints.students.length > 0) {
+      store.site_state.students = clientHints.students;
+      writeLocalDevStore(store);
+    }
+    const adminPin =
+      process.env.ADMIN_MASTER_PIN?.trim() ||
+      String(store.site_state.settings?.adminPin || '0101');
+    const students = Array.isArray(store.site_state.students) ? store.site_state.students : [];
+    return { adminPin, students, teacherId };
+  }
+
+  const { data, error } = await backend.sb
+    .from('site_state')
+    .select('key, value')
+    .in('key', ['settings', 'students']);
+
+  if (error) {
+    throw new Error(`Site verisi okunamadı: ${error.message}`);
+  }
+
+  const map = {};
+  for (const row of data || []) {
+    map[row.key] = row.value;
+  }
+
+  const adminPin =
+    process.env.ADMIN_MASTER_PIN?.trim() || String(map.settings?.adminPin || '0101');
+  const students = Array.isArray(map.students) ? map.students : [];
+  return { adminPin, students, teacherId };
+}
+
+export async function ensureAppUser({
+  teacherId = DEFAULT_TEACHER_ID,
+  role,
+  studentCode = null,
+  displayName,
+  grade = '',
+}) {
+  const backend = requireConfiguredStore();
+  const normalizedCode = studentCode ? String(studentCode).trim().toUpperCase() : null;
+  const now = new Date().toISOString();
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    let user = store.app_users.find(
+      (u) =>
+        u.teacher_id === teacherId &&
+        u.role === role &&
+        (u.student_code || null) === normalizedCode
+    );
+    if (!user) {
+      user = {
+        id: crypto.randomUUID(),
+        teacher_id: teacherId,
+        role,
+        student_code: normalizedCode,
+        display_name: displayName,
+        grade: grade || '',
+        is_active: true,
+        created_at: now,
+        updated_at: now,
+      };
+      store.app_users.push(user);
+    } else {
+      user.display_name = displayName || user.display_name;
+      user.grade = grade || user.grade;
+      user.is_active = true;
+      user.updated_at = now;
+    }
+    writeLocalDevStore(store);
+    return user;
+  }
+
+  // Supabase sorgusu
+  let query = backend.sb
+    .from('app_users')
+    .select('*')
+    .eq('teacher_id', teacherId)
+    .eq('role', role);
+
+  if (normalizedCode) {
+    query = query.ilike('student_code', normalizedCode);
+  } else {
+    query = query.is('student_code', null);
+  }
+
+  const { data: existing, error: selErr } = await query.maybeSingle();
+  if (selErr) {
+    throw new Error(`Kullanıcı kaydı sorgulanamadı (${
+      selErr.message.includes('app_users')
+        ? 'Lütfen Supabase SQL migration dosyasını çalıştırın'
+        : selErr.message
+    })`);
+  }
+
+  if (existing) {
+    if (
+      (displayName && existing.display_name !== displayName) ||
+      (grade && existing.grade !== grade) ||
+      !existing.is_active
+    ) {
+      const { data: updated } = await backend.sb
+        .from('app_users')
+        .update({
+          display_name: displayName || existing.display_name,
+          grade: grade || existing.grade,
+          is_active: true,
+          updated_at: now,
+        })
+        .eq('id', existing.id)
+        .select('*')
+        .single();
+      return updated || existing;
+    }
+    return existing;
+  }
+
+  const { data: inserted, error: insErr } = await backend.sb
+    .from('app_users')
+    .insert({
+      teacher_id: teacherId,
+      role,
+      student_code: normalizedCode,
+      display_name: displayName,
+      grade: grade || '',
+      is_active: true,
+    })
+    .select('*')
+    .single();
+
+  if (insErr) {
+    throw new Error(`Kullanıcı oluşturulamadı: ${insErr.message}`);
+  }
+  return inserted;
+}
+
+export async function syncAllStudentAccounts(teacherId = DEFAULT_TEACHER_ID, clientHints = {}) {
+  const { students } = await getAdminPinAndStudents(teacherId, clientHints);
+
+  await ensureAppUser({
+    teacherId,
+    role: 'admin',
+    studentCode: null,
+    displayName: 'Halil Şenlen (Yönetici)',
+    grade: '',
+  });
+
+  const activeCodes = new Set();
+  for (const st of students) {
+    if (!st?.code) continue;
+    const code = String(st.code).trim().toUpperCase();
+    activeCodes.add(code);
+    await ensureAppUser({
+      teacherId,
+      role: 'student',
+      studentCode: code,
+      displayName: st.name || code,
+      grade: st.grade || '',
+    });
+    await ensureAppUser({
+      teacherId,
+      role: 'parent',
+      studentCode: code,
+      displayName: `${st.name || code} (Veli)`,
+      grade: st.grade || '',
+    });
+  }
+
+  return { students, activeCodes };
+}
+
+export async function listTargetUsers({
+  teacherId = DEFAULT_TEACHER_ID,
+  targetAudience = 'all',
+  targetStudentCode = null,
+  clientHints = {},
+}) {
+  const backend = requireConfiguredStore();
+  const { activeCodes } = await syncAllStudentAccounts(teacherId, clientHints);
+  const normCode = targetStudentCode ? String(targetStudentCode).trim().toUpperCase() : null;
+
+  let allUsers = [];
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    allUsers = store.app_users.filter((u) => u.teacher_id === teacherId && u.is_active);
+  } else {
+    const { data, error } = await backend.sb
+      .from('app_users')
+      .select('*')
+      .eq('teacher_id', teacherId)
+      .eq('is_active', true);
+    if (error) throw new Error(`Hedef kullanıcılar okunamadı: ${error.message}`);
+    allUsers = data || [];
+  }
+
+  // Yalnızca aktif öğrencilere ait hesapları veya admin hesabını filtrele
+  const validUsers = allUsers.filter((u) => {
+    if (u.role === 'admin') return true;
+    if (!u.student_code) return false;
+    return activeCodes.size === 0 ? true : activeCodes.has(String(u.student_code).toUpperCase());
+  });
+
+  switch (targetAudience) {
+    case 'admin':
+      return validUsers.filter((u) => u.role === 'admin');
+    case 'students':
+      return validUsers.filter((u) => u.role === 'student');
+    case 'parents':
+      return validUsers.filter((u) => u.role === 'parent');
+    case 'student_specific':
+      return validUsers.filter(
+        (u) => u.role === 'student' && String(u.student_code).toUpperCase() === normCode
+      );
+    case 'parent_specific':
+      return validUsers.filter(
+        (u) => u.role === 'parent' && String(u.student_code).toUpperCase() === normCode
+      );
+    case 'student_and_parent':
+      return validUsers.filter(
+        (u) =>
+          (u.role === 'student' || u.role === 'parent') &&
+          String(u.student_code).toUpperCase() === normCode
+      );
+    case 'all':
+    default:
+      return validUsers.filter((u) => u.role === 'student' || u.role === 'parent');
+  }
+}
+
+/* ============================================================================
+ * WEB PUSH ABONELİK YÖNETİMİ (ÇOKLU CİHAZ & MÜKERRER KORUMALI)
+ * ============================================================================ */
+export async function upsertPushSubscription({
+  teacherId = DEFAULT_TEACHER_ID,
+  userId,
+  endpoint,
+  p256dh,
+  auth,
+  deviceInfo = {},
+}) {
+  const backend = requireConfiguredStore();
+  const now = new Date().toISOString();
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    let sub = store.push_subscriptions.find((s) => s.endpoint === endpoint);
+    if (!sub) {
+      sub = {
+        id: crypto.randomUUID(),
+        teacher_id: teacherId,
+        user_id: userId,
+        endpoint,
+        p256dh,
+        auth,
+        device_info: deviceInfo,
+        is_active: true,
+        created_at: now,
+        updated_at: now,
+        last_used_at: now,
+      };
+      store.push_subscriptions.push(sub);
+    } else {
+      sub.teacher_id = teacherId;
+      sub.user_id = userId;
+      sub.p256dh = p256dh;
+      sub.auth = auth;
+      sub.device_info = deviceInfo;
+      sub.is_active = true;
+      sub.updated_at = now;
+      sub.last_used_at = now;
+    }
+    writeLocalDevStore(store);
+    return sub;
+  }
+
+  const { data, error } = await backend.sb
+    .from('push_subscriptions')
+    .upsert(
+      {
+        teacher_id: teacherId,
+        user_id: userId,
+        endpoint,
+        p256dh,
+        auth,
+        device_info: deviceInfo,
+        is_active: true,
+        updated_at: now,
+        last_used_at: now,
+      },
+      { onConflict: 'endpoint' }
+    )
+    .select('*')
+    .single();
+
+  if (error) {
+    throw new Error(`Bildirim aboneliği kaydedilemedi: ${error.message}`);
+  }
+  return data;
+}
+
+export async function deactivatePushSubscription({ userId, endpoint }) {
+  const backend = requireConfiguredStore();
+  const now = new Date().toISOString();
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    store.push_subscriptions = store.push_subscriptions.filter((s) => {
+      if (endpoint && s.endpoint === endpoint) return false;
+      if (!endpoint && userId && s.user_id === userId) return false;
+      return true;
+    });
+    writeLocalDevStore(store);
+    return { ok: true };
+  }
+
+  let query = backend.sb.from('push_subscriptions').delete();
+  if (endpoint) {
+    query = query.eq('endpoint', endpoint);
+    if (userId) query = query.eq('user_id', userId);
+  } else if (userId) {
+    query = query.eq('user_id', userId);
+  } else {
+    return { ok: false };
+  }
+
+  const { error } = await query;
+  if (error) {
+    // Silme başarısız olursa pasife çek
+    await backend.sb
+      .from('push_subscriptions')
+      .update({ is_active: false, updated_at: now })
+      .eq('endpoint', endpoint);
+  }
+  return { ok: true };
+}
+
+export async function getUserSubscriptions(userId) {
+  const backend = requireConfiguredStore();
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    return store.push_subscriptions.filter((s) => s.user_id === userId && s.is_active);
+  }
+  const { data, error } = await backend.sb
+    .from('push_subscriptions')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('is_active', true)
+    .order('updated_at', { ascending: false });
+
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+export async function getSubscriptionsForUsers(userIds) {
+  if (!userIds || userIds.length === 0) return [];
+  const backend = requireConfiguredStore();
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    const set = new Set(userIds);
+    return store.push_subscriptions.filter((s) => set.has(s.user_id) && s.is_active);
+  }
+  const { data, error } = await backend.sb
+    .from('push_subscriptions')
+    .select('*')
+    .in('user_id', userIds)
+    .eq('is_active', true);
+
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+export async function removeInvalidSubscriptions(endpoints) {
+  if (!endpoints || endpoints.length === 0) return 0;
+  const backend = requireConfiguredStore();
+  const unique = Array.from(new Set(endpoints));
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    const before = store.push_subscriptions.length;
+    store.push_subscriptions = store.push_subscriptions.filter((s) => !unique.includes(s.endpoint));
+    writeLocalDevStore(store);
+    return before - store.push_subscriptions.length;
+  }
+
+  await backend.sb.from('push_subscriptions').delete().in('endpoint', unique);
+  return unique.length;
+}
+
+export async function touchValidSubscriptions(endpoints) {
+  if (!endpoints || endpoints.length === 0) return;
+  const backend = requireConfiguredStore();
+  const now = new Date().toISOString();
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    for (const s of store.push_subscriptions) {
+      if (endpoints.includes(s.endpoint)) {
+        s.last_used_at = now;
+      }
+    }
+    writeLocalDevStore(store);
+    return;
+  }
+
+  await backend.sb
+    .from('push_subscriptions')
+    .update({ last_used_at: now })
+    .in('endpoint', endpoints);
+}
+
+/* ============================================================================
+ * BİLDİRİM KAYITLARI, GEÇMİŞ VE UYGULAMA İÇİ OKUNMA DURUMU
+ * ============================================================================ */
+export async function createNotificationRecord({
+  teacherId = DEFAULT_TEACHER_ID,
+  title,
+  body,
+  imageUrl = null,
+  type = 'general_announcement',
+  targetAudience = 'all',
+  targetStudentCode = null,
+  actionUrl = '/veli',
+  eventKey = null,
+  createdBy = null,
+}) {
+  const backend = requireConfiguredStore();
+  const now = new Date().toISOString();
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    if (eventKey) {
+      const existing = store.notifications.find(
+        (n) => n.teacher_id === teacherId && n.event_key === eventKey
+      );
+      if (existing) {
+        return { duplicate: true, notification: existing };
+      }
+    }
+    const notification = {
+      id: crypto.randomUUID(),
+      teacher_id: teacherId,
+      title,
+      body,
+      image_url: imageUrl || null,
+      type,
+      target_audience: targetAudience,
+      target_student_code: targetStudentCode ? String(targetStudentCode).toUpperCase() : null,
+      action_url: actionUrl || '/veli',
+      event_key: eventKey || null,
+      created_by: createdBy || null,
+      created_at: now,
+      status: 'sending',
+      stats: {},
+    };
+    store.notifications.unshift(notification);
+    writeLocalDevStore(store);
+    return { duplicate: false, notification };
+  }
+
+  if (eventKey) {
+    const { data: existing } = await backend.sb
+      .from('notifications')
+      .select('*')
+      .eq('teacher_id', teacherId)
+      .eq('event_key', eventKey)
+      .maybeSingle();
+    if (existing) {
+      return { duplicate: true, notification: existing };
+    }
+  }
+
+  const { data, error } = await backend.sb
+    .from('notifications')
+    .insert({
+      teacher_id: teacherId,
+      title,
+      body,
+      image_url: imageUrl || null,
+      type,
+      target_audience: targetAudience,
+      target_student_code: targetStudentCode ? String(targetStudentCode).toUpperCase() : null,
+      action_url: actionUrl || '/veli',
+      event_key: eventKey || null,
+      created_by: createdBy || null,
+      status: 'sending',
+    })
+    .select('*')
+    .single();
+
+  if (error) {
+    if (error.code === '23505' && eventKey) {
+      return { duplicate: true, notification: null };
+    }
+    throw new Error(`Bildirim kaydı oluşturulamadı: ${error.message}`);
+  }
+
+  return { duplicate: false, notification: data };
+}
+
+export async function finalizeNotificationSend({
+  notificationId,
+  status,
+  stats,
+  recipientRows = [],
+}) {
+  const backend = requireConfiguredStore();
+  const now = new Date().toISOString();
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    const notif = store.notifications.find((n) => n.id === notificationId);
+    if (notif) {
+      notif.status = status;
+      notif.stats = stats;
+    }
+    for (const row of recipientRows) {
+      const idx = store.notification_recipients.findIndex(
+        (r) => r.notification_id === notificationId && r.user_id === row.user_id
+      );
+      const record = {
+        id: crypto.randomUUID(),
+        notification_id: notificationId,
+        user_id: row.user_id,
+        read_at: null,
+        delivery_status: row.delivery_status,
+        delivered_at: row.delivered_at || now,
+        error_message: row.error_message || null,
+        created_at: now,
+      };
+      if (idx >= 0) {
+        store.notification_recipients[idx] = { ...store.notification_recipients[idx], ...record };
+      } else {
+        store.notification_recipients.unshift(record);
+      }
+    }
+    writeLocalDevStore(store);
+    return;
+  }
+
+  if (recipientRows.length > 0) {
+    const payload = recipientRows.map((row) => ({
+      notification_id: notificationId,
+      user_id: row.user_id,
+      delivery_status: row.delivery_status,
+      delivered_at: row.delivered_at || now,
+      error_message: row.error_message || null,
+    }));
+    await backend.sb
+      .from('notification_recipients')
+      .upsert(payload, { onConflict: 'notification_id,user_id' });
+  }
+
+  await backend.sb
+    .from('notifications')
+    .update({ status, stats })
+    .eq('id', notificationId);
+}
+
+export async function listAdminNotificationHistory({
+  teacherId = DEFAULT_TEACHER_ID,
+  limit = 40,
+} = {}) {
+  const backend = requireConfiguredStore();
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    return store.notifications
+      .filter((n) => n.teacher_id === teacherId)
+      .slice(0, limit);
+  }
+
+  const { data, error } = await backend.sb
+    .from('notifications')
+    .select('*')
+    .eq('teacher_id', teacherId)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+export async function getSubscriberStats({ teacherId = DEFAULT_TEACHER_ID } = {}) {
+  const backend = requireConfiguredStore();
+
+  let users = [];
+  let subs = [];
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    users = store.app_users.filter((u) => u.teacher_id === teacherId && u.is_active);
+    subs = store.push_subscriptions.filter((s) => s.teacher_id === teacherId && s.is_active);
+  } else {
+    const [uRes, sRes] = await Promise.all([
+      backend.sb
+        .from('app_users')
+        .select('id, role, student_code')
+        .eq('teacher_id', teacherId)
+        .eq('is_active', true),
+      backend.sb
+        .from('push_subscriptions')
+        .select('id, user_id')
+        .eq('teacher_id', teacherId)
+        .eq('is_active', true),
+    ]);
+    users = uRes.data || [];
+    subs = sRes.data || [];
+  }
+
+  const userMap = new Map(users.map((u) => [u.id, u]));
+  let studentDevices = 0;
+  let parentDevices = 0;
+  let adminDevices = 0;
+  const subscribedUserIds = new Set();
+
+  for (const s of subs) {
+    const u = userMap.get(s.user_id);
+    if (!u) continue;
+    subscribedUserIds.add(u.id);
+    if (u.role === 'student') studentDevices += 1;
+    else if (u.role === 'parent') parentDevices += 1;
+    else if (u.role === 'admin') adminDevices += 1;
+  }
+
+  return {
+    totalActiveDevices: studentDevices + parentDevices + adminDevices,
+    studentDevices,
+    parentDevices,
+    adminDevices,
+    subscribedUsersCount: subscribedUserIds.size,
+  };
+}
+
+export async function listUserNotifications({ userId, limit = 50 }) {
+  const backend = requireConfiguredStore();
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    const notifMap = new Map(store.notifications.map((n) => [n.id, n]));
+    const items = store.notification_recipients
+      .filter((r) => r.user_id === userId)
+      .map((r) => {
+        const n = notifMap.get(r.notification_id);
+        if (!n) return null;
+        return {
+          recipientId: r.id,
+          notificationId: n.id,
+          title: n.title,
+          body: n.body,
+          imageUrl: n.image_url,
+          type: n.type,
+          actionUrl: n.action_url || '/veli',
+          createdAt: n.created_at,
+          readAt: r.read_at,
+          isRead: Boolean(r.read_at),
+          deliveryStatus: r.delivery_status,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, limit);
+
+    const unreadCount = items.filter((i) => !i.isRead).length;
+    return { items, unreadCount };
+  }
+
+  const { data, error } = await backend.sb
+    .from('notification_recipients')
+    .select(
+      `
+      id,
+      read_at,
+      delivery_status,
+      created_at,
+      notifications (
+        id,
+        title,
+        body,
+        image_url,
+        type,
+        action_url,
+        created_at
+      )
+    `
+    )
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (error) throw new Error(error.message);
+
+  const items = (data || [])
+    .map((row) => {
+      const n = row.notifications;
+      if (!n) return null;
+      return {
+        recipientId: row.id,
+        notificationId: n.id,
+        title: n.title,
+        body: n.body,
+        imageUrl: n.image_url,
+        type: n.type,
+        actionUrl: n.action_url || '/veli',
+        createdAt: n.created_at || row.created_at,
+        readAt: row.read_at,
+        isRead: Boolean(row.read_at),
+        deliveryStatus: row.delivery_status,
+      };
+    })
+    .filter(Boolean);
+
+  const unreadCount = items.filter((i) => !i.isRead).length;
+  return { items, unreadCount };
+}
+
+export async function setNotificationReadState({
+  userId,
+  recipientId = null,
+  notificationId = null,
+  isRead = true,
+  markAll = false,
+}) {
+  const backend = requireConfiguredStore();
+  const readAtValue = isRead ? new Date().toISOString() : null;
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    for (const r of store.notification_recipients) {
+      if (r.user_id !== userId) continue;
+      if (markAll) {
+        if (isRead && !r.read_at) r.read_at = readAtValue;
+        else if (!isRead) r.read_at = null;
+      } else if (
+        (recipientId && r.id === recipientId) ||
+        (notificationId && r.notification_id === notificationId)
+      ) {
+        r.read_at = readAtValue;
+      }
+    }
+    writeLocalDevStore(store);
+    return { ok: true };
+  }
+
+  let query = backend.sb
+    .from('notification_recipients')
+    .update({ read_at: readAtValue })
+    .eq('user_id', userId);
+
+  if (markAll) {
+    if (isRead) query = query.is('read_at', null);
+  } else if (recipientId) {
+    query = query.eq('id', recipientId);
+  } else if (notificationId) {
+    query = query.eq('notification_id', notificationId);
+  } else {
+    return { ok: false };
+  }
+
+  const { error } = await query;
+  if (error) throw new Error(error.message);
+  return { ok: true };
+}
+
+/* ============================================================================
+ * ZAMANLANMIŞ DERS HATIRLATMALARI (DERSE 30 DAKİKA KALA - EUROPE/ISTANBUL)
+ * ============================================================================ */
+export async function createScheduledLessonReminder({
+  teacherId = DEFAULT_TEACHER_ID,
+  studentCode,
+  studentName = '',
+  lessonTitle,
+  lessonStartAt,
+  remindAt,
+  targetAudience = 'student_and_parent',
+  eventKey,
+}) {
+  const backend = requireConfiguredStore();
+  const normCode = String(studentCode).trim().toUpperCase();
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    const existing = store.scheduled_notifications.find((s) => s.event_key === eventKey);
+    if (existing) return { duplicate: true, item: existing };
+
+    const item = {
+      id: crypto.randomUUID(),
+      teacher_id: teacherId,
+      student_code: normCode,
+      student_name: studentName,
+      lesson_title: lessonTitle,
+      lesson_start_at: lessonStartAt,
+      remind_at: remindAt,
+      target_audience: targetAudience,
+      status: 'scheduled',
+      event_key: eventKey,
+      triggered_at: null,
+      created_at: new Date().toISOString(),
+    };
+    store.scheduled_notifications.unshift(item);
+    writeLocalDevStore(store);
+    return { duplicate: false, item };
+  }
+
+  const { data: existing } = await backend.sb
+    .from('scheduled_notifications')
+    .select('*')
+    .eq('event_key', eventKey)
+    .maybeSingle();
+
+  if (existing) return { duplicate: true, item: existing };
+
+  const { data, error } = await backend.sb
+    .from('scheduled_notifications')
+    .insert({
+      teacher_id: teacherId,
+      student_code: normCode,
+      student_name: studentName,
+      lesson_title: lessonTitle,
+      lesson_start_at: lessonStartAt,
+      remind_at: remindAt,
+      target_audience: targetAudience,
+      status: 'scheduled',
+      event_key: eventKey,
+    })
+    .select('*')
+    .single();
+
+  if (error) throw new Error(error.message);
+  return { duplicate: false, item: data };
+}
+
+export async function claimDueScheduledReminders(nowIso = new Date().toISOString()) {
+  const backend = requireConfiguredStore();
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    const nowMs = new Date(nowIso).getTime();
+    const claimed = [];
+    for (const s of store.scheduled_notifications) {
+      if (s.status === 'scheduled' && new Date(s.remind_at).getTime() <= nowMs) {
+        s.status = 'triggered';
+        s.triggered_at = nowIso;
+        claimed.push({ ...s });
+      }
+    }
+    if (claimed.length > 0) writeLocalDevStore(store);
+    return claimed;
+  }
+
+  const { data: dueRows, error } = await backend.sb
+    .from('scheduled_notifications')
+    .select('*')
+    .eq('status', 'scheduled')
+    .lte('remind_at', nowIso)
+    .limit(30);
+
+  if (error || !dueRows || dueRows.length === 0) return [];
+
+  const claimed = [];
+  for (const row of dueRows) {
+    const { data: updated } = await backend.sb
+      .from('scheduled_notifications')
+      .update({ status: 'triggered', triggered_at: nowIso })
+      .eq('id', row.id)
+      .eq('status', 'scheduled')
+      .select('*')
+      .maybeSingle();
+    if (updated) claimed.push(updated);
+  }
+  return claimed;
+}
+
+export async function listScheduledReminders({ teacherId = DEFAULT_TEACHER_ID, limit = 20 } = {}) {
+  const backend = requireConfiguredStore();
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    return store.scheduled_notifications
+      .filter((s) => s.teacher_id === teacherId)
+      .slice(0, limit);
+  }
+  const { data, error } = await backend.sb
+    .from('scheduled_notifications')
+    .select('*')
+    .eq('teacher_id', teacherId)
+    .order('lesson_start_at', { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return data || [];
+}

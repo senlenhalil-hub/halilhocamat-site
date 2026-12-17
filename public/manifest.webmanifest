@@ -1,0 +1,64 @@
+{
+  "id": "/",
+  "name": "Halilhocamat",
+  "short_name": "Halilhocamat",
+  "description": "Halilhocamat_01 Dijital Eğitim Merkezi — Ödev takibi, canlı ders programı, ücretsiz yazılı PDF kaynakları ve anlık bildirimler.",
+  "lang": "tr",
+  "dir": "ltr",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#0f172a",
+  "background_color": "#0f172a",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-180x180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Öğrenci & Veli Takip",
+      "short_name": "Takip Ekranı",
+      "description": "Ödev, işlenen konu ve sınav gelişimini görüntüle",
+      "url": "/veli?source=pwa",
+      "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Müsait Ders Saatleri",
+      "short_name": "Takvim",
+      "description": "Haftalık boş ders saatlerini incele",
+      "url": "/?source=pwa#takvim",
+      "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Ücretsiz PDF Kaynaklar",
+      "short_name": "PDF Kaynaklar",
+      "description": "Sınıf bazlı yazılı hazırlık föylerini indir",
+      "url": "/?source=pwa#kaynaklar",
+      "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

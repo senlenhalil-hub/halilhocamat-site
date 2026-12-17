@@ -1,0 +1,444 @@
+import {
+  claimDueScheduledReminders,
+  createScheduledLessonReminder,
+  getBackendConfigStatus,
+  getSubscriberStats,
+  listAdminNotificationHistory,
+  listScheduledReminders,
+  listUserNotifications,
+  setNotificationReadState,
+  syncAllStudentAccounts,
+} from '../server/dataStore.js';
+import { extractSessionFromReq } from '../server/authToken.js';
+import { dispatchNotification } from '../server/pushEngine.js';
+import {
+  checkRateLimit,
+  getClientIp,
+  parseJsonBody,
+  sendJson,
+} from '../server/rateLimit.js';
+import {
+  computeReminderIso,
+  formatIstanbulDateTime,
+  parseIstanbulDateTime,
+} from '../server/timezone.js';
+
+export async function processDueRemindersInternal() {
+  const dueList = await claimDueScheduledReminders();
+  const results = [];
+  for (const rem of dueList) {
+    const formattedStart = formatIstanbulDateTime(rem.lesson_start_at);
+    const res = await dispatchNotification({
+      teacherId: rem.teacher_id || 'halilhocamat_01',
+      title: 'Dersine 30 dakika kaldı.',
+      body: `${rem.student_name ? rem.student_name + ', ' : ''}${formattedStart} dersine 30 dakika kaldı.${
+        rem.lesson_title ? ' (' + rem.lesson_title + ')' : ''
+      } Hazırlıklarını tamamlayabilirsin!`,
+      type: 'lesson_reminder',
+      targetAudience: rem.target_audience || 'student_and_parent',
+      targetStudentCode: rem.student_code,
+      actionUrl: '/veli',
+      eventKey: rem.event_key || `due_reminder:${rem.id}`,
+    });
+    results.push({ reminderId: rem.id, ...res });
+  }
+  return results;
+}
+
+function isValidOptionalHttpsImage(urlStr) {
+  if (!urlStr) return true;
+  try {
+    const u = new URL(urlStr);
+    return u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export default async function handler(req, res) {
+  const session = extractSessionFromReq(req);
+  const ip = getClientIp(req);
+  const url = new URL(req.url || '/api/notifications', 'http://localhost');
+
+  if (req.method === 'GET') {
+    if (!session) {
+      return sendJson(res, 401, { ok: false, error: 'Oturum doğrulaması gerekli.' });
+    }
+
+    const scope = url.searchParams.get('scope') || 'my';
+
+    try {
+      // Vadesi gelen 30 dk ders hatırlatmalarını fırsatçı olarak da kontrol et
+      await processDueRemindersInternal().catch(() => []);
+
+      if (scope === 'admin') {
+        if (session.role !== 'admin') {
+          return sendJson(res, 403, {
+            ok: false,
+            error: 'Bu alana yalnızca yönetici erişebilir.',
+          });
+        }
+
+        await syncAllStudentAccounts(session.teacherId);
+        const [history, subscriberStats, scheduledReminders] = await Promise.all([
+          listAdminNotificationHistory({ teacherId: session.teacherId, limit: 40 }),
+          getSubscriberStats({ teacherId: session.teacherId }),
+          listScheduledReminders({ teacherId: session.teacherId, limit: 20 }),
+        ]);
+
+        return sendJson(res, 200, {
+          ok: true,
+          history,
+          subscriberStats,
+          scheduledReminders,
+          backendStatus: getBackendConfigStatus(),
+        });
+      }
+
+      // Kullanıcı yalnızca kendi bildirimlerini görebilir
+      const { items, unreadCount } = await listUserNotifications({
+        userId: session.userId,
+        limit: 50,
+      });
+
+      return sendJson(res, 200, {
+        ok: true,
+        items,
+        unreadCount,
+      });
+    } catch (err) {
+      console.error('[api/notifications GET] Hata:', err);
+      return sendJson(res, err?.code === 'CONFIG_MISSING' ? 503 : 500, {
+        ok: false,
+        code: err?.code || 'SERVER_ERROR',
+        error:
+          err?.code === 'CONFIG_MISSING'
+            ? err.message
+            : 'Bildirim geçmişi yüklenirken bir sorun oluştu.',
+      });
+    }
+  }
+
+  if (req.method !== 'POST') {
+    return sendJson(res, 405, { ok: false, error: 'Yalnızca GET ve POST desteklenir.' });
+  }
+
+  let body;
+  try {
+    body = await parseJsonBody(req);
+  } catch {
+    return sendJson(res, 400, { ok: false, error: 'Geçersiz istek verisi.' });
+  }
+
+  const action = String(body?.action || '').trim();
+
+  try {
+    // 1. Ziyaretçiden yeni özel ders talebi geldiğinde YÖNETİCİYE otomatik bildirim
+    // (Sıkı rate-limit + sabit hedef 'admin' + eventKey tekilleştirme)
+    if (action === 'notify_lesson_request') {
+      const rl = checkRateLimit(`lesson_req_push:${ip}`, { max: 5, windowMs: 10 * 60_000 });
+      if (!rl.allowed) {
+        return sendJson(res, 429, { ok: false, error: 'Çok fazla istek gönderildi.' });
+      }
+
+      const reqId = String(body?.requestId || '').trim().slice(0, 80);
+      const parentName = String(body?.parentName || '').trim().slice(0, 80);
+      const grade = String(body?.grade || '').trim().slice(0, 40);
+      const day = String(body?.day || '').trim().slice(0, 30);
+      const timeSlot = String(body?.timeSlot || '').trim().slice(0, 40);
+      const lessonType = String(body?.lessonType || '').trim().slice(0, 40);
+
+      if (!parentName || !day || !timeSlot) {
+        return sendJson(res, 400, { ok: false, error: 'Eksik talep bilgisi.' });
+      }
+
+      const eventKey = reqId
+        ? `lesson_request:${reqId}`
+        : `lesson_request:${parentName}:${day}:${timeSlot}`;
+
+      const result = await dispatchNotification({
+        teacherId: 'halilhocamat_01',
+        title: 'Yeni Özel Ders Talebi!',
+        body: `${parentName} (${grade || 'Öğrenci'}) — ${day} ${timeSlot} (${lessonType || 'Özel Ders'}) için yeni talep oluşturdu.`,
+        type: 'lesson_request',
+        targetAudience: 'admin',
+        actionUrl: '/yonetim',
+        eventKey,
+      });
+
+      return sendJson(res, 200, { ok: true, duplicate: result.duplicate });
+    }
+
+    // Bundan sonraki tüm işlemler geçerli oturum gerektirir
+    if (!session) {
+      return sendJson(res, 401, { ok: false, error: 'Bu işlem için giriş yapmanız gerekiyor.' });
+    }
+
+    // 2. Kullanıcı kendi bildirimlerini okundu / okunmadı olarak işaretler
+    if (action === 'mark_read' || action === 'mark_unread' || action === 'mark_all_read') {
+      await setNotificationReadState({
+        userId: session.userId,
+        recipientId: body?.recipientId || null,
+        notificationId: body?.notificationId || null,
+        isRead: action !== 'mark_unread',
+        markAll: action === 'mark_all_read',
+      });
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // 3. YÖNETİCİ YETKİSİ ZORUNLU İŞLEMLER (Manuel Gönderim & Otomatik Öğretmen Tetikleyicileri)
+    if (session.role !== 'admin') {
+      return sendJson(res, 403, {
+        ok: false,
+        error: 'Yetkisiz erişim: Bildirim gönderme yetkisi yalnızca yöneticiye aittir.',
+      });
+    }
+
+    const adminRl = checkRateLimit(`admin_notif:${session.userId}`, { max: 30, windowMs: 60_000 });
+    if (!adminRl.allowed) {
+      return sendJson(res, 429, {
+        ok: false,
+        error: 'Gönderim hız sınırına ulaşıldı. Lütfen birkaç saniye bekleyin.',
+      });
+    }
+
+    // A) Yönetici Bildirim Merkezi Manuel Gönderimi
+    if (action === 'send_manual') {
+      const allowedAudiences = new Set([
+        'all',
+        'students',
+        'parents',
+        'student_specific',
+        'parent_specific',
+        'student_and_parent',
+      ]);
+      const allowedTypes = new Set([
+        'general_announcement',
+        'new_homework',
+        'lesson_reminder',
+        'new_topic',
+        'exam_result',
+        'private_lesson_info',
+        'other',
+      ]);
+
+      const targetAudience = allowedAudiences.has(body?.targetAudience)
+        ? body.targetAudience
+        : 'all';
+      const notifType = allowedTypes.has(body?.type) ? body.type : 'general_announcement';
+      const imageUrl = body?.imageUrl ? String(body.imageUrl).trim() : null;
+
+      if (!isValidOptionalHttpsImage(imageUrl)) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Bildirim görseli geçerli bir https:// bağlantısı olmalıdır.',
+        });
+      }
+
+      const defaultActionUrl =
+        notifType === 'general_announcement' && body?.actionUrl
+          ? String(body.actionUrl).trim()
+          : body?.actionUrl
+            ? String(body.actionUrl).trim()
+            : targetAudience === 'all' && notifType === 'general_announcement'
+              ? '/'
+              : '/veli';
+
+      const result = await dispatchNotification({
+        teacherId: session.teacherId,
+        title: body?.title,
+        body: body?.body,
+        imageUrl,
+        type: notifType,
+        targetAudience,
+        targetStudentCode: body?.targetStudentCode || null,
+        actionUrl: defaultActionUrl,
+        createdBy: session.userId,
+        clientHints: body?.clientHints,
+      });
+
+      return sendJson(res, 200, result);
+    }
+
+    // B) Uygulama İçi Gerçek İşlemlere Bağlı Otomatik Bildirimler (Tekilleştirmeli)
+    if (action === 'trigger_auto') {
+      const eventType = String(body?.eventType || '').trim();
+      const studentCode = String(body?.studentCode || '').trim().toUpperCase();
+      const studentName = String(body?.studentName || studentCode).trim();
+      const clientHints = body?.clientHints || {};
+
+      if (eventType === 'new_homework') {
+        const hwId = String(body?.homeworkId || '').trim();
+        const hwTitle = String(body?.homeworkTitle || '').trim();
+        if (!studentCode || !hwId || !hwTitle) {
+          return sendJson(res, 400, { ok: false, error: 'Ödev bildirim verisi eksik.' });
+        }
+
+        // 1) Öğrenciye: "Yeni Ödevin Var!"
+        const studentRes = await dispatchNotification({
+          teacherId: session.teacherId,
+          title: 'Yeni Ödevin Var!',
+          body: `${hwTitle} ödevi sisteme eklendi. Detayları incelemek için dokun.`,
+          type: 'new_homework',
+          targetAudience: 'student_specific',
+          targetStudentCode: studentCode,
+          actionUrl: '/veli',
+          eventKey: `auto_hw_student:${studentCode}:${hwId}`,
+          createdBy: session.userId,
+          clientHints,
+        });
+
+        // 2) Veliye: "Öğrenciniz için yeni ödev oluşturuldu."
+        const parentRes = await dispatchNotification({
+          teacherId: session.teacherId,
+          title: 'Öğrenciniz için yeni ödev oluşturuldu.',
+          body: `${studentName} için yeni ödev tanımlandı: ${hwTitle}`,
+          type: 'new_homework',
+          targetAudience: 'parent_specific',
+          targetStudentCode: studentCode,
+          actionUrl: '/veli',
+          eventKey: `auto_hw_parent:${studentCode}:${hwId}`,
+          createdBy: session.userId,
+          clientHints,
+        });
+
+        return sendJson(res, 200, { ok: true, studentRes, parentRes });
+      }
+
+      if (eventType === 'new_topic') {
+        const topicId = String(body?.topicId || '').trim();
+        const topicTitle = String(body?.topicTitle || '').trim();
+        const topicDate = String(body?.topicDate || 'Bugün').trim();
+        if (!studentCode || !topicId || !topicTitle) {
+          return sendJson(res, 400, { ok: false, error: 'Konu bildirim verisi eksik.' });
+        }
+
+        const resTopic = await dispatchNotification({
+          teacherId: session.teacherId,
+          title: 'Yeni konu sisteme eklendi.',
+          body: `${studentName}: "${topicTitle}" (${topicDate}) konusu takip ekranına eklendi.`,
+          type: 'new_topic',
+          targetAudience: 'student_and_parent',
+          targetStudentCode: studentCode,
+          actionUrl: '/veli',
+          eventKey: `auto_topic:${studentCode}:${topicId}`,
+          createdBy: session.userId,
+          clientHints,
+        });
+
+        return sendJson(res, 200, resTopic);
+      }
+
+      if (eventType === 'exam_result') {
+        const scoreKey = String(body?.scoreKey || '').trim();
+        const scoreLabel = String(body?.scoreLabel || '').trim();
+        const scoreValue = body?.scoreValue;
+        const scoreUnit = String(body?.scoreUnit || 'Puan').trim();
+        if (!studentCode || !scoreLabel || scoreValue === undefined) {
+          return sendJson(res, 400, { ok: false, error: 'Deneme sonucu verisi eksik.' });
+        }
+
+        const resExam = await dispatchNotification({
+          teacherId: session.teacherId,
+          title: 'Deneme sınavı sonucun hazır.',
+          body: `${studentName} — ${scoreLabel}: ${scoreValue} ${scoreUnit} gelişim grafiğine işlendi.`,
+          type: 'exam_result',
+          targetAudience: 'student_and_parent',
+          targetStudentCode: studentCode,
+          actionUrl: '/veli',
+          eventKey: `auto_exam:${studentCode}:${scoreKey || scoreLabel}`,
+          createdBy: session.userId,
+          clientHints,
+        });
+
+        return sendJson(res, 200, resExam);
+      }
+
+      if (eventType === 'lesson_scheduled') {
+        const lessonId = String(body?.lessonId || '').trim();
+        const lessonDate = String(body?.lessonDate || '').trim();
+        const lessonTime = String(body?.lessonTime || '').trim();
+        const lessonTitle = String(body?.lessonTitle || 'Birebir Matematik Dersi').trim();
+
+        if (!studentCode || !lessonDate || !lessonTime) {
+          return sendJson(res, 400, { ok: false, error: 'Ders tarih ve saat bilgisi eksik.' });
+        }
+
+        const lessonStartIso = parseIstanbulDateTime(lessonDate, lessonTime);
+        const remindIso = computeReminderIso(lessonStartIso, 30);
+        const formattedTr = formatIstanbulDateTime(lessonStartIso);
+        const stableId = lessonId || `${lessonDate}_${lessonTime}`;
+
+        // 1) Anında bildirim: "Yeni ders programın oluşturuldu."
+        const immediateRes = await dispatchNotification({
+          teacherId: session.teacherId,
+          title: 'Yeni ders programın oluşturuldu.',
+          body: `${studentName} için ${formattedTr} (TSİ) tarihinde "${lessonTitle}" planlandı.`,
+          type: 'private_lesson_info',
+          targetAudience: 'student_and_parent',
+          targetStudentCode: studentCode,
+          actionUrl: '/veli',
+          eventKey: `auto_lesson_plan:${studentCode}:${stableId}`,
+          createdBy: session.userId,
+          clientHints,
+        });
+
+        // 2) Ders gelecekteyse 30 dakika kala hatırlatma planla (Europe/Istanbul)
+        let scheduledReminder = null;
+        if (new Date(lessonStartIso).getTime() > Date.now() + 2 * 60_000) {
+          const sched = await createScheduledLessonReminder({
+            teacherId: session.teacherId,
+            studentCode,
+            studentName,
+            lessonTitle,
+            lessonStartAt: lessonStartIso,
+            remindAt: remindIso,
+            targetAudience: 'student_and_parent',
+            eventKey: `auto_lesson_rem30:${studentCode}:${stableId}`,
+          });
+          scheduledReminder = sched.item;
+        }
+
+        return sendJson(res, 200, {
+          ok: true,
+          immediateRes,
+          scheduledReminder,
+        });
+      }
+
+      if (eventType === 'new_announcement') {
+        const announcementId = String(body?.announcementId || '').trim();
+        const title = String(body?.title || '').trim();
+        const grade = String(body?.grade || '').trim();
+        if (!announcementId || !title) {
+          return sendJson(res, 400, { ok: false, error: 'Duyuru verisi eksik.' });
+        }
+
+        const resAnnounce = await dispatchNotification({
+          teacherId: session.teacherId,
+          title: 'Halilhocamat’tan yeni duyuru!',
+          body: `${grade ? grade + ' — ' : ''}"${title}" sisteme eklendi. Hemen inceleyebilirsin!`,
+          type: 'general_announcement',
+          targetAudience: 'all',
+          actionUrl: '/#kaynaklar',
+          eventKey: `auto_announce:${announcementId}`,
+          createdBy: session.userId,
+          clientHints,
+        });
+
+        return sendJson(res, 200, resAnnounce);
+      }
+
+      return sendJson(res, 400, { ok: false, error: 'Tanımsız otomatik bildirim türü.' });
+    }
+
+    return sendJson(res, 400, { ok: false, error: 'Geçersiz bildirim işlemi.' });
+  } catch (err) {
+    console.error('[api/notifications POST] Hata:', err);
+    return sendJson(res, err?.code === 'CONFIG_MISSING' ? 503 : 500, {
+      ok: false,
+      code: err?.code || 'SERVER_ERROR',
+      error: err?.message || 'Bildirim işlemi sırasında sunucu hatası oluştu.',
+    });
+  }
+}

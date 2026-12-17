@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Bell,
   Calendar,
   Check,
   CheckCircle2,
@@ -24,6 +25,7 @@ import {
   Quote,
   RefreshCw,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Star,
   Tablet,
@@ -44,6 +46,21 @@ import {
   supabase,
   updateLessonRequestStatus,
 } from './lib/supabase';
+import {
+  detectDeviceAndPwaState,
+  getSavedAdminSession,
+  getSavedPortalSession,
+  loginAdminOnServer,
+  loginPortalOnServer,
+  logoutPortalSessionSafely,
+  notifyAdminNewLessonRequest,
+  registerPwaServiceWorker,
+  saveAdminSession,
+  triggerAutomaticNotificationFromAdmin,
+} from './lib/pwaClient';
+import InstallAppPrompt from './components/pwa/InstallAppPrompt';
+import NotificationSettingsAndInbox from './components/pwa/NotificationSettingsAndInbox';
+import AdminNotificationCenter from './components/pwa/AdminNotificationCenter';
 
 const DEFAULT_SETTINGS = {
   teacherName: 'Halil Şenlen',
@@ -556,17 +573,32 @@ export default function App() {
   // FAQ
   const [openFaq, setOpenFaq] = useState(0);
 
-  // Parent Portal
-  const [studentCodeInput, setStudentCodeInput] = useState('');
-  const [activeStudentCode, setActiveStudentCode] = useState('');
+  // Student & Parent Portal + PWA Sessions
+  const [portalSession, setPortalSession] = useState(() => getSavedPortalSession());
+  const [portalRole, setPortalRole] = useState(() => getSavedPortalSession()?.user?.role || 'parent');
+  const [portalAuthLoading, setPortalAuthLoading] = useState(false);
+  const [studentCodeInput, setStudentCodeInput] = useState(
+    () => getSavedPortalSession()?.user?.studentCode || ''
+  );
+  const [activeStudentCode, setActiveStudentCode] = useState(
+    () => getSavedPortalSession()?.user?.studentCode || ''
+  );
   const [portalError, setPortalError] = useState('');
 
-  // Teacher Admin Panel
+  // Teacher Admin Panel + Server-Verified Admin Session
   const [showAdminModal, setShowAdminModal] = useState(false);
-  const [adminAuthenticated, setAdminAuthenticated] = useState(false);
+  const [adminSession, setAdminSession] = useState(() => getSavedAdminSession());
+  const [adminAuthenticated, setAdminAuthenticated] = useState(() => Boolean(getSavedAdminSession()));
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
   const [adminTab, setAdminTab] = useState('talepler');
+
+  // PWA UI states
+  const [openInstallModal, setOpenInstallModal] = useState(false);
+  const [pushRefreshTick, setPushRefreshTick] = useState(0);
+  const [isStandaloneApp, setIsStandaloneApp] = useState(
+    () => detectDeviceAndPwaState().isStandalone
+  );
 
   // Admin creation & edit forms
   const [newSlotDay, setNewSlotDay] = useState('Pazartesi');
@@ -580,11 +612,17 @@ export default function App() {
     desc: '',
     url: '',
   });
+  const [sendResourceAnnouncement, setSendResourceAnnouncement] = useState(true);
   const [editingStudentCode, setEditingStudentCode] = useState('');
   const [newStudentForm, setNewStudentForm] = useState({ code: '', name: '', grade: '', target: '' });
   const [newTopicTitle, setNewTopicTitle] = useState('');
   const [newTopicDate, setNewTopicDate] = useState('');
   const [newHwTitle, setNewHwTitle] = useState('');
+
+  // Planned Lesson + 30-min reminder form (Europe/Istanbul)
+  const [newLessonDate, setNewLessonDate] = useState('');
+  const [newLessonTime, setNewLessonTime] = useState('');
+  const [newLessonTitle, setNewLessonTitle] = useState('');
 
   // Inline edit state for topics & homeworks
   const [editingTopicId, setEditingTopicId] = useState(null);
@@ -599,6 +637,33 @@ export default function App() {
   const notify = (text, tone = 'success') => {
     setToast({ text, tone });
     setTimeout(() => setToast(null), 3200);
+  };
+
+  const handleActionUrlNavigation = (actionUrl) => {
+    if (!actionUrl) return;
+    const raw = String(actionUrl).trim();
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      window.open(raw, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const lower = raw.toLowerCase();
+    if (lower.startsWith('/veli') || lower === '#veli') {
+      navigateView('portal');
+    } else if (lower.startsWith('/link') || lower === '#link') {
+      navigateView('bio');
+    } else if (lower.startsWith('/yonetim') || lower === '#yonetim') {
+      navigateView('home');
+      setShowAdminModal(true);
+    } else {
+      navigateView('home');
+      const hashIdx = raw.indexOf('#');
+      if (hashIdx >= 0) {
+        const anchorId = raw.slice(hashIdx + 1);
+        setTimeout(() => {
+          document.getElementById(anchorId)?.scrollIntoView({ behavior: 'smooth' });
+        }, 180);
+      }
+    }
   };
 
   const fetchLatest = async () => {
@@ -644,6 +709,20 @@ export default function App() {
 
   useEffect(() => {
     fetchLatest();
+    setIsStandaloneApp(detectDeviceAndPwaState().isStandalone);
+
+    // PWA Service Worker kaydı ve gerçek zamanlı bildirim tıklama / alma dinleyicisi
+    registerPwaServiceWorker({
+      onPushReceived: () => {
+        setPushRefreshTick((t) => t + 1);
+      },
+      onNotificationClick: (data) => {
+        setPushRefreshTick((t) => t + 1);
+        if (data?.url) {
+          handleActionUrlNavigation(data.url);
+        }
+      },
+    });
 
     const onHashOrPop = () => setView(detectInitialView());
     window.addEventListener('hashchange', onHashOrPop);
@@ -736,6 +815,16 @@ export default function App() {
     }
     setBookingSuccess(payload);
     notify('Talebiniz kaydedildi! WhatsApp üzerinden hemen bilgi alabilirsiniz.');
+
+    // Otomatik Bildirim #8: Özel ders talebi geldiğinde yöneticiye anlık bildirim gönder
+    notifyAdminNewLessonRequest({
+      requestId: res.item?.id || '',
+      parentName: payload.parentName,
+      grade: payload.grade,
+      day: payload.day,
+      timeSlot: payload.timeSlot,
+      lessonType: payload.lessonType,
+    });
   };
 
   const handleAddQuote = async (e) => {
@@ -752,16 +841,47 @@ export default function App() {
     notify('Motivasyon sözü eklendi!');
   };
 
-  const handlePortalLookup = (codeToCheck) => {
+  const handlePortalLookup = async (codeToCheck, roleOverride = null) => {
     const clean = (codeToCheck ?? studentCodeInput).trim().toUpperCase();
+    const targetRole = roleOverride || portalRole;
+    if (!clean) {
+      setPortalError('Lütfen öğrenci erişim kodunu girin.');
+      return;
+    }
+
     const found = students.find((s) => s.code.toUpperCase() === clean);
     if (!found) {
       setPortalError('Bu koda ait öğrenci kaydı bulunamadı. Lütfen öğretmeninizin verdiği kodu kontrol edin.');
       return;
     }
+
     setPortalError('');
     setStudentCodeInput(found.code);
     setActiveStudentCode(found.code);
+    setPortalAuthLoading(true);
+
+    try {
+      const sessionObj = await loginPortalOnServer({
+        role: targetRole,
+        studentCode: found.code,
+        studentsHint: students,
+      });
+      setPortalSession(sessionObj);
+      setPushRefreshTick((t) => t + 1);
+    } catch {
+      // Sunucu ortam değişkenleri henüz tanımlanmamışsa bile mevcut takip ekranını bozmadan aç
+      setPortalSession(null);
+    } finally {
+      setPortalAuthLoading(false);
+    }
+  };
+
+  const handlePortalLogout = async () => {
+    await logoutPortalSessionSafely();
+    setPortalSession(null);
+    setActiveStudentCode('');
+    setStudentCodeInput('');
+    notify('Oturum kapatıldı ve cihaz bildirim eşleşmesi güvenli şekilde ayrıldı.');
   };
 
   // Admin actions
@@ -862,22 +982,56 @@ export default function App() {
     notify('Saat dilimi silindi.');
   };
 
-  const handleAdminLogin = (e) => {
+  const handleAdminLogin = async (e) => {
     e.preventDefault();
-    if (pinInput.trim() === String(settings.adminPin || '0101')) {
+    const submitted = pinInput.trim();
+    if (!submitted) return;
+
+    try {
+      const serverSession = await loginAdminOnServer({
+        pin: submitted,
+        studentsHint: students,
+      });
+      setAdminSession(serverSession);
       setAdminAuthenticated(true);
       setPinError('');
       setPinInput('');
-    } else {
-      setPinError('Hatalı PIN kodu. Varsayılan şifre: 0101');
+      return;
+    } catch (err) {
+      // Yalnızca sunucu henüz yapılandırılmamışsa (503) mevcut panel erişimini kilitlememek için yerel PIN yedeklemesi
+      if (err?.status === 503 && submitted === String(settings.adminPin || '0101')) {
+        setAdminSession(null);
+        setAdminAuthenticated(true);
+        setPinError('');
+        setPinInput('');
+        return;
+      }
+      if (err?.status === 401 || err?.status === 429) {
+        setPinError(err.message || 'Hatalı PIN kodu.');
+        return;
+      }
+      if (submitted === String(settings.adminPin || '0101')) {
+        setAdminAuthenticated(true);
+        setPinError('');
+        setPinInput('');
+      } else {
+        setPinError('Hatalı PIN kodu. Varsayılan şifre: 0101');
+      }
     }
   };
 
+  const handleAdminLogout = () => {
+    saveAdminSession(null);
+    setAdminSession(null);
+    setAdminAuthenticated(false);
+  };
+
   const updateCurrentStudent = async (updater) => {
-    if (!editingStudent) return;
+    if (!editingStudent) return [];
     const next = students.map((s) => (s.code === editingStudent.code ? updater(s) : s));
     await persistStudents(next);
     notify('Öğrenci takip kaydı güncellendi.');
+    return next;
   };
 
   const handleAddStudent = async (e) => {
@@ -898,6 +1052,7 @@ export default function App() {
       topics: [],
       homeworks: [],
       scores: [],
+      plannedLessons: [],
       maxScore: 100,
       scoreUnit: 'Puan',
     };
@@ -928,6 +1083,17 @@ export default function App() {
       url: '',
     });
     notify('Yeni PDF kaynağı eklendi!');
+
+    if (sendResourceAnnouncement && adminSession?.token) {
+      triggerAutomaticNotificationFromAdmin(adminSession.token, {
+        eventType: 'new_announcement',
+        announcementId: created.id,
+        title: created.title,
+        grade: created.grade,
+        category: created.category,
+        clientHints: { students },
+      });
+    }
   };
 
   const currentQuote = quotes[quoteIdx % Math.max(1, quotes.length)] || DEFAULT_QUOTES[0];
@@ -1049,10 +1215,24 @@ export default function App() {
             >
               <span className="flex items-center gap-3">
                 <UserCheck className="w-5 h-5 text-emerald-300" />
-                <span>Veli Girişi – Öğrenci Takip Ekranı</span>
+                <span>Öğrenci & Veli Girişi – Takip Ekranı</span>
               </span>
               <ChevronRight className="w-4 h-4 text-slate-300" />
             </button>
+
+            {!isStandaloneApp && (
+              <button
+                type="button"
+                onClick={() => setOpenInstallModal(true)}
+                className="flex items-center justify-between w-full rounded-2xl bg-gradient-to-r from-emerald-500/20 to-blue-500/20 hover:from-emerald-500/30 hover:to-blue-500/30 border border-emerald-400/30 px-5 py-4 font-bold transition text-left"
+              >
+                <span className="flex items-center gap-3">
+                  <Smartphone className="w-5 h-5 text-emerald-300" />
+                  <span>Halilhocamat Uygulamasını Telefonuna Ekle!</span>
+                </span>
+                <Download className="w-4 h-4 text-emerald-300" />
+              </button>
+            )}
 
             {/* Reels Kesitleri */}
             {videos.length > 0 && (
@@ -1129,52 +1309,125 @@ export default function App() {
             </button>
           </div>
         </div>
+        <InstallAppPrompt
+          externalOpenModal={openInstallModal}
+          onCloseExternalModal={() => setOpenInstallModal(false)}
+        />
       </div>
     );
   }
 
   // =========================================================================
-  // VIEW 2: PARENT PORTAL (/veli)
+  // VIEW 2: STUDENT & PARENT PORTAL (/veli)
   // =========================================================================
   if (view === 'portal') {
     return (
-      <div className="min-h-screen bg-slate-50 text-slate-900">
-        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
-          <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
+      <div className="min-h-screen bg-slate-50 text-slate-900 pwa-safe-bottom">
+        {toast && (
+          <div
+            className={`fixed top-5 right-5 z-50 rounded-2xl px-5 py-3 text-sm font-bold shadow-xl border ${
+              toast.tone === 'error'
+                ? 'bg-rose-600 text-white border-rose-500'
+                : 'bg-slate-900 text-white border-slate-700'
+            }`}
+          >
+            {toast.text}
+          </div>
+        )}
+
+        <InstallAppPrompt
+          externalOpenModal={openInstallModal}
+          onCloseExternalModal={() => setOpenInstallModal(false)}
+        />
+
+        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200 pwa-safe-top">
+          <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
             <button
               onClick={() => navigateView('home')}
-              className="flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-blue-600"
+              className="flex items-center gap-1.5 text-sm font-semibold text-slate-700 hover:text-blue-600"
             >
               <ChevronLeft className="w-4 h-4" />
-              Ana Sayfaya Dön
+              <span>Ana Sayfa</span>
             </button>
-            <div className="flex items-center gap-2 font-bold text-slate-900 text-sm">
+            <div className="flex items-center gap-2 font-bold text-slate-900 text-xs sm:text-sm">
               <UserCheck className="w-4 h-4 text-blue-600" />
-              Veli Öğrenci Takip Sistemi
+              Öğrenci & Veli Takip Sistemi
             </div>
-            <button
-              onClick={() => navigateView('bio')}
-              className="text-xs font-semibold text-slate-500 hover:text-slate-900"
-            >
-              Bio (/link)
-            </button>
+            <div className="flex items-center gap-2">
+              {!isStandaloneApp && (
+                <button
+                  type="button"
+                  onClick={() => setOpenInstallModal(true)}
+                  className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-2.5 py-1.5 text-xs font-extrabold transition"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Uygulamayı Yükle</span>
+                </button>
+              )}
+              {(activeStudent || portalSession) && (
+                <button
+                  type="button"
+                  onClick={handlePortalLogout}
+                  className="inline-flex items-center gap-1 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 px-3 py-1.5 text-xs font-bold transition"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Çıkış</span>
+                </button>
+              )}
+            </div>
           </div>
         </header>
 
-        <main className="max-w-4xl mx-auto px-4 py-10 space-y-8">
+        <main className="max-w-4xl mx-auto px-4 py-8 sm:py-10 space-y-8">
           <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm">
             <div className="max-w-xl">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 text-blue-700 px-3 py-1 text-xs font-bold mb-3">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                Öğrenciye Özel Şeffaf Gelişim Takibi
+                Öğrenciye Özel Şeffaf Gelişim & Bildirim Sistemi
               </span>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-                Veli Girişi & Öğrenci Takip Ekranı
+                Öğrenci & Veli Girişi
               </h1>
               <p className="text-slate-600 text-sm mt-2">
-                Öğrencinize özel tanımlanan erişim kodunu girerek işlenen son konuları, ödev durumunu, deneme/yazılı
-                gelişim grafiğini ve haftalık öğretmen notunu anlık görüntüleyebilirsiniz.
+                Giriş türünüzü seçip erişim kodunuzu girerek işlenen konuları, ödev durumunu, deneme grafiğini
+                görüntüleyebilir ve telefon bildirimlerinizi yönetebilirsiniz.
               </p>
+            </div>
+
+            {/* Rol Seçimi: Öğrenci / Veli */}
+            <div className="mt-5 inline-flex rounded-2xl bg-slate-100 p-1.5 gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setPortalRole('parent');
+                  if (activeStudentCode) {
+                    handlePortalLookup(activeStudentCode, 'parent');
+                  }
+                }}
+                className={`rounded-xl px-4 py-2.5 text-xs sm:text-sm font-extrabold transition ${
+                  portalRole === 'parent'
+                    ? 'bg-slate-900 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Veli Girişi
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPortalRole('student');
+                  if (activeStudentCode) {
+                    handlePortalLookup(activeStudentCode, 'student');
+                  }
+                }}
+                className={`rounded-xl px-4 py-2.5 text-xs sm:text-sm font-extrabold transition ${
+                  portalRole === 'student'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Öğrenci Girişi
+              </button>
             </div>
 
             <form
@@ -1182,38 +1435,39 @@ export default function App() {
                 e.preventDefault();
                 handlePortalLookup();
               }}
-              className="mt-6 flex flex-col sm:flex-row gap-3"
+              className="mt-4 flex flex-col sm:flex-row gap-3"
             >
               <input
                 type="text"
                 value={studentCodeInput}
                 onChange={(e) => setStudentCodeInput(e.target.value)}
-                placeholder="Öğrenci erişim kodunu girin"
-                className="flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold uppercase tracking-wider focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Öğrenci erişim kodunu girin (Örn: KEREM-8A)"
+                className="flex-1 rounded-xl border border-slate-300 px-4 py-3.5 text-sm font-semibold uppercase tracking-wider focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <button
                 type="submit"
-                className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-3 text-sm transition"
+                disabled={portalAuthLoading}
+                className="rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-extrabold px-6 py-3.5 text-sm transition"
               >
-                Raporu Görüntüle
+                {portalAuthLoading ? 'Doğrulanıyor...' : 'Raporu & Bildirimleri Aç'}
               </button>
             </form>
 
             {portalError && <p className="text-sm text-rose-600 font-medium mt-3">{portalError}</p>}
 
-            {students.length > 0 && (
-              <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                <span>Kayıtlı kodlar:</span>
-                {students.slice(0, 4).map((s) => (
-                  <button
-                    key={s.code}
-                    type="button"
-                    onClick={() => handlePortalLookup(s.code)}
-                    className="rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 px-2.5 py-1 font-bold text-slate-700 transition"
-                  >
-                    {s.code}
-                  </button>
-                ))}
+            {portalSession?.user && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-900">
+                <span className="font-bold">
+                  Aktif Oturum: {portalSession.user.displayName} (
+                  {portalSession.user.role === 'student' ? 'Öğrenci Hesabı' : 'Veli Hesabı'})
+                </span>
+                <button
+                  type="button"
+                  onClick={handlePortalLogout}
+                  className="font-extrabold text-rose-700 hover:underline"
+                >
+                  Hesaptan Çıkış Yap
+                </button>
               </div>
             )}
           </div>
@@ -1223,9 +1477,14 @@ export default function App() {
               {/* Student Header Summary */}
               <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <span className="text-xs font-bold uppercase tracking-wider text-blue-300">
-                    Kod: {activeStudent.code}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-blue-300">
+                      Kod: {activeStudent.code}
+                    </span>
+                    <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+                      {portalRole === 'student' ? 'Öğrenci Görünümü' : 'Veli Görünümü'}
+                    </span>
+                  </div>
                   <h2 className="text-2xl font-extrabold mt-1">{activeStudent.name}</h2>
                   <p className="text-sm text-slate-300 mt-1">
                     {activeStudent.grade} • Hedef: {activeStudent.target}
@@ -1236,6 +1495,42 @@ export default function App() {
                   <div className="text-2xl font-extrabold text-emerald-400">%{activeStudent.homeworkRate}</div>
                 </div>
               </div>
+
+              {/* Bildirim Ayarları & Uygulama İçi Bildirim Geçmişi */}
+              <NotificationSettingsAndInbox
+                portalSession={portalSession}
+                onOpenInstallGuide={() => setOpenInstallModal(true)}
+                onNavigateActionUrl={handleActionUrlNavigation}
+                refreshSignal={pushRefreshTick}
+              />
+
+              {/* Planlanan Dersler (Varsa) */}
+              {Array.isArray(activeStudent.plannedLessons) && activeStudent.plannedLessons.length > 0 && (
+                <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
+                  <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
+                    <Calendar className="w-5 h-5 text-blue-600" />
+                    Planlanan Ders Programı (Türkiye Saati)
+                  </h3>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    {activeStudent.plannedLessons.map((ls) => (
+                      <div
+                        key={ls.id}
+                        className="rounded-2xl bg-blue-50/60 border border-blue-200 p-4 flex items-center justify-between gap-3"
+                      >
+                        <div>
+                          <div className="font-extrabold text-sm text-slate-900">{ls.title}</div>
+                          <div className="text-xs font-semibold text-blue-800 mt-0.5">
+                            {ls.date} • Saat {ls.time}
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-blue-600 text-white px-2.5 py-1 text-[11px] font-bold">
+                          Planlandı
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Weekly Teacher Note */}
               <div className="bg-blue-50 border border-blue-200 rounded-3xl p-6">
@@ -1343,7 +1638,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-slate-50 text-slate-900 pwa-safe-bottom">
       {/* Toast Notification */}
       {toast && (
         <div
@@ -1357,8 +1652,14 @@ export default function App() {
         </div>
       )}
 
+      {/* Mobil PWA Kurulum Alanı (Zaten yüklüyse otomatik gizlenir) */}
+      <InstallAppPrompt
+        externalOpenModal={openInstallModal}
+        onCloseExternalModal={() => setOpenInstallModal(false)}
+      />
+
       {/* Navigation */}
-      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
+      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 pwa-safe-top">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <a href="#top" className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-900 to-blue-700 text-white flex items-center justify-center font-extrabold text-sm shadow-sm">
@@ -1381,12 +1682,22 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-2">
+            {!isStandaloneApp && (
+              <button
+                type="button"
+                onClick={() => setOpenInstallModal(true)}
+                className="hidden md:inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-2 text-xs font-extrabold transition"
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                <span>Uygulamayı Yükle</span>
+              </button>
+            )}
             <button
               onClick={() => navigateView('portal')}
               className="inline-flex items-center gap-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 px-3 py-2 text-xs sm:text-sm font-bold transition"
             >
               <UserCheck className="w-4 h-4" />
-              <span>Veli Girişi</span>
+              <span>Veli / Öğrenci</span>
             </button>
             <button
               onClick={() => setShowAdminModal(true)}
@@ -2426,7 +2737,7 @@ export default function App() {
                     </div>
                   </div>
                   <button
-                    onClick={() => setAdminAuthenticated(false)}
+                    onClick={handleAdminLogout}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 px-3 py-2 text-xs font-bold text-slate-700"
                   >
                     <LogOut className="w-3.5 h-3.5" />
@@ -2438,6 +2749,7 @@ export default function App() {
                 <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
                   {[
                     { id: 'talepler', label: `Talepler (${requests.length})` },
+                    { id: 'bildirimler', label: '🔔 Bildirim Merkezi' },
                     { id: 'takvim', label: 'Takvim' },
                     { id: 'ogrenciler', label: `Öğrenci Takibi (${students.length})` },
                     { id: 'pdf', label: `PDF Kaynaklar (${resources.length})` },
@@ -2450,13 +2762,24 @@ export default function App() {
                       className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
                         adminTab === tab.id
                           ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          : tab.id === 'bildirimler'
+                            ? 'bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                       }`}
                     >
                       {tab.label}
                     </button>
                   ))}
                 </div>
+
+                {/* TAB: BİLDİRİM MERKEZİ */}
+                {adminTab === 'bildirimler' && (
+                  <AdminNotificationCenter
+                    adminSession={adminSession}
+                    students={students}
+                    onNotifyToast={notify}
+                  />
+                )}
 
                 {/* TAB 1: TALEPLER */}
                 {adminTab === 'talepler' && (
@@ -2692,15 +3015,20 @@ export default function App() {
                                 />
                                 <button
                                   type="button"
-                                  onClick={() => {
+                                  onClick={async () => {
                                     if (!newTopicTitle.trim()) return;
-                                    updateCurrentStudent((s) => ({
+                                    const topicId = String(Date.now());
+                                    const topicDate = newTopicDate.trim() || 'Bugün';
+                                    const topicTitle = newTopicTitle.trim();
+                                    const targetCode = editingStudent.code;
+                                    const targetName = editingStudent.name;
+                                    const nextStudents = await updateCurrentStudent((s) => ({
                                       ...s,
                                       topics: [
                                         {
-                                          id: String(Date.now()),
-                                          date: newTopicDate.trim() || 'Bugün',
-                                          title: newTopicTitle.trim(),
+                                          id: topicId,
+                                          date: topicDate,
+                                          title: topicTitle,
                                           status: 'Tamamlandı',
                                         },
                                         ...(s.topics || []),
@@ -2708,6 +3036,17 @@ export default function App() {
                                     }));
                                     setNewTopicTitle('');
                                     setNewTopicDate('');
+                                    if (adminSession?.token) {
+                                      triggerAutomaticNotificationFromAdmin(adminSession.token, {
+                                        eventType: 'new_topic',
+                                        studentCode: targetCode,
+                                        studentName: targetName,
+                                        topicId,
+                                        topicTitle,
+                                        topicDate,
+                                        clientHints: { students: nextStudents },
+                                      });
+                                    }
                                   }}
                                   className="rounded-lg bg-slate-900 text-white text-xs font-bold py-1.5 px-3"
                                 >
@@ -2830,8 +3169,13 @@ export default function App() {
 
                             {/* Verilen Ödev Ekle / Düzenle / Sil */}
                             <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-3">
-                              <div className="text-xs font-extrabold text-slate-800">
-                                Verilen Ödevler (Ekle / Düzenle / Sil)
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="text-xs font-extrabold text-slate-800">
+                                  Verilen Ödevler (Ekle / Düzenle / Sil)
+                                </div>
+                                <span className="text-[11px] font-bold text-emerald-700">
+                                  Otomatik Öğrenci & Veli Bildirimi Aktif
+                                </span>
                               </div>
                               <div className="flex flex-col sm:flex-row gap-2">
                                 <input
@@ -2842,16 +3186,30 @@ export default function App() {
                                 />
                                 <button
                                   type="button"
-                                  onClick={() => {
+                                  onClick={async () => {
                                     if (!newHwTitle.trim()) return;
-                                    updateCurrentStudent((s) => ({
+                                    const hwId = String(Date.now());
+                                    const hwTitle = newHwTitle.trim();
+                                    const targetCode = editingStudent.code;
+                                    const targetName = editingStudent.name;
+                                    const nextStudents = await updateCurrentStudent((s) => ({
                                       ...s,
                                       homeworks: [
-                                        { id: String(Date.now()), title: newHwTitle.trim(), status: 'Devam Ediyor' },
+                                        { id: hwId, title: hwTitle, status: 'Devam Ediyor' },
                                         ...(s.homeworks || []),
                                       ],
                                     }));
                                     setNewHwTitle('');
+                                    if (adminSession?.token) {
+                                      triggerAutomaticNotificationFromAdmin(adminSession.token, {
+                                        eventType: 'new_homework',
+                                        studentCode: targetCode,
+                                        studentName: targetName,
+                                        homeworkId: hwId,
+                                        homeworkTitle: hwTitle,
+                                        clientHints: { students: nextStudents },
+                                      });
+                                    }
                                   }}
                                   className="rounded-lg bg-slate-900 text-white text-xs font-bold py-1.5 px-4"
                                 >
@@ -2972,6 +3330,111 @@ export default function App() {
                               </div>
                             </div>
 
+                            {/* Öğrenciye Ders Planla & Derse 30 Dk Kala Otomatik Hatırlatma (Europe/Istanbul) */}
+                            <div className="bg-blue-50/60 rounded-2xl border border-blue-200 p-4 space-y-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                                  <Calendar className="w-4 h-4 text-blue-600" />
+                                  Ders Planla & Derse 30 Dk Kala Otomatik Hatırlatma (Türkiye Saati)
+                                </div>
+                              </div>
+                              <div className="grid sm:grid-cols-4 gap-2">
+                                <input
+                                  type="date"
+                                  value={newLessonDate}
+                                  onChange={(e) => setNewLessonDate(e.target.value)}
+                                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white"
+                                />
+                                <input
+                                  type="time"
+                                  value={newLessonTime}
+                                  onChange={(e) => setNewLessonTime(e.target.value)}
+                                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white"
+                                />
+                                <input
+                                  value={newLessonTitle}
+                                  onChange={(e) => setNewLessonTitle(e.target.value)}
+                                  placeholder="Ders notu (Örn: Online Geometri)"
+                                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    if (!newLessonDate || !newLessonTime) {
+                                      notify('Lütfen ders tarihi ve saatini seçin.', 'error');
+                                      return;
+                                    }
+                                    const lessonId = String(Date.now());
+                                    const lessonTitle = newLessonTitle.trim() || 'Birebir Matematik Dersi';
+                                    const targetCode = editingStudent.code;
+                                    const targetName = editingStudent.name;
+                                    const nextStudents = await updateCurrentStudent((s) => ({
+                                      ...s,
+                                      plannedLessons: [
+                                        {
+                                          id: lessonId,
+                                          date: newLessonDate,
+                                          time: newLessonTime,
+                                          title: lessonTitle,
+                                        },
+                                        ...(s.plannedLessons || []),
+                                      ],
+                                    }));
+                                    setNewLessonDate('');
+                                    setNewLessonTime('');
+                                    setNewLessonTitle('');
+                                    if (adminSession?.token) {
+                                      await triggerAutomaticNotificationFromAdmin(adminSession.token, {
+                                        eventType: 'lesson_scheduled',
+                                        studentCode: targetCode,
+                                        studentName: targetName,
+                                        lessonId,
+                                        lessonDate: newLessonDate,
+                                        lessonTime: newLessonTime,
+                                        lessonTitle,
+                                        clientHints: { students: nextStudents },
+                                      });
+                                      notify('Ders planlandı ve 30 dk öncesi hatırlatma kuruldu!');
+                                    }
+                                  }}
+                                  className="rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-1.5 px-3"
+                                >
+                                  + Ders Planla
+                                </button>
+                              </div>
+                              {(editingStudent.plannedLessons || []).length > 0 && (
+                                <div className="space-y-1.5 pt-1">
+                                  {(editingStudent.plannedLessons || []).map((ls) => (
+                                    <div
+                                      key={ls.id}
+                                      className="flex items-center justify-between gap-2 bg-white rounded-xl border border-blue-100 px-3 py-2 text-xs"
+                                    >
+                                      <div>
+                                        <span className="font-bold text-slate-900">{ls.title}</span>
+                                        <span className="text-slate-500 ml-2">
+                                          {ls.date} • {ls.time}
+                                        </span>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateCurrentStudent((s) => ({
+                                            ...s,
+                                            plannedLessons: (s.plannedLessons || []).filter(
+                                              (item) => item.id !== ls.id
+                                            ),
+                                          }))
+                                        }
+                                        className="p-1 rounded-lg text-rose-600 hover:bg-rose-50"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
                             {/* Grafiğe Puan / Net Ekle */}
                             <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-2">
                               <div className="text-xs font-extrabold text-slate-800">Grafiğe Puan / Net Ekle</div>
@@ -2992,14 +3455,32 @@ export default function App() {
                                 />
                                 <button
                                   type="button"
-                                  onClick={() => {
+                                  onClick={async () => {
                                     if (!newScoreLabel.trim() || newScoreValue === '') return;
-                                    updateCurrentStudent((s) => ({
+                                    const scoreLabel = newScoreLabel.trim();
+                                    const scoreNumeric = Number(newScoreValue);
+                                    const scoreKey = `${scoreLabel}_${Date.now()}`;
+                                    const targetCode = editingStudent.code;
+                                    const targetName = editingStudent.name;
+                                    const scoreUnit = editingStudent.scoreUnit || 'Puan';
+                                    const nextStudents = await updateCurrentStudent((s) => ({
                                       ...s,
-                                      scores: [...(s.scores || []), { label: newScoreLabel.trim(), value: Number(newScoreValue) }],
+                                      scores: [...(s.scores || []), { label: scoreLabel, value: scoreNumeric }],
                                     }));
                                     setNewScoreLabel('');
                                     setNewScoreValue('');
+                                    if (adminSession?.token) {
+                                      triggerAutomaticNotificationFromAdmin(adminSession.token, {
+                                        eventType: 'exam_result',
+                                        studentCode: targetCode,
+                                        studentName: targetName,
+                                        scoreKey,
+                                        scoreLabel,
+                                        scoreValue: scoreNumeric,
+                                        scoreUnit,
+                                        clientHints: { students: nextStudents },
+                                      });
+                                    }
                                   }}
                                   className="rounded-lg bg-blue-600 text-white text-xs font-bold py-1.5 px-3"
                                 >
@@ -3018,8 +3499,19 @@ export default function App() {
                 {adminTab === 'pdf' && (
                   <div className="space-y-5">
                     <form onSubmit={handleAddResource} className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
-                      <div className="text-xs font-extrabold text-slate-800">
-                        Yeni Ücretsiz PDF / Yazılı Föyü Ekle
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs font-extrabold text-slate-800">
+                          Yeni Ücretsiz PDF / Yazılı Föyü Ekle
+                        </div>
+                        <label className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={sendResourceAnnouncement}
+                            onChange={(e) => setSendResourceAnnouncement(e.target.checked)}
+                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                          />
+                          <span>Öğrenci ve velilere anlık duyuru bildirimi gönder</span>
+                        </label>
                       </div>
                       <div className="grid sm:grid-cols-2 gap-2">
                         <select

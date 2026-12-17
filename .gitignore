@@ -1,0 +1,15 @@
+# Bağımlılıklar ve derleme çıktıları
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Ortam değişkenleri ve gizli anahtarlar (ASLA Git'e eklenmez)
+.env
+.env.*
+!.env.example
+
+# Vercel & yerel geliştirme önbellekleri
+.vercel/
+.local-dev-store.json
+.DS_Store

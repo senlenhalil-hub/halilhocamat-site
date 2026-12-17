@@ -1,0 +1,536 @@
+/**
+ * Halilhocamat İstemci PWA, Web Push, Oturum ve Bildirim Servisi
+ * iOS 16.4+ Safari Standalone, Android Chrome ve Masaüstü tarayıcılarla tam uyumludur.
+ */
+
+const PORTAL_SESSION_KEY = 'halilhocamat_portal_session_v1';
+const ADMIN_SESSION_KEY = 'halilhocamat_admin_session_v1';
+const INSTALL_DISMISSED_KEY = 'halilhocamat_install_dismissed_at_v1';
+
+let swRegistrationPromise = null;
+
+export function registerPwaServiceWorker({ onPushReceived, onNotificationClick } = {}) {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+    return Promise.resolve(null);
+  }
+
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    const data = event.data;
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 'HALILHOCAMAT_PUSH_RECEIVED' && typeof onPushReceived === 'function') {
+      onPushReceived(data.payload);
+    }
+    if (
+      data.type === 'HALILHOCAMAT_NOTIFICATION_CLICK' &&
+      typeof onNotificationClick === 'function'
+    ) {
+      onNotificationClick(data);
+    }
+  });
+
+  if (!swRegistrationPromise) {
+    swRegistrationPromise = navigator.serviceWorker
+      .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+      .catch((err) => {
+        console.warn('Service Worker kaydı yapılamadı:', err);
+        return null;
+      });
+  }
+
+  return swRegistrationPromise;
+}
+
+export async function getServiceWorkerRegistration() {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null;
+  if (swRegistrationPromise) {
+    const reg = await swRegistrationPromise;
+    if (reg) return reg;
+  }
+  return navigator.serviceWorker.getRegistration('/');
+}
+
+export function detectDeviceAndPwaState() {
+  if (typeof window === 'undefined') {
+    return {
+      isStandalone: false,
+      isIOS: false,
+      iosMajorMinor: null,
+      isAndroid: false,
+      isInAppBrowser: false,
+      pushSupported: false,
+      permission: 'default',
+      deviceLabel: 'Bilinmeyen Cihaz',
+    };
+  }
+
+  const ua = window.navigator.userAgent || '';
+  const platform = window.navigator.platform || '';
+  const maxTouch = window.navigator.maxTouchPoints || 0;
+
+  const isIOS =
+    /iPad|iPhone|iPod/i.test(ua) || (platform === 'MacIntel' && maxTouch > 1);
+  const isAndroid = /Android/i.test(ua);
+  const isStandalone =
+    Boolean(window.matchMedia?.('(display-mode: standalone)').matches) ||
+    window.navigator.standalone === true;
+
+  // Instagram, Facebook vb. uygulama içi tarayıcı tespiti (iOS'ta Ana Ekrana Ekle için Safari gerekir)
+  const isInAppBrowser = /Instagram|FBAN|FBAV|Line\/|TikTok/i.test(ua);
+
+  let iosMajorMinor = null;
+  const iosMatch = ua.match(/OS (\d+)[_.](\d+)/);
+  if (iosMatch) {
+    iosMajorMinor = Number(`${iosMatch[1]}.${iosMatch[2]}`);
+  }
+
+  const pushSupported =
+    'serviceWorker' in navigator &&
+    'PushManager' in window &&
+    'Notification' in window;
+
+  const permission =
+    'Notification' in window ? window.Notification.permission : 'unsupported';
+
+  let deviceLabel = 'Masaüstü Tarayıcı';
+  if (isIOS) {
+    deviceLabel = /iPad/i.test(ua) || (platform === 'MacIntel' && maxTouch > 1)
+      ? 'iPad (iOS PWA)'
+      : 'iPhone (iOS PWA)';
+  } else if (isAndroid) {
+    deviceLabel = 'Android Telefon / Tablet';
+  }
+
+  return {
+    isStandalone,
+    isIOS,
+    iosMajorMinor,
+    isAndroid,
+    isInAppBrowser,
+    pushSupported,
+    permission,
+    deviceLabel,
+    userAgentShort: ua.slice(0, 130),
+  };
+}
+
+export function shouldShowInstallBanner() {
+  const state = detectDeviceAndPwaState();
+  if (state.isStandalone) return false;
+  try {
+    const raw = localStorage.getItem(INSTALL_DISMISSED_KEY);
+    if (!raw) return true;
+    const dismissedAt = Number(raw);
+    // Kullanıcı kapattıysa 3 gün boyunca otomatik banner gösterme
+    return Date.now() - dismissedAt > 3 * 24 * 60 * 60 * 1000;
+  } catch {
+    return true;
+  }
+}
+
+export function dismissInstallBanner() {
+  try {
+    localStorage.setItem(INSTALL_DISMISSED_KEY, String(Date.now()));
+  } catch {
+    // ignore
+  }
+}
+
+export function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; i += 1) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+/* ============================================================================
+ * OTURUM YÖNETİMİ (ÖĞRENCİ, VELİ VE YÖNETİCİ)
+ * ============================================================================ */
+export function getSavedPortalSession() {
+  try {
+    const raw = localStorage.getItem(PORTAL_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.token || !parsed?.user?.studentCode) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function savePortalSession(sessionObj) {
+  try {
+    localStorage.setItem(PORTAL_SESSION_KEY, JSON.stringify(sessionObj));
+  } catch {
+    // ignore
+  }
+}
+
+export function getSavedAdminSession() {
+  try {
+    const raw = sessionStorage.getItem(ADMIN_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.token) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAdminSession(sessionObj) {
+  try {
+    if (!sessionObj) {
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    } else {
+      sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(sessionObj));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+async function apiJson(url, { method = 'GET', token = null, body = null } = {}) {
+  const headers = { Accept: 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== null) headers['Content-Type'] = 'application/json';
+
+  const res = await fetch(url, {
+    method,
+    headers,
+    body: body !== null ? JSON.stringify(body) : undefined,
+  });
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    data = { ok: false, error: 'Sunucudan geçersiz yanıt alındı.' };
+  }
+
+  if (!res.ok || data.ok === false) {
+    const err = new Error(data.error || 'İşlem sırasında bir sorun oluştu.');
+    err.status = res.status;
+    err.code = data.code || 'API_ERROR';
+    throw err;
+  }
+
+  return data;
+}
+
+export async function loginPortalOnServer({ role, studentCode, studentsHint = [] }) {
+  const res = await apiJson('/api/auth', {
+    method: 'POST',
+    body: {
+      action: 'portal_login',
+      role: role === 'student' ? 'student' : 'parent',
+      studentCode,
+      clientHints: { students: studentsHint },
+    },
+  });
+  const sessionObj = { token: res.token, user: res.user, loggedInAt: new Date().toISOString() };
+  savePortalSession(sessionObj);
+  return sessionObj;
+}
+
+export async function loginAdminOnServer({ pin, studentsHint = [] }) {
+  const res = await apiJson('/api/auth', {
+    method: 'POST',
+    body: {
+      action: 'admin_login',
+      pin,
+      clientHints: { students: studentsHint },
+    },
+  });
+  const sessionObj = {
+    token: res.token,
+    user: res.user,
+    backendStatus: res.backendStatus,
+    loggedInAt: new Date().toISOString(),
+  };
+  saveAdminSession(sessionObj);
+  return sessionObj;
+}
+
+export async function logoutPortalSessionSafely() {
+  const existing = getSavedPortalSession();
+  try {
+    const reg = await getServiceWorkerRegistration();
+    const browserSub = await reg?.pushManager?.getSubscription();
+    if (browserSub?.endpoint) {
+      await fetch('/api/push', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(existing?.token ? { Authorization: `Bearer ${existing.token}` } : {}),
+        },
+        body: JSON.stringify({
+          action: 'detach_on_logout',
+          endpoint: browserSub.endpoint,
+        }),
+      }).catch(() => undefined);
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    localStorage.removeItem(PORTAL_SESSION_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/* ============================================================================
+ * WEB PUSH İZİN VE CİHAZ ABONELİĞİ YÖNETİMİ
+ * ÖNEMLİ: enablePushNotifications YALNIZCA KULLANICI BUTON TIKLAMASI İLE ÇAĞRILIR!
+ * ============================================================================ */
+export async function checkCurrentPushSubscriptionStatus(token) {
+  const device = detectDeviceAndPwaState();
+  let browserSubscription = null;
+
+  if (device.pushSupported) {
+    try {
+      const reg = await getServiceWorkerRegistration();
+      browserSubscription = (await reg?.pushManager?.getSubscription()) || null;
+    } catch {
+      browserSubscription = null;
+    }
+  }
+
+  let serverInfo = {
+    vapidPublicKey: import.meta.env.VITE_VAPID_PUBLIC_KEY || null,
+    vapidConfigured: Boolean(import.meta.env.VITE_VAPID_PUBLIC_KEY),
+    subscriptionsCount: 0,
+    currentEndpointSubscribed: false,
+    devices: [],
+  };
+
+  if (token) {
+    try {
+      const endpointParam = browserSubscription?.endpoint
+        ? `?endpoint=${encodeURIComponent(browserSubscription.endpoint)}`
+        : '';
+      const res = await apiJson(`/api/push${endpointParam}`, { token });
+      serverInfo = {
+        vapidPublicKey: res.vapidPublicKey || serverInfo.vapidPublicKey,
+        vapidConfigured: Boolean(res.vapidConfigured),
+        subscriptionsCount: res.subscriptionsCount || 0,
+        currentEndpointSubscribed: Boolean(res.currentEndpointSubscribed),
+        devices: res.devices || [],
+      };
+    } catch {
+      // Sunucu erişilemezse yerel durumla devam et
+    }
+  }
+
+  return {
+    device,
+    hasBrowserSubscription: Boolean(browserSubscription),
+    browserEndpoint: browserSubscription?.endpoint || null,
+    isSubscribedOnServer:
+      Boolean(browserSubscription) && serverInfo.currentEndpointSubscribed,
+    ...serverInfo,
+  };
+}
+
+export async function enablePushNotificationsForUser(token) {
+  if (!token) {
+    throw new Error('Bildirimleri etkinleştirmek için önce giriş yapmalısınız.');
+  }
+
+  const device = detectDeviceAndPwaState();
+
+  // iPhone Safari'de Ana Ekrana Ekle yapılmadan Push API çalışmaz
+  if (device.isIOS && !device.isStandalone) {
+    const err = new Error(
+      'iPhone’da bildirim alabilmek için önce siteyi Safari’den "Ana Ekrana Ekle" ile telefonunuza kurup ana ekrandaki Halilhocamat simgesinden açmalısınız.'
+    );
+    err.code = 'IOS_REQUIRES_STANDALONE';
+    throw err;
+  }
+
+  if (!device.pushSupported) {
+    throw new Error(
+      device.isIOS && device.iosMajorMinor && device.iosMajorMinor < 16.4
+        ? 'iPhone bildirimleri için iOS 16.4 veya üzeri sürüm gereklidir.'
+        : 'Bu tarayıcı Web Push bildirimlerini desteklemiyor.'
+    );
+  }
+
+  // Daha önce engellenmişse tekrar pencere açmaya zorlama
+  if (window.Notification.permission === 'denied') {
+    const err = new Error(
+      'Bildirim izni bu cihazda kapatılmış görünüyor. Telefonunuzun Ayarlar > Bildirimler > Halilhocamat bölümünden bildirimlere izin verebilirsiniz.'
+    );
+    err.code = 'PERMISSION_DENIED';
+    throw err;
+  }
+
+  // Kullanıcı etkileşimi (onClick) içinde izin iste
+  if (window.Notification.permission === 'default') {
+    const permissionResult = await window.Notification.requestPermission();
+    if (permissionResult !== 'granted') {
+      const err = new Error(
+        'Bildirim izni onaylanmadı. Dilediğiniz zaman "Bildirimleri Etkinleştir" butonundan tekrar açabilirsiniz.'
+      );
+      err.code = 'PERMISSION_NOT_GRANTED';
+      throw err;
+    }
+  }
+
+  const reg = (await getServiceWorkerRegistration()) || (await registerPwaServiceWorker());
+  if (!reg || !reg.pushManager) {
+    throw new Error('Bildirim servisi hazırlanamadı. Lütfen sayfayı yenileyip tekrar deneyin.');
+  }
+
+  // Sunucudan güncel VAPID açık anahtarını al
+  const statusRes = await apiJson('/api/push', { token });
+  const vapidPublicKey = (
+    statusRes.vapidPublicKey ||
+    import.meta.env.VITE_VAPID_PUBLIC_KEY ||
+    ''
+  ).trim();
+
+  if (!vapidPublicKey) {
+    throw new Error(
+      'Sunucu bildirim anahtarı (VAPID_PUBLIC_KEY) henüz tanımlanmamış. Yönetici panelinden kurulum durumunu kontrol edin.'
+    );
+  }
+
+  let subscription = await reg.pushManager.getSubscription();
+  if (!subscription) {
+    subscription = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+    });
+  }
+
+  const subJson = subscription.toJSON();
+  const saveRes = await apiJson('/api/push', {
+    method: 'POST',
+    token,
+    body: {
+      action: 'subscribe',
+      subscription: subJson,
+      deviceInfo: {
+        platform: window.navigator.platform || '',
+        label: device.deviceLabel,
+        isIOS: device.isIOS,
+        isStandalone: device.isStandalone,
+        userAgentShort: device.userAgentShort,
+      },
+    },
+  });
+
+  return saveRes;
+}
+
+export async function disablePushNotificationsForUser(token) {
+  const reg = await getServiceWorkerRegistration();
+  const existingSub = await reg?.pushManager?.getSubscription();
+  const endpoint = existingSub?.endpoint || null;
+
+  if (existingSub) {
+    try {
+      await existingSub.unsubscribe();
+    } catch {
+      // ignore
+    }
+  }
+
+  if (token) {
+    await apiJson('/api/push', {
+      method: 'POST',
+      token,
+      body: {
+        action: 'unsubscribe',
+        endpoint,
+      },
+    });
+  }
+
+  return { ok: true };
+}
+
+/* ============================================================================
+ * BİLDİRİM GEÇMİŞİ VE GÖNDERİM İSTEKLERİ
+ * ============================================================================ */
+export async function fetchUserNotifications(token) {
+  return apiJson('/api/notifications?scope=my', { token });
+}
+
+export async function setUserNotificationRead(
+  token,
+  { action = 'mark_read', recipientId = null, notificationId = null }
+) {
+  return apiJson('/api/notifications', {
+    method: 'POST',
+    token,
+    body: { action, recipientId, notificationId },
+  });
+}
+
+export async function fetchAdminNotificationCenterData(token) {
+  return apiJson('/api/notifications?scope=admin', { token });
+}
+
+export async function sendManualNotificationFromAdmin(token, payload) {
+  return apiJson('/api/notifications', {
+    method: 'POST',
+    token,
+    body: {
+      action: 'send_manual',
+      ...payload,
+    },
+  });
+}
+
+export async function triggerAutomaticNotificationFromAdmin(token, payload) {
+  if (!token) return { ok: false, skipped: true };
+  try {
+    return await apiJson('/api/notifications', {
+      method: 'POST',
+      token,
+      body: {
+        action: 'trigger_auto',
+        ...payload,
+      },
+    });
+  } catch (err) {
+    console.warn('Otomatik bildirim gönderilemedi:', err?.message);
+    return { ok: false, error: err?.message };
+  }
+}
+
+export async function notifyAdminNewLessonRequest(payload) {
+  try {
+    return await apiJson('/api/notifications', {
+      method: 'POST',
+      body: {
+        action: 'notify_lesson_request',
+        ...payload,
+      },
+    });
+  } catch {
+    return { ok: false };
+  }
+}
+
+export function formatTrDateTime(isoStr) {
+  if (!isoStr) return '';
+  try {
+    return new Intl.DateTimeFormat('tr-TR', {
+      timeZone: 'Europe/Istanbul',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(isoStr));
+  } catch {
+    return String(isoStr);
+  }
+}
