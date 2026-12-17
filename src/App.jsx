@@ -9,7 +9,9 @@ import {
   Cloud,
   CloudOff,
   Compass,
+  Download,
   ExternalLink,
+  FileText,
   GraduationCap,
   Instagram,
   Lock,
@@ -31,6 +33,7 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_QUOTES,
+  DEFAULT_RESOURCES,
   DEFAULT_REVIEWS,
   DEFAULT_SCHEDULE,
   DEFAULT_SETTINGS,
@@ -78,6 +81,26 @@ const WIZARD_OPTIONS = {
   ],
   mode: ['Adana Yüz Yüze Birebir', 'Türkiye Geneli Online (Tablet Ekranlı)'],
 };
+
+const RESOURCE_GRADES = [
+  '3. Sınıf',
+  '4. Sınıf',
+  '5. Sınıf',
+  '6. Sınıf',
+  '7. Sınıf',
+  '8. Sınıf',
+  '9. Sınıf',
+  '10. Sınıf',
+  '11. Sınıf',
+  '12. Sınıf',
+];
+
+const RESOURCE_CATEGORIES = [
+  'Yazılıya Hazırlık',
+  'Konu Anlatım Föyü',
+  'Soru Bankası / Test',
+  'LGS / YKS Deneme',
+];
 
 const CLASS_HIGHLIGHTS = [
   {
@@ -274,7 +297,11 @@ export default function App() {
   const [videos, setVideos] = useState(DEFAULT_VIDEOS);
   const [reviews, setReviews] = useState(DEFAULT_REVIEWS);
   const [quotes, setQuotes] = useState(DEFAULT_QUOTES);
+  const [resources, setResources] = useState(DEFAULT_RESOURCES);
   const [requests, setRequests] = useState([]);
+
+  // Resource filter
+  const [resourceFilter, setResourceFilter] = useState('Tümü');
 
   // Interactive UI states
   const [quoteIdx, setQuoteIdx] = useState(0);
@@ -322,6 +349,13 @@ export default function App() {
   const [newSlotTime, setNewSlotTime] = useState('');
   const [newVideo, setNewVideo] = useState({ title: '', subtitle: '', url: '' });
   const [newReview, setNewReview] = useState({ author: '', role: '', text: '' });
+  const [newResource, setNewResource] = useState({
+    grade: '8. Sınıf',
+    category: 'Yazılıya Hazırlık',
+    title: '',
+    desc: '',
+    url: '',
+  });
   const [editingStudentCode, setEditingStudentCode] = useState('KEREM-8A');
   const [newStudentForm, setNewStudentForm] = useState({ code: '', name: '', grade: '', target: '' });
   const [newTopicTitle, setNewTopicTitle] = useState('');
@@ -352,6 +386,26 @@ export default function App() {
     setQuotes(res.quotes);
     setRequests(res.requests);
     setCloudConnected(res.cloudConnected);
+
+    // Load PDF resources from Supabase site_state or localStorage fallback
+    try {
+      if (supabase) {
+        const { data } = await supabase
+          .from('site_state')
+          .select('value')
+          .eq('key', 'resources')
+          .maybeSingle();
+        if (data?.value && Array.isArray(data.value)) {
+          setResources(data.value);
+        }
+      } else {
+        const saved = localStorage.getItem('halilhocamat_resources');
+        if (saved) setResources(JSON.parse(saved));
+      }
+    } catch {
+      // Fallback to default resources silently
+    }
+
     setLoading(false);
   };
 
@@ -413,6 +467,17 @@ export default function App() {
   const editingStudent = useMemo(
     () => students.find((s) => s.code === editingStudentCode) || students[0] || null,
     [students, editingStudentCode]
+  );
+
+  const resourceFilterTabs = useMemo(() => {
+    const present = Array.from(new Set(resources.map((r) => r.grade)));
+    present.sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+    return ['Tümü', ...present];
+  }, [resources]);
+
+  const filteredResources = useMemo(
+    () => (resourceFilter === 'Tümü' ? resources : resources.filter((r) => r.grade === resourceFilter)),
+    [resources, resourceFilter]
   );
 
   // Actions
@@ -479,6 +544,16 @@ export default function App() {
   const persistReviews = async (nextReviews) => {
     setReviews(nextReviews);
     await saveStateKey('reviews', nextReviews);
+  };
+
+  const persistResources = async (nextResources) => {
+    setResources(nextResources);
+    try {
+      localStorage.setItem('halilhocamat_resources', JSON.stringify(nextResources));
+    } catch {
+      // ignore storage errors
+    }
+    await saveStateKey('resources', nextResources);
   };
 
   const persistSettings = async (nextSettings) => {
@@ -594,6 +669,28 @@ export default function App() {
     notify(`${code} kodlu öğrenci eklendi.`);
   };
 
+  const handleAddResource = async (e) => {
+    e.preventDefault();
+    if (!newResource.title.trim() || !newResource.url.trim()) return;
+    const created = {
+      id: `pdf-${Date.now()}`,
+      grade: newResource.grade,
+      category: newResource.category,
+      title: newResource.title.trim(),
+      desc: newResource.desc.trim() || 'Ücretsiz indirilebilir matematik çalışma kaynağı.',
+      url: newResource.url.trim(),
+    };
+    await persistResources([created, ...resources]);
+    setNewResource({
+      grade: newResource.grade,
+      category: newResource.category,
+      title: '',
+      desc: '',
+      url: '',
+    });
+    notify('Yeni PDF kaynağı eklendi!');
+  };
+
   const currentQuote = quotes[quoteIdx % Math.max(1, quotes.length)] || DEFAULT_QUOTES[0];
 
   // =========================================================================
@@ -648,6 +745,20 @@ export default function App() {
               </span>
               <ExternalLink className="w-4 h-4" />
             </a>
+
+            <button
+              onClick={() => {
+                navigateView('home');
+                setTimeout(() => document.getElementById('kaynaklar')?.scrollIntoView({ behavior: 'smooth' }), 150);
+              }}
+              className="flex items-center justify-between w-full rounded-2xl bg-blue-600/30 hover:bg-blue-600/40 border border-blue-400/30 px-5 py-4 font-semibold transition text-left"
+            >
+              <span className="flex items-center gap-3">
+                <FileText className="w-5 h-5 text-blue-300" />
+                <span>Ücretsiz PDF & Yazılıya Hazırlık ({resources.length} Kaynak)</span>
+              </span>
+              <ChevronRight className="w-4 h-4 text-slate-300" />
+            </button>
 
             <button
               onClick={() => {
@@ -999,12 +1110,12 @@ export default function App() {
             </div>
           </a>
 
-          <nav className="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-600">
+          <nav className="hidden lg:flex items-center gap-5 text-sm font-semibold text-slate-600">
             <a href="#hakkimda" className="hover:text-blue-600 transition">Hakkımda</a>
+            <a href="#kaynaklar" className="hover:text-blue-600 transition">Ücretsiz PDF</a>
             <a href="#kesitler" className="hover:text-blue-600 transition">Ders Kesitleri</a>
             <a href="#sihirbaz" className="hover:text-blue-600 transition">Program Analizi</a>
             <a href="#takvim" className="hover:text-blue-600 transition">Müsait Saatler</a>
-            <a href="#ilkeler" className="hover:text-blue-600 transition">İlkeler & SSS</a>
           </nav>
 
           <div className="flex items-center gap-2">
@@ -1075,20 +1186,18 @@ export default function App() {
                 Müsait Saatleri İncele
               </a>
               <a
+                href="#kaynaklar"
+                className="inline-flex items-center gap-2 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold px-6 py-3.5 text-sm transition"
+              >
+                <FileText className="w-4 h-4" />
+                Ücretsiz PDF Kaynaklar
+              </a>
+              <a
                 href="#sihirbaz"
                 className="inline-flex items-center gap-2 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/20 text-white font-bold px-6 py-3.5 text-sm transition"
               >
                 <Compass className="w-4 h-4 text-blue-300" />
                 Hangi Program Uygun?
-              </a>
-              <a
-                href={settings.instagramUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 font-semibold px-5 py-3.5 text-sm transition"
-              >
-                <Instagram className="w-4 h-4 text-pink-400" />
-                @{settings.instagramHandle}
               </a>
             </div>
           </div>
@@ -1187,6 +1296,107 @@ export default function App() {
                 <p className="text-xs text-slate-600 leading-relaxed">{item.desc}</p>
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Free PDF & Exam Prep Resources Section */}
+      <section id="kaynaklar" className="bg-white border-y border-slate-200 py-16">
+        <div className="max-w-6xl mx-auto px-4">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 text-blue-700 px-3 py-1 text-xs font-bold mb-2">
+                <FileText className="w-3.5 h-3.5" />
+                Ücretsiz Kaynaklar
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
+                Ücretsiz PDF & Yazılıya Hazırlık Köşesi
+              </h2>
+              <p className="text-sm text-slate-600 mt-1">
+                Sınıf bazlı hazırladığım yazılı föylerini, konu özetlerini ve çalışma PDF'lerini ücretsiz indirebilirsiniz.
+              </p>
+            </div>
+
+            {/* Grade Filter Pills */}
+            <div className="flex flex-wrap gap-2">
+              {resourceFilterTabs.map((tab) => (
+                <button
+                  key={tab}
+                  onClick={() => setResourceFilter(tab)}
+                  className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                    resourceFilter === tab
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredResources.length === 0 ? (
+            <div className="rounded-3xl border border-slate-200 bg-slate-50 p-10 text-center text-sm text-slate-500">
+              Bu sınıf için henüz PDF kaynağı eklenmedi.
+            </div>
+          ) : (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredResources.map((res) => (
+                <div
+                  key={res.id}
+                  className="rounded-3xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-blue-300 hover:shadow-md p-6 flex flex-col justify-between gap-5 transition"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded-full bg-blue-600 text-white px-3 py-1 text-[11px] font-extrabold">
+                        {res.grade}
+                      </span>
+                      <span className="rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 px-2.5 py-0.5 text-[11px] font-bold">
+                        {res.category}
+                      </span>
+                    </div>
+                    <h3 className="font-extrabold text-base text-slate-900 leading-snug">{res.title}</h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">{res.desc}</p>
+                  </div>
+
+                  <a
+                    href={res.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-center gap-2 w-full rounded-2xl bg-slate-900 hover:bg-blue-700 text-white font-bold px-4 py-3 text-xs transition"
+                  >
+                    <Download className="w-4 h-4" />
+                    PDF İndir / Görüntüle
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Soft Conversion Banner */}
+          <div className="mt-8 rounded-3xl bg-gradient-to-r from-slate-900 to-blue-900 text-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="font-extrabold text-base">PDF'teki sorularda takıldığın yer mi var?</h3>
+              <p className="text-xs text-slate-300 mt-1">
+                Birebir özel derslerle eksik konuları birlikte kapatabilir, yazılı ve sınavlara eksiksiz hazırlanabilirsin.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <a
+                href="#takvim"
+                className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-4 py-2.5 text-xs transition"
+              >
+                Müsait Saatleri Gör
+              </a>
+              <a
+                href={generalWaUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold px-4 py-2.5 text-xs transition"
+              >
+                WhatsApp'tan Sor
+              </a>
+            </div>
           </div>
         </div>
       </section>
@@ -1923,6 +2133,7 @@ export default function App() {
                     { id: 'talepler', label: `Talepler (${requests.length})` },
                     { id: 'takvim', label: 'Takvim' },
                     { id: 'ogrenciler', label: `Öğrenci Takibi (${students.length})` },
+                    { id: 'pdf', label: `PDF Kaynaklar (${resources.length})` },
                     { id: 'icerik', label: 'Reels / Yorum / Sözler' },
                     { id: 'ayarlar', label: 'Ayarlar' },
                   ].map((tab) => (
@@ -2273,7 +2484,96 @@ export default function App() {
                   </div>
                 )}
 
-                {/* TAB 4: REELS, REVIEWS & QUOTES */}
+                {/* TAB 4: PDF KAYNAKLAR */}
+                {adminTab === 'pdf' && (
+                  <div className="space-y-5">
+                    <form onSubmit={handleAddResource} className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
+                      <div className="text-xs font-extrabold text-slate-800">
+                        Yeni Ücretsiz PDF / Yazılı Föyü Ekle (Google Drive linki yapıştırabilirsiniz)
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-2">
+                        <select
+                          value={newResource.grade}
+                          onChange={(e) => setNewResource((p) => ({ ...p, grade: e.target.value }))}
+                          className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold bg-white"
+                        >
+                          {RESOURCE_GRADES.map((g) => (
+                            <option key={g}>{g}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={newResource.category}
+                          onChange={(e) => setNewResource((p) => ({ ...p, category: e.target.value }))}
+                          className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold bg-white"
+                        >
+                          {RESOURCE_CATEGORIES.map((c) => (
+                            <option key={c}>{c}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-2">
+                        <input
+                          required
+                          value={newResource.title}
+                          onChange={(e) => setNewResource((p) => ({ ...p, title: e.target.value }))}
+                          placeholder="PDF Başlığı (Örn: 8. Sınıf 1. Dönem 2. Yazılı)"
+                          className="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"
+                        />
+                        <input
+                          required
+                          value={newResource.url}
+                          onChange={(e) => setNewResource((p) => ({ ...p, url: e.target.value }))}
+                          placeholder="Google Drive veya PDF indirme linki (https://...)"
+                          className="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"
+                        />
+                      </div>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          value={newResource.desc}
+                          onChange={(e) => setNewResource((p) => ({ ...p, desc: e.target.value }))}
+                          placeholder="Kısa açıklama (Örn: MEB senaryolarına uyumlu açık uçlu sorular)"
+                          className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"
+                        />
+                        <button
+                          type="submit"
+                          className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold px-5 py-2 text-xs"
+                        >
+                          + PDF Ekle
+                        </button>
+                      </div>
+                    </form>
+
+                    <div className="space-y-2">
+                      {resources.map((r) => (
+                        <div
+                          key={r.id}
+                          className="flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-extrabold text-blue-700">{r.grade}</span>
+                              <span className="text-slate-400">•</span>
+                              <span className="font-bold text-slate-900 truncate">{r.title}</span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate mt-0.5">{r.url}</div>
+                          </div>
+                          <button
+                            onClick={() => {
+                              persistResources(resources.filter((item) => item.id !== r.id));
+                              notify('PDF kaynağı silindi.');
+                            }}
+                            className="text-rose-600 hover:bg-rose-50 p-2 rounded-lg shrink-0"
+                            title="Sil"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* TAB 5: REELS, REVIEWS & QUOTES */}
                 {adminTab === 'icerik' && (
                   <div className="space-y-6">
                     {/* Videos */}
@@ -2397,7 +2697,7 @@ export default function App() {
                   </div>
                 )}
 
-                {/* TAB 5: AYARLAR */}
+                {/* TAB 6: AYARLAR */}
                 {adminTab === 'ayarlar' && (
                   <div className="grid sm:grid-cols-2 gap-4">
                     <div>
