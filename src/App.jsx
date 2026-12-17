@@ -154,6 +154,37 @@ const DEFAULT_SCHEDULE = [
   },
 ];
 
+const DAY_SHORT_LABELS = {
+  Pazartesi: 'Pzt',
+  Salı: 'Sal',
+  Çarşamba: 'Çar',
+  Perşembe: 'Per',
+  Cuma: 'Cum',
+  Cumartesi: 'Cmt',
+  Pazar: 'Paz',
+};
+
+function getTodayTurkishDayName() {
+  try {
+    const wd = new Intl.DateTimeFormat('tr-TR', {
+      timeZone: 'Europe/Istanbul',
+      weekday: 'long',
+    }).format(new Date());
+    return wd ? wd.charAt(0).toLocaleUpperCase('tr-TR') + wd.slice(1) : 'Pazartesi';
+  } catch {
+    return 'Pazartesi';
+  }
+}
+
+function splitSlotTime(timeStr) {
+  const raw = String(timeStr || '').trim();
+  const parts = raw.split(/\s*[-–]\s*/);
+  if (parts.length >= 2 && parts[0] && parts[1]) {
+    return { start: parts[0], end: parts[1], hasRange: true };
+  }
+  return { start: raw, end: '', hasRange: false };
+}
+
 const DEFAULT_QUOTES = [
   {
     id: 'q1',
@@ -600,6 +631,12 @@ export default function App() {
   const [isStandaloneApp, setIsStandaloneApp] = useState(
     () => detectDeviceAndPwaState().isStandalone
   );
+
+  // Weekly Calendar UI states (7-day compact weekly grid default)
+  const todayTurkishDay = useMemo(() => getTodayTurkishDayName(), []);
+  const [calendarViewMode, setCalendarViewMode] = useState('week');
+  const [selectedCalendarDay, setSelectedCalendarDay] = useState(() => getTodayTurkishDayName());
+  const [adminCalendarView, setAdminCalendarView] = useState('week');
 
   // Admin creation & edit forms
   const [newSlotDay, setNewSlotDay] = useState('Pazartesi');
@@ -2314,9 +2351,9 @@ export default function App() {
       </section>
 
       {/* Weekly Available Hours Calendar */}
-      <section id="takvim" className="bg-white border-y border-slate-200 py-16">
-        <div className="max-w-6xl mx-auto px-4">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+      <section id="takvim" className="bg-white border-y border-slate-200 py-12 sm:py-16">
+        <div className="max-w-6xl mx-auto px-2.5 sm:px-4">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5 sm:mb-7 px-1.5 sm:px-0">
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 text-emerald-700 px-3 py-1 text-xs font-bold mb-2">
                 <Clock className="w-3.5 h-3.5" />
@@ -2325,64 +2362,296 @@ export default function App() {
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
                 Özel Ders Müsait Saatlerim
               </h2>
-              <p className="text-sm text-slate-600 mt-1">
-                Yeşil renkli <strong>Müsait</strong> saatlerden size uygun olana tıklayarak anında bilgi ve ön kayıt
-                talebinde bulunabilirsiniz.
+              <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                Yeşil renkli <strong>Müsait</strong> saat kutucuklarına dokunarak anında bilgi ve ön kayıt talebinde bulunabilirsiniz.
               </p>
             </div>
-            <div className="flex items-center gap-4 text-xs font-bold">
-              <span className="inline-flex items-center gap-1.5 text-emerald-700">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                Müsait ({availableSlotCount})
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-slate-400">
-                <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
-                Dolu
-              </span>
+
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
+              <div className="flex items-center gap-3 text-xs font-bold">
+                <span className="inline-flex items-center gap-1.5 text-emerald-700">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                  Müsait ({availableSlotCount})
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-slate-400">
+                  <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
+                  Dolu
+                </span>
+              </div>
+
+              <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setCalendarViewMode('week')}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
+                    calendarViewMode === 'week'
+                      ? 'bg-slate-900 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Haftalık Takvim
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCalendarViewMode('day')}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
+                    calendarViewMode === 'day'
+                      ? 'bg-slate-900 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Gün Gün
+                </button>
+              </div>
             </div>
           </div>
 
           {loading ? (
             <div className="text-center py-12 text-sm text-slate-500">Takvim yükleniyor...</div>
-          ) : (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
-              {schedule.map((dayObj) => (
-                <div key={dayObj.day} className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col">
-                  <div className="font-extrabold text-sm text-slate-900 pb-2.5 mb-2.5 border-b border-slate-200 flex items-center justify-between">
-                    <span>{dayObj.day}</span>
-                    <span className="text-[11px] font-bold text-emerald-600">
-                      {dayObj.slots.filter((s) => s.status === 'musait').length} boş
-                    </span>
-                  </div>
-                  <div className="space-y-2 flex-1">
-                    {dayObj.slots.map((slot) => {
-                      const isAvailable = slot.status === 'musait';
-                      return (
-                        <button
-                          key={slot.id}
-                          disabled={!isAvailable}
-                          onClick={() => {
-                            setSelectedSlot({ day: dayObj.day, ...slot });
-                            setBookingSuccess(null);
-                          }}
-                          className={`w-full rounded-xl p-2.5 text-left transition border ${
-                            isAvailable
-                              ? 'bg-white border-emerald-200 hover:border-emerald-500 hover:bg-emerald-50 shadow-sm cursor-pointer'
-                              : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+          ) : calendarViewMode === 'week' ? (
+            <div className="space-y-2.5">
+              {/* 7 SÜTUNLU GERÇEK HAFTALIK TAKVİM TABLOSU (MOBİL VE MASAÜSTÜNDE TEK EKRANDA TÜM HAFTA) */}
+              <div className="rounded-2xl sm:rounded-3xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+                {/* Gün Başlıkları Satırı (Pzt - Paz) */}
+                <div className="grid grid-cols-7 divide-x divide-slate-200 bg-slate-50 border-b border-slate-200">
+                  {schedule.map((dayObj) => {
+                    const freeCount = dayObj.slots.filter((s) => s.status === 'musait').length;
+                    const isToday = dayObj.day === todayTurkishDay;
+                    const shortLabel = DAY_SHORT_LABELS[dayObj.day] || dayObj.day.slice(0, 3);
+                    return (
+                      <button
+                        key={dayObj.day}
+                        type="button"
+                        onClick={() => {
+                          setSelectedCalendarDay(dayObj.day);
+                          setCalendarViewMode('day');
+                        }}
+                        title={`${dayObj.day} gününü büyüt`}
+                        className={`relative px-1 py-2 sm:py-3 text-center transition hover:bg-slate-100/80 ${
+                          isToday ? 'bg-blue-50/70' : ''
+                        }`}
+                      >
+                        {isToday && (
+                          <span className="absolute inset-x-0 top-0 h-0.5 bg-blue-600" />
+                        )}
+                        <div
+                          className={`text-xs sm:text-sm font-extrabold leading-tight ${
+                            isToday ? 'text-blue-700' : 'text-slate-900'
                           }`}
                         >
-                          <div className={`text-xs font-extrabold ${isAvailable ? 'text-slate-900' : 'text-slate-400 line-through'}`}>
-                            {slot.time}
-                          </div>
-                          <div className={`text-[11px] font-bold mt-0.5 ${isAvailable ? 'text-emerald-600' : 'text-slate-400'}`}>
-                            {isAvailable ? 'Müsait • Talep Et →' : 'Dolu'}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                          <span className="lg:hidden">{shortLabel}</span>
+                          <span className="hidden lg:inline">{dayObj.day}</span>
+                        </div>
+                        <div
+                          className={`mt-0.5 text-[9.5px] sm:text-[11px] font-bold leading-none ${
+                            freeCount > 0 ? 'text-emerald-600' : 'text-slate-400'
+                          }`}
+                        >
+                          {freeCount > 0 ? `${freeCount} boş` : 'Dolu'}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-              ))}
+
+                {/* Haftalık Saat Blokları Izgarası */}
+                <div className="grid grid-cols-7 divide-x divide-slate-100 bg-slate-50/30">
+                  {schedule.map((dayObj) => {
+                    const isToday = dayObj.day === todayTurkishDay;
+                    return (
+                      <div
+                        key={dayObj.day}
+                        className={`p-1 sm:p-2 flex flex-col gap-1.5 sm:gap-2 min-w-0 ${
+                          isToday ? 'bg-blue-50/20' : ''
+                        }`}
+                      >
+                        {dayObj.slots.length === 0 ? (
+                          <div className="py-6 text-center text-[10px] text-slate-300 font-semibold">
+                            —
+                          </div>
+                        ) : (
+                          dayObj.slots.map((slot) => {
+                            const isAvailable = slot.status === 'musait';
+                            const t = splitSlotTime(slot.time);
+                            return (
+                              <button
+                                key={slot.id}
+                                type="button"
+                                disabled={!isAvailable}
+                                onClick={() => {
+                                  setSelectedSlot({ day: dayObj.day, ...slot });
+                                  setBookingSuccess(null);
+                                }}
+                                className={`w-full rounded-lg sm:rounded-xl px-1 py-2 sm:p-2.5 text-center lg:text-left transition border min-h-[52px] flex flex-col justify-center ${
+                                  isAvailable
+                                    ? 'bg-emerald-50/90 border-emerald-300 hover:border-emerald-500 hover:bg-emerald-100 active:scale-[0.98] shadow-sm cursor-pointer'
+                                    : 'bg-slate-100/80 border-slate-200/80 text-slate-400 cursor-not-allowed'
+                                }`}
+                              >
+                                {/* Mobil / Tablet: Kompakt Alt Alta Başlangıç-Bitiş Saati */}
+                                <div className="lg:hidden leading-tight">
+                                  <div
+                                    className={`text-[11px] sm:text-xs font-extrabold tracking-tight ${
+                                      isAvailable
+                                        ? 'text-slate-900'
+                                        : 'text-slate-400 line-through'
+                                    }`}
+                                  >
+                                    {t.start}
+                                  </div>
+                                  {t.hasRange && (
+                                    <div
+                                      className={`text-[9.5px] font-semibold ${
+                                        isAvailable ? 'text-slate-600' : 'text-slate-400'
+                                      }`}
+                                    >
+                                      {t.end}
+                                    </div>
+                                  )}
+                                  <div className="mt-1">
+                                    {isAvailable ? (
+                                      <span className="inline-block rounded bg-emerald-600 text-white px-1 py-0.5 text-[8.5px] sm:text-[9.5px] font-extrabold leading-none">
+                                        Müsait
+                                      </span>
+                                    ) : (
+                                      <span className="text-[9px] font-bold text-slate-400 leading-none">
+                                        Dolu
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* Masaüstü: Tam Saat Aralığı + Talep Et Çağrısı */}
+                                <div className="hidden lg:block">
+                                  <div
+                                    className={`text-xs font-extrabold ${
+                                      isAvailable
+                                        ? 'text-slate-900'
+                                        : 'text-slate-400 line-through'
+                                    }`}
+                                  >
+                                    {slot.time}
+                                  </div>
+                                  <div
+                                    className={`text-[11px] font-bold mt-0.5 ${
+                                      isAvailable ? 'text-emerald-700' : 'text-slate-400'
+                                    }`}
+                                  >
+                                    {isAvailable ? 'Müsait • Talep Et →' : 'Dolu'}
+                                  </div>
+                                </div>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between px-1.5 text-[11px] text-slate-500">
+                <span>Yeşil saate dokunarak talep oluşturun veya gün başlığına dokunup büyütün.</span>
+              </div>
+            </div>
+          ) : (
+            /* GÜN GÜN SEÇMELİ TAKVİM ŞERİDİ GÖRÜNÜMÜ */
+            <div className="rounded-2xl sm:rounded-3xl border border-slate-200 bg-slate-50/60 p-3 sm:p-5 space-y-4">
+              <div className="grid grid-cols-7 gap-1 sm:gap-2">
+                {schedule.map((dayObj) => {
+                  const freeCount = dayObj.slots.filter((s) => s.status === 'musait').length;
+                  const activeDay =
+                    (schedule.find((d) => d.day === selectedCalendarDay)?.day ||
+                      schedule[0]?.day) === dayObj.day;
+                  const shortLabel = DAY_SHORT_LABELS[dayObj.day] || dayObj.day.slice(0, 3);
+                  return (
+                    <button
+                      key={dayObj.day}
+                      type="button"
+                      onClick={() => setSelectedCalendarDay(dayObj.day)}
+                      className={`rounded-xl py-2 px-1 text-center border transition ${
+                        activeDay
+                          ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="text-xs font-extrabold">
+                        <span className="sm:hidden">{shortLabel}</span>
+                        <span className="hidden sm:inline">{dayObj.day}</span>
+                      </div>
+                      <div
+                        className={`text-[10px] font-bold mt-0.5 ${
+                          activeDay
+                            ? 'text-emerald-300'
+                            : freeCount > 0
+                              ? 'text-emerald-600'
+                              : 'text-slate-400'
+                        }`}
+                      >
+                        {freeCount > 0 ? `${freeCount} boş` : 'Dolu'}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(() => {
+                const activeDayObj =
+                  schedule.find((d) => d.day === selectedCalendarDay) || schedule[0];
+                if (!activeDayObj) return null;
+                return (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="text-sm font-extrabold text-slate-900">
+                        {activeDayObj.day} Programı
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setCalendarViewMode('week')}
+                        className="text-xs font-bold text-blue-600 hover:text-blue-700"
+                      >
+                        ← Tüm Haftayı Gör
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                      {activeDayObj.slots.map((slot) => {
+                        const isAvailable = slot.status === 'musait';
+                        return (
+                          <button
+                            key={slot.id}
+                            type="button"
+                            disabled={!isAvailable}
+                            onClick={() => {
+                              setSelectedSlot({ day: activeDayObj.day, ...slot });
+                              setBookingSuccess(null);
+                            }}
+                            className={`rounded-xl p-3 text-left transition border ${
+                              isAvailable
+                                ? 'bg-white border-emerald-300 hover:border-emerald-500 hover:bg-emerald-50 shadow-sm cursor-pointer'
+                                : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                            }`}
+                          >
+                            <div
+                              className={`text-xs sm:text-sm font-extrabold ${
+                                isAvailable ? 'text-slate-900' : 'text-slate-400 line-through'
+                              }`}
+                            >
+                              {slot.time}
+                            </div>
+                            <div
+                              className={`text-[11px] font-bold mt-1 ${
+                                isAvailable ? 'text-emerald-600' : 'text-slate-400'
+                              }`}
+                            >
+                              {isAvailable ? 'Müsait • Talep Et →' : 'Dolu'}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>
@@ -2858,12 +3127,12 @@ export default function App() {
 
                 {/* TAB 2: TAKVIM */}
                 {adminTab === 'takvim' && (
-                  <div className="space-y-5">
-                    <form onSubmit={handleAddSlot} className="flex flex-wrap gap-2 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                  <div className="space-y-4">
+                    <form onSubmit={handleAddSlot} className="flex flex-wrap gap-2 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
                       <select
                         value={newSlotDay}
                         onChange={(e) => setNewSlotDay(e.target.value)}
-                        className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold"
+                        className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold bg-white"
                       >
                         {schedule.map((d) => (
                           <option key={d.day}>{d.day}</option>
@@ -2873,7 +3142,7 @@ export default function App() {
                         value={newSlotTime}
                         onChange={(e) => setNewSlotTime(e.target.value)}
                         placeholder="Yeni saat (Örn: 20:00 - 21:00)"
-                        className="flex-1 min-w-[180px] rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                        className="flex-1 min-w-[160px] rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"
                       />
                       <button
                         type="submit"
@@ -2883,33 +3152,173 @@ export default function App() {
                       </button>
                     </form>
 
-                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {schedule.map((d) => (
-                        <div key={d.day} className="rounded-2xl border border-slate-200 p-3.5 space-y-2">
-                          <div className="font-extrabold text-sm text-slate-900">{d.day}</div>
-                          {d.slots.map((s) => (
-                            <div key={s.id} className="flex items-center gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        {adminCalendarView === 'week'
+                          ? 'Saate dokunarak MÜSAİT / DOLU değiştirin:'
+                          : 'Seçili günün saatlerini düzenleyin veya silin:'}
+                      </span>
+                      <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setAdminCalendarView('week')}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
+                            adminCalendarView === 'week'
+                              ? 'bg-slate-900 text-white'
+                              : 'text-slate-600'
+                          }`}
+                        >
+                          Haftalık Takvim
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAdminCalendarView('day')}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
+                            adminCalendarView === 'day'
+                              ? 'bg-slate-900 text-white'
+                              : 'text-slate-600'
+                          }`}
+                        >
+                          Gün / Saat Sil
+                        </button>
+                      </div>
+                    </div>
+
+                    {adminCalendarView === 'week' ? (
+                      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+                        <div className="grid grid-cols-7 divide-x divide-slate-200 bg-slate-50 border-b border-slate-200">
+                          {schedule.map((d) => {
+                            const shortLabel = DAY_SHORT_LABELS[d.day] || d.day.slice(0, 3);
+                            const freeCount = d.slots.filter((s) => s.status === 'musait').length;
+                            return (
                               <button
-                                onClick={() => toggleSlotStatus(d.day, s.id)}
-                                className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold text-left border transition ${
-                                  s.status === 'musait'
-                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                                    : 'bg-slate-100 border-slate-200 text-slate-500'
-                                }`}
+                                key={d.day}
+                                type="button"
+                                onClick={() => {
+                                  setNewSlotDay(d.day);
+                                  setAdminCalendarView('day');
+                                }}
+                                className="px-1 py-2 text-center hover:bg-slate-100 transition"
                               >
-                                {s.time} — {s.status === 'musait' ? 'MÜSAİT' : 'DOLU'}
+                                <div className="text-[11px] sm:text-xs font-extrabold text-slate-900">
+                                  <span className="md:hidden">{shortLabel}</span>
+                                  <span className="hidden md:inline">{d.day}</span>
+                                </div>
+                                <div className="text-[9.5px] font-bold text-emerald-600">
+                                  {freeCount}/{d.slots.length}
+                                </div>
                               </button>
-                              <button
-                                onClick={() => handleDeleteSlot(d.day, s.id)}
-                                className="p-2 rounded-xl text-rose-500 hover:bg-rose-50"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="grid grid-cols-7 divide-x divide-slate-100">
+                          {schedule.map((d) => (
+                            <div key={d.day} className="p-1 sm:p-1.5 flex flex-col gap-1.5 min-w-0">
+                              {d.slots.map((s) => {
+                                const isAvail = s.status === 'musait';
+                                const t = splitSlotTime(s.time);
+                                return (
+                                  <button
+                                    key={s.id}
+                                    type="button"
+                                    onClick={() => toggleSlotStatus(d.day, s.id)}
+                                    className={`w-full rounded-lg px-1 py-1.5 text-center border transition min-h-[48px] flex flex-col justify-center ${
+                                      isAvail
+                                        ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                                        : 'bg-slate-100 border-slate-200 text-slate-400'
+                                    }`}
+                                  >
+                                    <div className="text-[10.5px] sm:text-xs font-extrabold leading-tight">
+                                      {t.start}
+                                    </div>
+                                    {t.hasRange && (
+                                      <div className="text-[9px] opacity-75 leading-tight">
+                                        {t.end}
+                                      </div>
+                                    )}
+                                    <div
+                                      className={`text-[8.5px] font-extrabold mt-0.5 ${
+                                        isAvail ? 'text-emerald-700' : 'text-slate-400'
+                                      }`}
+                                    >
+                                      {isAvail ? 'AÇIK' : 'DOLU'}
+                                    </div>
+                                  </button>
+                                );
+                              })}
                             </div>
                           ))}
                         </div>
-                      ))}
-                    </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-7 gap-1">
+                          {schedule.map((d) => {
+                            const shortLabel = DAY_SHORT_LABELS[d.day] || d.day.slice(0, 3);
+                            const active = newSlotDay === d.day;
+                            return (
+                              <button
+                                key={d.day}
+                                type="button"
+                                onClick={() => setNewSlotDay(d.day)}
+                                className={`rounded-xl py-2 px-1 text-center text-xs font-extrabold border transition ${
+                                  active
+                                    ? 'bg-slate-900 text-white border-slate-900'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200'
+                                }`}
+                              >
+                                {shortLabel}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {(() => {
+                          const activeDay =
+                            schedule.find((d) => d.day === newSlotDay) || schedule[0];
+                          if (!activeDay) return null;
+                          return (
+                            <div className="rounded-2xl border border-slate-200 p-3.5 space-y-2">
+                              <div className="font-extrabold text-sm text-slate-900">
+                                {activeDay.day} Saatleri
+                              </div>
+                              {activeDay.slots.length === 0 ? (
+                                <p className="text-xs text-slate-400 py-2">
+                                  Bu güne henüz saat eklenmemiş.
+                                </p>
+                              ) : (
+                                <div className="grid sm:grid-cols-2 gap-2">
+                                  {activeDay.slots.map((s) => (
+                                    <div key={s.id} className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleSlotStatus(activeDay.day, s.id)}
+                                        className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold text-left border transition ${
+                                          s.status === 'musait'
+                                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                                            : 'bg-slate-100 border-slate-200 text-slate-500'
+                                        }`}
+                                      >
+                                        {s.time} — {s.status === 'musait' ? 'MÜSAİT' : 'DOLU'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteSlot(activeDay.day, s.id)}
+                                        className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 border border-rose-100"
+                                        title="Saati Sil"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    )}
                   </div>
                 )}
 
