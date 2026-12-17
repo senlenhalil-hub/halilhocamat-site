@@ -79,17 +79,17 @@ function resolveSupabaseConnectionConfig() {
       ? `https://${String(jwtPayload.ref).toLowerCase()}.supabase.co`
       : null;
 
-  // VITE_SUPABASE_URL canlı sitede zaten çalışıyorsa ve SUPABASE_URL hatalı/farklı girildiyse otomatik iyileştir
-  let supabaseUrl = fromServerEnv || fromViteEnv || fromJwtRef || '';
+  // VITE_SUPABASE_URL canlı ön yüzde halihazırda doğrulanmış olarak çalıştığı için
+  // SUPABASE_URL içinde olası harf hatasını (typo) önlemek adına VITE_SUPABASE_URL'yi önceliklendir.
+  let supabaseUrl = fromViteEnv || fromServerEnv || fromJwtRef || '';
   if (fromJwtRef && supabaseUrl && supabaseUrl !== fromJwtRef) {
-    // Anahtarın ait olduğu proje URL'si belliyse uyuşmazlığı önlemek için onu tercih et
-    if (fromViteEnv === fromJwtRef || !fromServerEnv) {
-      supabaseUrl = fromJwtRef;
-    }
+    supabaseUrl = fromJwtRef;
   }
 
   return {
     supabaseUrl,
+    fromServerEnv,
+    fromViteEnv,
     serviceRoleKey,
     anonKey,
     urlAutoHealed: Boolean(
@@ -231,6 +231,7 @@ export async function diagnoseSupabaseConnection() {
       ok: false,
       ready: false,
       issueCode: keyCheck.issueCode,
+      keyType: keyCheck.keyType,
       siteStateOk: false,
       tablesReady: false,
       messageTr: keyCheck.messageTr,
@@ -242,17 +243,35 @@ export async function diagnoseSupabaseConnection() {
     const { error: siteErr } = await sb.from('site_state').select('key').limit(1);
     if (siteErr) {
       const msg = String(siteErr.message || '');
+      const code = String(siteErr.code || '');
+      const isNetworkErr = /fetch failed|enotfound|econnrefused|network|timeout/i.test(msg);
       const isAuthErr =
-        /invalid api key|jwt|unauthorized|401|403|forbidden|apikey/i.test(msg);
+        /invalid api key|jwt|jws|unauthorized|401|403|forbidden|apikey|secret|disabled/i.test(
+          msg
+        ) || code === 'PGRST301';
+      const isPermErr = code === '42501' || /permission denied/i.test(msg);
+
       return {
         ok: false,
         ready: false,
-        issueCode: isAuthErr ? 'SUPABASE_AUTH_FAILED' : 'SUPABASE_QUERY_ERROR',
+        issueCode: isNetworkErr
+          ? 'SUPABASE_UNREACHABLE'
+          : isAuthErr
+            ? 'SUPABASE_AUTH_FAILED'
+            : isPermErr
+              ? 'SUPABASE_PERMISSION_DENIED'
+              : 'SUPABASE_QUERY_ERROR',
+        keyType: keyCheck.keyType,
+        errorCode: code || null,
         siteStateOk: false,
         tablesReady: false,
-        messageTr: isAuthErr
-          ? 'Supabase sunucusu SUPABASE_SERVICE_ROLE_KEY anahtarını reddetti (Invalid API key). Supabase → Project Settings → API ekranından "service_role" (secret) anahtarını tekrar kopyalayıp Vercel Environment Variables bölümünde güncelleyin ve Redeploy yapın.'
-          : 'Supabase veritabanına bağlanırken hata oluştu. SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY değerlerini kontrol edin.',
+        messageTr: isNetworkErr
+          ? 'Supabase sunucu adresine (SUPABASE_URL) ulaşılamadı. Adresin https://proje-kodunuz.supabase.co formatında olduğundan emin olun.'
+          : isAuthErr
+            ? 'Supabase sunucusu SUPABASE_SERVICE_ROLE_KEY anahtarını reddetti. Supabase → Project Settings → API Keys ekranından Secret key (sb_secret_...) veya Legacy service_role anahtarını tekrar kopyalayıp Vercel’de güncelleyin ve Redeploy yapın.'
+            : isPermErr
+              ? 'SUPABASE_SERVICE_ROLE_KEY yetkisi tablo okumaya izin vermiyor (42501). Lütfen Supabase → Project Settings → API Keys ekranından tam yetkili Secret key / service_role anahtarını kullandığınızdan emin olun.'
+              : 'Supabase veritabanına bağlanırken hata oluştu. SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY değerlerini kontrol edin.',
       };
     }
 
@@ -270,6 +289,7 @@ export async function diagnoseSupabaseConnection() {
           ok: true,
           ready: false,
           issueCode: 'MIGRATION_MISSING',
+          keyType: keyCheck.keyType,
           siteStateOk: true,
           tablesReady: false,
           messageTr:
@@ -277,16 +297,18 @@ export async function diagnoseSupabaseConnection() {
         };
       }
 
-      const isRlsAnon = /permission denied|row-level security/i.test(msg);
+      const isRlsAnon = code === '42501' || /permission denied|row-level security/i.test(msg);
       if (isRlsAnon) {
         return {
           ok: false,
           ready: false,
-          issueCode: 'ANON_KEY_USED',
+          issueCode: 'SUPABASE_PERMISSION_DENIED',
+          keyType: keyCheck.keyType,
+          errorCode: code || null,
           siteStateOk: true,
           tablesReady: true,
           messageTr:
-            'SUPABASE_SERVICE_ROLE_KEY yetkisi yetersiz (anon anahtar girilmiş olabilir). Lütfen Supabase → Project Settings → API ekranından "service_role" (secret) anahtarını kullanın.',
+            'SUPABASE_SERVICE_ROLE_KEY tablo erişim yetkisine sahip değil (42501). Supabase SQL Editor’de GRANT yetkilerini çalıştırın veya Project Settings → API Keys bölümünden tam yetkili service_role / Secret key kullanın.',
         };
       }
 
@@ -294,6 +316,8 @@ export async function diagnoseSupabaseConnection() {
         ok: false,
         ready: false,
         issueCode: 'SUPABASE_QUERY_ERROR',
+        keyType: keyCheck.keyType,
+        errorCode: code || null,
         siteStateOk: true,
         tablesReady: false,
         messageTr: 'Supabase bildirim tablosu kontrolünde beklenmeyen bir hata oluştu.',
@@ -304,6 +328,7 @@ export async function diagnoseSupabaseConnection() {
       ok: true,
       ready: true,
       issueCode: 'NONE',
+      keyType: keyCheck.keyType,
       siteStateOk: true,
       tablesReady: true,
       messageTr: 'Sunucu ve Supabase bildirim altyapısı tamamen hazır.',

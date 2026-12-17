@@ -185,3 +185,11 @@ create policy "notifications_recipient_select"
         and nr.user_id = auth.uid()
     )
   );
+
+grant all on table
+  public.app_users,
+  public.push_subscriptions,
+  public.notifications,
+  public.notification_recipients,
+  public.scheduled_notifications
+to service_role;
