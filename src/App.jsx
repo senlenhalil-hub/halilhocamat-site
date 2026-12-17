@@ -1016,6 +1016,18 @@ export default function App() {
               <span>Veli Girişi</span>
             </button>
             <button
+              onClick={() => setShowAdminModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-3 py-2 text-xs sm:text-sm font-bold transition"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Öğretmen Girişi</span>
+              {pendingRequestCount > 0 && (
+                <span className="rounded-full bg-emerald-400 text-slate-950 font-extrabold px-1.5 py-0.5 text-[10px]">
+                  {pendingRequestCount}
+                </span>
+              )}
+            </button>
+            <button
               onClick={() => navigateView('bio')}
               className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 px-3 py-2 text-xs font-bold transition"
             >
