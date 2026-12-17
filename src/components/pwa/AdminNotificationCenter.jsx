@@ -297,7 +297,9 @@ export default function AdminNotificationCenter({
   };
 
   if (!token) {
-    const isMigrationMissing = diagnostic?.issueCode === 'MIGRATION_MISSING';
+    const needsSqlSetup =
+      diagnostic?.issueCode === 'MIGRATION_MISSING' ||
+      diagnostic?.issueCode === 'SUPABASE_PERMISSION_DENIED';
     const isServerReady = diagnostic?.ready === true;
 
     return (
@@ -307,15 +309,15 @@ export default function AdminNotificationCenter({
             <div className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
               {isServerReady ? (
                 <Lock className="w-4 h-4 text-emerald-600 shrink-0" />
-              ) : isMigrationMissing ? (
+              ) : needsSqlSetup ? (
                 <Database className="w-4 h-4 text-blue-600 shrink-0" />
               ) : (
                 <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
               )}
               {isServerReady
                 ? 'Bildirim Merkezi Sunucu Doğrulaması'
-                : isMigrationMissing
-                  ? 'Son Adım: Supabase Bildirim Tabloları Kurulumu'
+                : needsSqlSetup
+                  ? 'Son Adım: Supabase Tablo Erişim İzni (GRANT)'
                   : 'Bildirim Merkezi Sunucu Bağlantı Kontrolü'}
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
@@ -340,8 +342,8 @@ export default function AdminNotificationCenter({
           </button>
         </div>
 
-        {/* Supabase Tabloları Eksikse iPhone İçin Tek Dokunuşla SQL Kopyalama */}
-        {isMigrationMissing && (
+        {/* Supabase Tabloları veya 42501 GRANT İzni Eksikse iPhone İçin Tek Dokunuşla SQL Kopyalama */}
+        {needsSqlSetup && (
           <div className="rounded-2xl bg-blue-50 border border-blue-200 p-4 space-y-3">
             <div className="text-xs text-blue-950 leading-relaxed space-y-1">
               <div className="font-extrabold text-blue-900">

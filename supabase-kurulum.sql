@@ -180,3 +180,17 @@ alter table public.push_subscriptions enable row level security;
 alter table public.notifications enable row level security;
 alter table public.notification_recipients enable row level security;
 alter table public.scheduled_notifications enable row level security;
+
+grant usage on schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
+
+grant select, insert, update, delete on table
+  public.site_state,
+  public.lesson_requests,
+  public.motivation_quotes,
+  public.app_users,
+  public.push_subscriptions,
+  public.notifications,
+  public.notification_recipients,
+  public.scheduled_notifications
+to service_role;

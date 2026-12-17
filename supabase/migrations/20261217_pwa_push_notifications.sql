@@ -186,7 +186,17 @@ create policy "notifications_recipient_select"
     )
   );
 
-grant all on table
+-- ============================================================================
+-- SUPABASE EKİM 2026 DATA API TABLO YETKİLERİ (42501 HATASINI ÖNLER)
+-- Not: anon rolüne yeni özel tablolarda yetki VERİLMEZ (yalnızca sunucu service_role erişir).
+-- ============================================================================
+grant usage on schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
+
+grant select, insert, update, delete on table
+  public.site_state,
+  public.lesson_requests,
+  public.motivation_quotes,
   public.app_users,
   public.push_subscriptions,
   public.notifications,

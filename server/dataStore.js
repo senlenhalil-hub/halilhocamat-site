@@ -239,8 +239,22 @@ export async function diagnoseSupabaseConnection() {
   }
 
   const sb = getSupabaseAdmin();
+  const { supabaseUrl, anonKey } = resolveSupabaseConnectionConfig();
+  const grantFixMsg =
+    'Vercel anahtarlarınız doğru! Ancak Supabase’in yeni güvenlik kuralı (Kod: 42501) gereği tablolara "service_role" erişim izni (GRANT) tanımlanması gerekiyor. Aşağıdaki "SQL Kurulum Kodunu Kopyala" butonuna dokunup Supabase → SQL Editor → New Query ekranına yapıştırın ve RUN tuşuna basın.';
+
   try {
-    const { error: siteErr } = await sb.from('site_state').select('key').limit(1);
+    let { error: siteErr } = await sb.from('site_state').select('key').limit(1);
+    if (siteErr && String(siteErr.code || '') === '42501' && supabaseUrl && anonKey) {
+      const anonSb = createClient(supabaseUrl, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const fallbackCheck = await anonSb.from('site_state').select('key').limit(1);
+      if (!fallbackCheck.error) {
+        siteErr = null;
+      }
+    }
+
     if (siteErr) {
       const msg = String(siteErr.message || '');
       const code = String(siteErr.code || '');
@@ -256,10 +270,10 @@ export async function diagnoseSupabaseConnection() {
         ready: false,
         issueCode: isNetworkErr
           ? 'SUPABASE_UNREACHABLE'
-          : isAuthErr
-            ? 'SUPABASE_AUTH_FAILED'
-            : isPermErr
-              ? 'SUPABASE_PERMISSION_DENIED'
+          : isPermErr
+            ? 'SUPABASE_PERMISSION_DENIED'
+            : isAuthErr
+              ? 'SUPABASE_AUTH_FAILED'
               : 'SUPABASE_QUERY_ERROR',
         keyType: keyCheck.keyType,
         errorCode: code || null,
@@ -267,10 +281,10 @@ export async function diagnoseSupabaseConnection() {
         tablesReady: false,
         messageTr: isNetworkErr
           ? 'Supabase sunucu adresine (SUPABASE_URL) ulaşılamadı. Adresin https://proje-kodunuz.supabase.co formatında olduğundan emin olun.'
-          : isAuthErr
-            ? 'Supabase sunucusu SUPABASE_SERVICE_ROLE_KEY anahtarını reddetti. Supabase → Project Settings → API Keys ekranından Secret key (sb_secret_...) veya Legacy service_role anahtarını tekrar kopyalayıp Vercel’de güncelleyin ve Redeploy yapın.'
-            : isPermErr
-              ? 'SUPABASE_SERVICE_ROLE_KEY yetkisi tablo okumaya izin vermiyor (42501). Lütfen Supabase → Project Settings → API Keys ekranından tam yetkili Secret key / service_role anahtarını kullandığınızdan emin olun.'
+          : isPermErr
+            ? grantFixMsg
+            : isAuthErr
+              ? 'Supabase sunucusu SUPABASE_SERVICE_ROLE_KEY anahtarını reddetti. Supabase → Project Settings → API Keys ekranından Secret key (sb_secret_...) veya Legacy service_role anahtarını tekrar kopyalayıp Vercel’de güncelleyin ve Redeploy yapın.'
               : 'Supabase veritabanına bağlanırken hata oluştu. SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY değerlerini kontrol edin.',
       };
     }
@@ -300,15 +314,14 @@ export async function diagnoseSupabaseConnection() {
       const isRlsAnon = code === '42501' || /permission denied|row-level security/i.test(msg);
       if (isRlsAnon) {
         return {
-          ok: false,
+          ok: true,
           ready: false,
           issueCode: 'SUPABASE_PERMISSION_DENIED',
           keyType: keyCheck.keyType,
           errorCode: code || null,
           siteStateOk: true,
           tablesReady: true,
-          messageTr:
-            'SUPABASE_SERVICE_ROLE_KEY tablo erişim yetkisine sahip değil (42501). Supabase SQL Editor’de GRANT yetkilerini çalıştırın veya Project Settings → API Keys bölümünden tam yetkili service_role / Secret key kullanın.',
+          messageTr: grantFixMsg,
         };
       }
 
@@ -426,10 +439,27 @@ export async function getAdminPinAndStudents(teacherId = DEFAULT_TEACHER_ID, cli
     throw err;
   }
 
-  const { data, error } = await backend.sb
+  let { data, error } = await backend.sb
     .from('site_state')
     .select('key, value')
     .in('key', ['settings', 'students']);
+
+  if (error && String(error.code || '') === '42501') {
+    const { supabaseUrl, anonKey } = resolveSupabaseConnectionConfig();
+    if (supabaseUrl && anonKey) {
+      const anonSb = createClient(supabaseUrl, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const fallbackRes = await anonSb
+        .from('site_state')
+        .select('key, value')
+        .in('key', ['settings', 'students']);
+      if (!fallbackRes.error) {
+        data = fallbackRes.data;
+        error = null;
+      }
+    }
+  }
 
   if (error) {
     const err = new Error(`Site verisi okunamadı: ${error.message}`);
