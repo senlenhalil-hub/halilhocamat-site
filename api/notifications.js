@@ -211,6 +211,7 @@ export default async function handler(req, res) {
         'student_specific',
         'parent_specific',
         'student_and_parent',
+        'admin',
       ]);
       const allowedTypes = new Set([
         'general_announcement',
@@ -235,14 +236,22 @@ export default async function handler(req, res) {
         });
       }
 
+      // Tek iPhone üzerinden kilit ekranı testi yapılabilmesi için isteğe bağlı sunucu gecikmesi (maks 8 sn)
+      const delaySeconds = Math.min(8, Math.max(0, Number(body?.delaySeconds || 0)));
+      if (delaySeconds > 0) {
+        await new Promise((resolve) => setTimeout(resolve, Math.round(delaySeconds * 1000)));
+      }
+
       const defaultActionUrl =
-        notifType === 'general_announcement' && body?.actionUrl
-          ? String(body.actionUrl).trim()
-          : body?.actionUrl
+        targetAudience === 'admin' && !body?.actionUrl
+          ? '/yonetim'
+          : notifType === 'general_announcement' && body?.actionUrl
             ? String(body.actionUrl).trim()
-            : targetAudience === 'all' && notifType === 'general_announcement'
-              ? '/'
-              : '/veli';
+            : body?.actionUrl
+              ? String(body.actionUrl).trim()
+              : targetAudience === 'all' && notifType === 'general_announcement'
+                ? '/'
+                : '/veli';
 
       const result = await dispatchNotification({
         teacherId: session.teacherId,

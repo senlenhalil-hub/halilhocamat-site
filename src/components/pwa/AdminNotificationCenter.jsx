@@ -46,6 +46,7 @@ const AUDIENCE_OPTIONS = [
   { value: 'students', label: 'Sadece öğrenciler' },
   { value: 'parents', label: 'Sadece veliler' },
   { value: 'student_and_parent', label: 'Belirli bir öğrenci ve velisi' },
+  { value: 'admin', label: 'Sadece benim cihazım (Öğretmen Testi)' },
 ];
 
 const AUDIENCE_LABELS = {
@@ -55,7 +56,7 @@ const AUDIENCE_LABELS = {
   student_specific: 'Öğrenciye Özel',
   parent_specific: 'Veliye Özel',
   student_and_parent: 'Öğrenci & Veli Özel',
-  admin: 'Yönetici (Öğretmen)',
+  admin: 'Yönetici (Öğretmen Testi)',
 };
 
 const TYPE_LABELS = Object.fromEntries(NOTIFICATION_TYPES.map((t) => [t.value, t.label]));
@@ -94,6 +95,7 @@ export default function AdminNotificationCenter({
   // Yönetici kendi cihazı için bildirim durumu (Yeni ders taleplerini telefona almak için)
   const [adminDeviceSub, setAdminDeviceSub] = useState(null);
   const [adminDeviceBusy, setAdminDeviceBusy] = useState(false);
+  const [selfTestBusy, setSelfTestBusy] = useState(false);
 
   // Bildirim gönderme formu
   const [form, setForm] = useState({
@@ -239,6 +241,47 @@ export default function AdminNotificationCenter({
       onNotifyToast?.(err?.message || 'Yönetici cihaz bildirimi ayarlanamadı.', 'error');
     } finally {
       setAdminDeviceBusy(false);
+    }
+  };
+
+  const handleSendAdminSelfTest = async () => {
+    if (!token) return;
+    setSelfTestBusy(true);
+    setErrorMsg('');
+    try {
+      const isSub = Boolean(
+        adminDeviceSub?.isSubscribedOnServer && adminDeviceSub?.hasBrowserSubscription
+      );
+      if (!isSub) {
+        await enablePushNotificationsForUser(token);
+      }
+
+      onNotifyToast?.(
+        'Şimdi iPhone ekranınızı kilitleyin! 5 saniye içinde kilit ekranınıza gerçek bildirim düşecek...'
+      );
+
+      const res = await sendManualNotificationFromAdmin(token, {
+        title: 'Halilhocamat Kilit Ekranı Testi',
+        body: 'Tebrikler Hocam! Gerçek iPhone Web Push bildirim sisteminiz kusursuz çalışıyor.',
+        type: 'general_announcement',
+        targetAudience: 'admin',
+        actionUrl: '/yonetim',
+        delaySeconds: 5,
+        clientHints: { students },
+      });
+
+      setLastSendReport({
+        title: 'Halilhocamat Kilit Ekranı Testi',
+        targetAudience: 'admin',
+        stats: res.stats,
+        sentAt: new Date().toISOString(),
+      });
+      await loadDashboard();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Test bildirimi gönderilemedi.');
+      onNotifyToast?.(err?.message || 'Test bildirimi gönderilemedi.', 'error');
+    } finally {
+      setSelfTestBusy(false);
     }
   };
 
@@ -473,22 +516,34 @@ export default function AdminNotificationCenter({
           <div className="text-[11px] text-slate-600 font-bold">
             Öğretmen Bildirimi ({adminIsSubscribed ? 'Açık' : 'Kapalı'})
           </div>
-          <button
-            type="button"
-            disabled={adminDeviceBusy}
-            onClick={handleToggleAdminOwnPush}
-            className={`w-full rounded-xl px-3 py-2 text-xs font-extrabold transition ${
-              adminIsSubscribed
-                ? 'bg-slate-200 text-slate-700 hover:bg-rose-100 hover:text-rose-700'
-                : 'bg-emerald-600 text-white hover:bg-emerald-700'
-            }`}
-          >
-            {adminDeviceBusy
-              ? 'İşleniyor...'
-              : adminIsSubscribed
-                ? 'Bu Cihazda Kapat'
-                : 'Talepleri Cihazıma Gönder'}
-          </button>
+          <div className="space-y-1.5">
+            <button
+              type="button"
+              disabled={selfTestBusy || adminDeviceBusy}
+              onClick={handleSendAdminSelfTest}
+              className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-3 py-2 text-xs font-extrabold transition shadow-sm"
+            >
+              {selfTestBusy
+                ? '5 sn içinde geliyor (Ekranı Kilitleyin!)'
+                : '📲 Kilit Ekranı Testi (5 sn)'}
+            </button>
+            <button
+              type="button"
+              disabled={adminDeviceBusy || selfTestBusy}
+              onClick={handleToggleAdminOwnPush}
+              className={`w-full rounded-xl px-3 py-1.5 text-[11px] font-bold transition ${
+                adminIsSubscribed
+                  ? 'bg-slate-200 text-slate-700 hover:bg-rose-100 hover:text-rose-700'
+                  : 'bg-emerald-600 text-white hover:bg-emerald-700'
+              }`}
+            >
+              {adminDeviceBusy
+                ? 'İşleniyor...'
+                : adminIsSubscribed
+                  ? 'Bu Cihazda Kapat'
+                  : 'Talepleri Cihazıma Gönder'}
+            </button>
+          </div>
         </div>
       </div>
 
