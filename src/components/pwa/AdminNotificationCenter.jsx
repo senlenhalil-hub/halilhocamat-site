@@ -3,10 +3,14 @@ import {
   AlertTriangle,
   Bell,
   BellRing,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
+  Database,
   Eye,
   Image as ImageIcon,
+  Lock,
   RefreshCw,
   Send,
   ShieldAlert,
@@ -19,9 +23,13 @@ import {
   disablePushNotificationsForUser,
   enablePushNotificationsForUser,
   fetchAdminNotificationCenterData,
+  fetchBackendDiagnostics,
   formatTrDateTime,
+  loginAdminOnServer,
+  saveAdminSession,
   sendManualNotificationFromAdmin,
 } from '../../lib/pwaClient';
+import migrationSqlText from '../../../supabase/migrations/20261217_pwa_push_notifications.sql?raw';
 
 const NOTIFICATION_TYPES = [
   { value: 'general_announcement', label: 'Genel duyuru' },
@@ -55,6 +63,8 @@ TYPE_LABELS.lesson_request = 'Özel Ders Talebi';
 
 export default function AdminNotificationCenter({
   adminSession,
+  onAdminSessionEstablished,
+  adminServerError = '',
   students = [],
   onNotifyToast,
 }) {
@@ -71,6 +81,15 @@ export default function AdminNotificationCenter({
   });
   const [scheduledReminders, setScheduledReminders] = useState([]);
   const [backendStatus, setBackendStatus] = useState(adminSession?.backendStatus || null);
+
+  // Canlı sunucu tanılama ve satır içi PIN ile oturum kurtarma
+  const [diagLoading, setDiagLoading] = useState(false);
+  const [diagnostic, setDiagnostic] = useState(null);
+  const [inlinePin, setInlinePin] = useState('');
+  const [inlineAuthBusy, setInlineAuthBusy] = useState(false);
+  const [inlineAuthError, setInlineAuthError] = useState(adminServerError || '');
+  const [sqlCopied, setSqlCopied] = useState(false);
+  const [showSqlPreview, setShowSqlPreview] = useState(false);
 
   // Yönetici kendi cihazı için bildirim durumu (Yeni ders taleplerini telefona almak için)
   const [adminDeviceSub, setAdminDeviceSub] = useState(null);
@@ -92,6 +111,24 @@ export default function AdminNotificationCenter({
   const [lastSendReport, setLastSendReport] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const runDiagnostics = useCallback(async () => {
+    setDiagLoading(true);
+    try {
+      const res = await fetchBackendDiagnostics();
+      setBackendStatus(res.backendStatus || null);
+      setDiagnostic(res.diagnostic || null);
+      if (res.diagnostic && !res.diagnostic.ready && res.diagnostic.messageTr) {
+        setInlineAuthError(res.diagnostic.messageTr);
+      } else if (res.diagnostic?.ready) {
+        setInlineAuthError('');
+      }
+    } catch (err) {
+      setInlineAuthError(err?.message || 'Sunucu durumu kontrol edilemedi.');
+    } finally {
+      setDiagLoading(false);
+    }
+  }, []);
+
   const loadDashboard = useCallback(async () => {
     if (!token) return;
     setLoading(true);
@@ -107,21 +144,81 @@ export default function AdminNotificationCenter({
       setBackendStatus(centerData.backendStatus || null);
       setAdminDeviceSub(myPush);
     } catch (err) {
+      if (err?.status === 401) {
+        saveAdminSession(null);
+        onAdminSessionEstablished?.(null);
+        setInlineAuthError('Yönetici oturum süreniz dolmuş veya güvenlik anahtarı yenilenmiş. Lütfen aşağıdan PIN kodunuzu girin.');
+        return;
+      }
       setErrorMsg(err?.message || 'Bildirim Merkezi verileri yüklenemedi.');
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, onAdminSessionEstablished]);
 
   useEffect(() => {
-    loadDashboard();
-  }, [loadDashboard]);
+    if (token) {
+      loadDashboard();
+    } else {
+      runDiagnostics();
+    }
+  }, [token, loadDashboard, runDiagnostics]);
 
   useEffect(() => {
     if (students.length > 0 && !form.targetStudentCode) {
       setForm((p) => ({ ...p, targetStudentCode: students[0].code }));
     }
   }, [students, form.targetStudentCode]);
+
+  const handleCopySqlMigration = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(migrationSqlText);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = migrationSqlText;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setSqlCopied(true);
+      onNotifyToast?.('SQL kurulum kodu kopyalandı! Supabase SQL Editor ekranına yapıştırıp RUN tuşuna basın.');
+      setTimeout(() => setSqlCopied(false), 4000);
+    } catch {
+      setShowSqlPreview(true);
+    }
+  };
+
+  const handleInlineAdminLogin = async (e) => {
+    e.preventDefault();
+    const cleanPin = inlinePin.trim();
+    if (!cleanPin) {
+      setInlineAuthError('Lütfen yönetici PIN kodunuzu girin.');
+      return;
+    }
+    setInlineAuthBusy(true);
+    setInlineAuthError('');
+    try {
+      const sess = await loginAdminOnServer({
+        pin: cleanPin,
+        studentsHint: students,
+      });
+      setInlinePin('');
+      onAdminSessionEstablished?.(sess);
+      onNotifyToast?.('Bildirim Merkezi sunucu oturumu aktif edildi!');
+    } catch (err) {
+      if (err?.diagnostic) {
+        setDiagnostic(err.diagnostic);
+      }
+      setInlineAuthError(err?.message || 'Sunucu oturumu açılamadı.');
+    } finally {
+      setInlineAuthBusy(false);
+    }
+  };
 
   const handleToggleAdminOwnPush = async () => {
     if (!token) return;
@@ -200,16 +297,126 @@ export default function AdminNotificationCenter({
   };
 
   if (!token) {
+    const isMigrationMissing = diagnostic?.issueCode === 'MIGRATION_MISSING';
+    const isServerReady = diagnostic?.ready === true;
+
     return (
-      <div className="rounded-2xl bg-amber-50 border border-amber-200 p-5 text-xs text-amber-900 space-y-2">
-        <div className="font-extrabold text-sm flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 text-amber-700" />
-          Sunucu Yönetici Oturumu Gerekli
+      <div className="rounded-2xl bg-slate-50 border border-slate-200 p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+              {isServerReady ? (
+                <Lock className="w-4 h-4 text-emerald-600 shrink-0" />
+              ) : isMigrationMissing ? (
+                <Database className="w-4 h-4 text-blue-600 shrink-0" />
+              ) : (
+                <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
+              )}
+              {isServerReady
+                ? 'Bildirim Merkezi Sunucu Doğrulaması'
+                : isMigrationMissing
+                  ? 'Son Adım: Supabase Bildirim Tabloları Kurulumu'
+                  : 'Bildirim Merkezi Sunucu Bağlantı Kontrolü'}
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {diagLoading
+                ? 'Sunucu ve Supabase veritabanı bağlantısı kontrol ediliyor...'
+                : isServerReady
+                  ? 'Sunucu ve veritabanı tamamen hazır! Kilitle butonuna basmanıza gerek kalmadan aşağıdan yönetici PIN kodunuzu girerek Bildirim Merkezini hemen açabilirsiniz.'
+                  : inlineAuthError ||
+                    diagnostic?.messageTr ||
+                    'Bildirim Merkezi güvenlik gereği sunucu doğrulamalı oturumla çalışır.'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={runDiagnostics}
+            disabled={diagLoading}
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-700"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${diagLoading ? 'animate-spin' : ''}`} />
+            Kontrol Et
+          </button>
         </div>
-        <p>
-          Bildirim Merkezi güvenlik gereği sunucu doğrulamalı oturumla çalışır. Lütfen sağ üstteki{' '}
-          <strong>Kilitle</strong> butonuna basıp yönetici PIN kodunuzla tekrar giriş yapın veya Vercel ortam değişkenlerinin tanımlı olduğundan emin olun.
-        </p>
+
+        {/* Supabase Tabloları Eksikse iPhone İçin Tek Dokunuşla SQL Kopyalama */}
+        {isMigrationMissing && (
+          <div className="rounded-2xl bg-blue-50 border border-blue-200 p-4 space-y-3">
+            <div className="text-xs text-blue-950 leading-relaxed space-y-1">
+              <div className="font-extrabold text-blue-900">
+                iPhone’dan 30 Saniyede Tablo Kurulumu:
+              </div>
+              <ol className="list-decimal list-inside space-y-1 text-[11px]">
+                <li>Aşağıdaki <strong>SQL Kurulum Kodunu Kopyala</strong> butonuna dokunun.</li>
+                <li>Supabase panelinizde <strong>SQL Editor → New Query</strong> ekranını açıp yapıştırın ve <strong>RUN</strong> tuşuna basın.</li>
+                <li>Buraya dönüp PIN kodunuzla giriş yapın (mevcut öğrenci ve site verilerinize hiçbir zarar vermez).</li>
+              </ol>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleCopySqlMigration}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 text-xs font-extrabold shadow-sm"
+              >
+                {sqlCopied ? (
+                  <>
+                    <Check className="w-4 h-4" />
+                    SQL Kodu Kopyalandı!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4" />
+                    SQL Kurulum Kodunu Kopyala
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSqlPreview((v) => !v)}
+                className="inline-flex items-center justify-center rounded-xl bg-white border border-blue-200 px-3 py-2.5 text-xs font-bold text-blue-800"
+              >
+                {showSqlPreview ? 'SQL Kodunu Gizle' : 'SQL Kodunu Göster'}
+              </button>
+            </div>
+
+            {showSqlPreview && (
+              <textarea
+                readOnly
+                value={migrationSqlText}
+                rows={8}
+                onFocus={(e) => e.target.select()}
+                className="w-full rounded-xl border border-blue-200 bg-white p-2.5 font-mono text-[10px] text-slate-800"
+              />
+            )}
+          </div>
+        )}
+
+        {/* Satır İçi Yönetici PIN Doğrulama Formu (Kilitle Döngüsünü Ortadan Kaldırır) */}
+        <form onSubmit={handleInlineAdminLogin} className="flex flex-col sm:flex-row gap-2.5 pt-1">
+          <input
+            type="password"
+            inputMode="numeric"
+            value={inlinePin}
+            onChange={(e) => setInlinePin(e.target.value)}
+            placeholder="Yönetici PIN kodunuz"
+            className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+          />
+          <button
+            type="submit"
+            disabled={inlineAuthBusy}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white px-5 py-2.5 text-xs font-extrabold"
+          >
+            {inlineAuthBusy ? 'Doğrulanıyor...' : 'Bildirim Merkezini Aç'}
+          </button>
+        </form>
+
+        {inlineAuthError && isServerReady && (
+          <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+            {inlineAuthError}
+          </div>
+        )}
       </div>
     );
   }

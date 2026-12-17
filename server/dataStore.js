@@ -14,20 +14,158 @@ const DEFAULT_TEACHER_ID = 'halilhocamat_01';
 const LOCAL_STORE_PATH = path.resolve(process.cwd(), '.local-dev-store.json');
 
 let cachedSupabaseAdmin = null;
+let cachedSupabaseCacheKey = '';
+
+export function cleanEnvToken(raw) {
+  if (!raw) return '';
+  let val = String(raw).trim();
+  if (
+    (val.startsWith('"') && val.endsWith('"')) ||
+    (val.startsWith("'") && val.endsWith("'"))
+  ) {
+    val = val.slice(1, -1).trim();
+  }
+  if (/^bearer\s+/i.test(val)) {
+    val = val.replace(/^bearer\s+/i, '').trim();
+  }
+  return val.replace(/\s+/g, '');
+}
+
+function decodeJwtPayloadUnsafe(token) {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const json = Buffer.from(parts[1], 'base64url').toString('utf8');
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeSupabaseProjectUrl(rawUrl) {
+  const cleaned = cleanEnvToken(rawUrl);
+  if (!cleaned || cleaned.includes('PROJE_')) return null;
+
+  // Kullanıcı yanlışlıkla Supabase Dashboard adresini yapıştırdıysa proje kodunu çıkar:
+  // örn: https://supabase.com/dashboard/project/abcdefghijklmnopqrst/settings/api
+  const dashMatch = cleaned.match(/supabase\.com\/dashboard\/project\/([a-z0-9]{15,30})/i);
+  if (dashMatch) {
+    return `https://${dashMatch[1].toLowerCase()}.supabase.co`;
+  }
+
+  const withProto = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+  try {
+    const parsed = new URL(withProto);
+    const host = parsed.hostname.toLowerCase();
+    if (host.endsWith('.supabase.co') || host.endsWith('.supabase.in')) {
+      return parsed.origin;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function resolveSupabaseConnectionConfig() {
+  const serviceRoleKey = cleanEnvToken(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const anonKey = cleanEnvToken(process.env.VITE_SUPABASE_ANON_KEY);
+  const jwtPayload = decodeJwtPayloadUnsafe(serviceRoleKey) || decodeJwtPayloadUnsafe(anonKey);
+
+  const fromServerEnv = normalizeSupabaseProjectUrl(process.env.SUPABASE_URL);
+  const fromViteEnv = normalizeSupabaseProjectUrl(process.env.VITE_SUPABASE_URL);
+  const fromJwtRef =
+    jwtPayload?.ref && /^[a-z0-9]{15,30}$/i.test(String(jwtPayload.ref))
+      ? `https://${String(jwtPayload.ref).toLowerCase()}.supabase.co`
+      : null;
+
+  // VITE_SUPABASE_URL canlı sitede zaten çalışıyorsa ve SUPABASE_URL hatalı/farklı girildiyse otomatik iyileştir
+  let supabaseUrl = fromServerEnv || fromViteEnv || fromJwtRef || '';
+  if (fromJwtRef && supabaseUrl && supabaseUrl !== fromJwtRef) {
+    // Anahtarın ait olduğu proje URL'si belliyse uyuşmazlığı önlemek için onu tercih et
+    if (fromViteEnv === fromJwtRef || !fromServerEnv) {
+      supabaseUrl = fromJwtRef;
+    }
+  }
+
+  return {
+    supabaseUrl,
+    serviceRoleKey,
+    anonKey,
+    urlAutoHealed: Boolean(
+      process.env.SUPABASE_URL &&
+        cleanEnvToken(process.env.SUPABASE_URL) !== supabaseUrl &&
+        supabaseUrl
+    ),
+  };
+}
+
+export function inspectServiceRoleKeyFormat() {
+  const { supabaseUrl, serviceRoleKey } = resolveSupabaseConnectionConfig();
+  if (!serviceRoleKey) {
+    return {
+      validFormat: false,
+      issueCode: 'CONFIG_MISSING',
+      messageTr:
+        'Vercel ortam değişkenlerinde SUPABASE_SERVICE_ROLE_KEY tanımlı değil.',
+    };
+  }
+
+  if (serviceRoleKey.startsWith('sb_secret_')) {
+    return { validFormat: true, keyType: 'sb_secret', issueCode: 'NONE', messageTr: '' };
+  }
+
+  const payload = decodeJwtPayloadUnsafe(serviceRoleKey);
+  if (payload) {
+    if (payload.role === 'anon') {
+      return {
+        validFormat: false,
+        keyType: 'jwt_anon',
+        issueCode: 'ANON_KEY_USED',
+        messageTr:
+          'Vercel SUPABASE_SERVICE_ROLE_KEY alanına yanlışlıkla "anon" (açık) anahtar girilmiş. Supabase → Project Settings → API ekranından "service_role" (secret) anahtarını Reveal yapıp Vercel’e kaydedin ve Redeploy edin.',
+      };
+    }
+    if (
+      payload.ref &&
+      supabaseUrl &&
+      supabaseUrl.includes('.supabase.co') &&
+      !supabaseUrl.includes(String(payload.ref).toLowerCase())
+    ) {
+      return {
+        validFormat: false,
+        keyType: 'jwt_mismatch',
+        issueCode: 'PROJECT_MISMATCH',
+        messageTr:
+          'SUPABASE_SERVICE_ROLE_KEY ile SUPABASE_URL farklı Supabase projelerine ait görünüyor. Aynı projenin URL ve service_role anahtarını kullandığınızdan emin olun.',
+      };
+    }
+    return {
+      validFormat: true,
+      keyType: 'jwt_service_role',
+      issueCode: 'NONE',
+      messageTr: '',
+    };
+  }
+
+  return {
+    validFormat: false,
+    keyType: 'unknown',
+    issueCode: 'INVALID_KEY_FORMAT',
+    messageTr:
+      'Vercel’deki SUPABASE_SERVICE_ROLE_KEY değeri geçerli bir Supabase gizli anahtarı formatında değil (gizli yıldızlar veya yanlış alan kopyalanmış olabilir). Supabase → Project Settings → API bölümünde "service_role" (veya Secret key) yanındaki Göster/Reveal butonuna basıp tam anahtarı kopyalayarak Vercel’de güncelleyin ve Redeploy yapın.',
+  };
+}
 
 export function getBackendConfigStatus() {
-  const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
-  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-  const vapidPublicKey = (process.env.VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY || '').trim();
-  const vapidPrivateKey = (process.env.VAPID_PRIVATE_KEY || '').trim();
+  const { supabaseUrl, serviceRoleKey, urlAutoHealed } = resolveSupabaseConnectionConfig();
+  const vapidPublicKey = cleanEnvToken(
+    process.env.VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY
+  );
+  const vapidPrivateKey = cleanEnvToken(process.env.VAPID_PRIVATE_KEY);
   const localDevAllowed = process.env.ALLOW_LOCAL_DEV_STORE === 'true';
 
-  const hasSupabaseAdmin = Boolean(
-    supabaseUrl &&
-      serviceRoleKey &&
-      supabaseUrl.startsWith('http') &&
-      !supabaseUrl.includes('PROJE_')
-  );
+  const hasSupabaseAdmin = Boolean(supabaseUrl && serviceRoleKey);
   const hasVapid = Boolean(vapidPublicKey && vapidPrivateKey);
 
   const missingEnvVars = [];
@@ -44,22 +182,143 @@ export function getBackendConfigStatus() {
     mode: hasSupabaseAdmin ? 'supabase' : localDevAllowed ? 'local_dev' : 'unconfigured',
     hasSupabaseAdmin,
     hasVapid,
+    urlAutoHealed,
     vapidPublicKey: vapidPublicKey || null,
     missingEnvVars,
   };
 }
 
 function getSupabaseAdmin() {
-  const status = getBackendConfigStatus();
-  if (!status.hasSupabaseAdmin) return null;
-  if (!cachedSupabaseAdmin) {
-    const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL).trim();
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY.trim();
+  const { supabaseUrl, serviceRoleKey } = resolveSupabaseConnectionConfig();
+  if (!supabaseUrl || !serviceRoleKey) return null;
+  const nextCacheKey = `${supabaseUrl}|${serviceRoleKey.slice(0, 12)}|${serviceRoleKey.length}`;
+  if (!cachedSupabaseAdmin || cachedSupabaseCacheKey !== nextCacheKey) {
     cachedSupabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    cachedSupabaseCacheKey = nextCacheKey;
   }
   return cachedSupabaseAdmin;
+}
+
+export async function diagnoseSupabaseConnection() {
+  const configStatus = getBackendConfigStatus();
+  if (configStatus.mode === 'local_dev') {
+    return {
+      ok: true,
+      ready: true,
+      issueCode: 'NONE',
+      siteStateOk: true,
+      tablesReady: true,
+      messageTr: 'Yerel geliştirme deposu aktif.',
+    };
+  }
+
+  if (configStatus.mode === 'unconfigured') {
+    return {
+      ok: false,
+      ready: false,
+      issueCode: 'CONFIG_MISSING',
+      siteStateOk: false,
+      tablesReady: false,
+      messageTr: `Eksik Vercel ortam değişkenleri: ${configStatus.missingEnvVars.join(', ')}.`,
+    };
+  }
+
+  const keyCheck = inspectServiceRoleKeyFormat();
+  if (!keyCheck.validFormat) {
+    return {
+      ok: false,
+      ready: false,
+      issueCode: keyCheck.issueCode,
+      siteStateOk: false,
+      tablesReady: false,
+      messageTr: keyCheck.messageTr,
+    };
+  }
+
+  const sb = getSupabaseAdmin();
+  try {
+    const { error: siteErr } = await sb.from('site_state').select('key').limit(1);
+    if (siteErr) {
+      const msg = String(siteErr.message || '');
+      const isAuthErr =
+        /invalid api key|jwt|unauthorized|401|403|forbidden|apikey/i.test(msg);
+      return {
+        ok: false,
+        ready: false,
+        issueCode: isAuthErr ? 'SUPABASE_AUTH_FAILED' : 'SUPABASE_QUERY_ERROR',
+        siteStateOk: false,
+        tablesReady: false,
+        messageTr: isAuthErr
+          ? 'Supabase sunucusu SUPABASE_SERVICE_ROLE_KEY anahtarını reddetti (Invalid API key). Supabase → Project Settings → API ekranından "service_role" (secret) anahtarını tekrar kopyalayıp Vercel Environment Variables bölümünde güncelleyin ve Redeploy yapın.'
+          : 'Supabase veritabanına bağlanırken hata oluştu. SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY değerlerini kontrol edin.',
+      };
+    }
+
+    const { error: usersErr } = await sb.from('app_users').select('id').limit(1);
+    if (usersErr) {
+      const msg = String(usersErr.message || '');
+      const code = String(usersErr.code || '');
+      const isMissingTable =
+        code === '42P01' ||
+        code === 'PGRST205' ||
+        /app_users|does not exist|schema cache|could not find the table/i.test(msg);
+
+      if (isMissingTable) {
+        return {
+          ok: true,
+          ready: false,
+          issueCode: 'MIGRATION_MISSING',
+          siteStateOk: true,
+          tablesReady: false,
+          messageTr:
+            'Vercel bağlantısı başarılı! Ancak Supabase bildirim tabloları henüz oluşturulmamış. Aşağıdaki "SQL Kurulum Kodunu Kopyala" butonuna basıp Supabase → SQL Editor → New Query ekranına yapıştırın ve RUN tuşuna basın.',
+        };
+      }
+
+      const isRlsAnon = /permission denied|row-level security/i.test(msg);
+      if (isRlsAnon) {
+        return {
+          ok: false,
+          ready: false,
+          issueCode: 'ANON_KEY_USED',
+          siteStateOk: true,
+          tablesReady: true,
+          messageTr:
+            'SUPABASE_SERVICE_ROLE_KEY yetkisi yetersiz (anon anahtar girilmiş olabilir). Lütfen Supabase → Project Settings → API ekranından "service_role" (secret) anahtarını kullanın.',
+        };
+      }
+
+      return {
+        ok: false,
+        ready: false,
+        issueCode: 'SUPABASE_QUERY_ERROR',
+        siteStateOk: true,
+        tablesReady: false,
+        messageTr: 'Supabase bildirim tablosu kontrolünde beklenmeyen bir hata oluştu.',
+      };
+    }
+
+    return {
+      ok: true,
+      ready: true,
+      issueCode: 'NONE',
+      siteStateOk: true,
+      tablesReady: true,
+      messageTr: 'Sunucu ve Supabase bildirim altyapısı tamamen hazır.',
+    };
+  } catch {
+    return {
+      ok: false,
+      ready: false,
+      issueCode: 'SUPABASE_UNREACHABLE',
+      siteStateOk: false,
+      tablesReady: false,
+      messageTr:
+        'Supabase sunucu adresine (SUPABASE_URL) ulaşılamadı. Adresin https://proje-kodunuz.supabase.co formatında olduğundan emin olun.',
+    };
+  }
 }
 
 /* ============================================================================
@@ -124,7 +383,7 @@ export async function getAdminPinAndStudents(teacherId = DEFAULT_TEACHER_ID, cli
 
   if (backend.type === 'local_dev') {
     const store = readLocalDevStore();
-    if (Array.isArray(clientHints.students) && clientHints.students.length > 0) {
+    if (Array.isArray(clientHints?.students) && clientHints.students.length > 0) {
       store.site_state.students = clientHints.students;
       writeLocalDevStore(store);
     }
@@ -135,13 +394,22 @@ export async function getAdminPinAndStudents(teacherId = DEFAULT_TEACHER_ID, cli
     return { adminPin, students, teacherId };
   }
 
+  const keyCheck = inspectServiceRoleKeyFormat();
+  if (!keyCheck.validFormat) {
+    const err = new Error(keyCheck.messageTr);
+    err.code = keyCheck.issueCode;
+    throw err;
+  }
+
   const { data, error } = await backend.sb
     .from('site_state')
     .select('key, value')
     .in('key', ['settings', 'students']);
 
   if (error) {
-    throw new Error(`Site verisi okunamadı: ${error.message}`);
+    const err = new Error(`Site verisi okunamadı: ${error.message}`);
+    err.code = 'SITE_STATE_READ_ERROR';
+    throw err;
   }
 
   const map = {};
@@ -151,7 +419,12 @@ export async function getAdminPinAndStudents(teacherId = DEFAULT_TEACHER_ID, cli
 
   const adminPin =
     process.env.ADMIN_MASTER_PIN?.trim() || String(map.settings?.adminPin || '0101');
-  const students = Array.isArray(map.students) ? map.students : [];
+  const students =
+    Array.isArray(map.students) && map.students.length > 0
+      ? map.students
+      : Array.isArray(clientHints?.students)
+        ? clientHints.students
+        : [];
   return { adminPin, students, teacherId };
 }
 

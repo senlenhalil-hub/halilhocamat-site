@@ -1,6 +1,7 @@
 import * as webpushNs from 'web-push';
 const webpush = webpushNs.default ?? webpushNs;
 import {
+  cleanEnvToken,
   createNotificationRecord,
   finalizeNotificationSend,
   getBackendConfigStatus,
@@ -52,13 +53,22 @@ export function isValidPushEndpoint(endpoint) {
 }
 
 function configureWebPush() {
-  const vapidPublicKey = (
-    process.env.VAPID_PUBLIC_KEY ||
-    process.env.VITE_VAPID_PUBLIC_KEY ||
-    ''
-  ).trim();
-  const vapidPrivateKey = (process.env.VAPID_PRIVATE_KEY || '').trim();
-  const vapidSubject = (process.env.VAPID_SUBJECT || 'mailto:iletisim@halilhocamat.com').trim();
+  const vapidPublicKey = cleanEnvToken(
+    process.env.VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY || ''
+  );
+  const vapidPrivateKey = cleanEnvToken(process.env.VAPID_PRIVATE_KEY || '');
+  let vapidSubject = cleanEnvToken(
+    process.env.VAPID_SUBJECT || 'mailto:iletisim@halilhocamat.com'
+  );
+  if (
+    vapidSubject &&
+    !vapidSubject.startsWith('mailto:') &&
+    !vapidSubject.startsWith('https://')
+  ) {
+    vapidSubject = vapidSubject.includes('@')
+      ? `mailto:${vapidSubject}`
+      : 'mailto:iletisim@halilhocamat.com';
+  }
 
   if (!vapidPublicKey || !vapidPrivateKey) {
     return { configured: false, vapidPublicKey: vapidPublicKey || null };

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  diagnoseSupabaseConnection,
   ensureAppUser,
   getAdminPinAndStudents,
   getBackendConfigStatus,
@@ -20,13 +21,27 @@ function timingSafePinMatch(inputPin, actualPin) {
 }
 
 export default async function handler(req, res) {
+  const ip = getClientIp(req);
+
   if (req.method === 'GET') {
     const session = extractSessionFromReq(req);
+    const url = new URL(req.url || '/api/auth', 'http://localhost');
+    const wantDiagnose = url.searchParams.get('diagnose') === '1';
+
+    let diagnostic = null;
+    if (wantDiagnose) {
+      const rl = checkRateLimit(`auth_diag:${ip}`, { max: 20, windowMs: 60_000 });
+      if (rl.allowed) {
+        diagnostic = await diagnoseSupabaseConnection();
+      }
+    }
+
     return sendJson(res, 200, {
       ok: true,
       authenticated: Boolean(session),
       session: session || null,
       backendStatus: getBackendConfigStatus(),
+      ...(diagnostic ? { diagnostic } : {}),
     });
   }
 
@@ -34,7 +49,6 @@ export default async function handler(req, res) {
     return sendJson(res, 405, { ok: false, error: 'Yalnızca GET ve POST desteklenir.' });
   }
 
-  const ip = getClientIp(req);
   let body;
   try {
     body = await parseJsonBody(req);
@@ -57,7 +71,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'admin_login') {
-      const rl = checkRateLimit(`admin_login:${ip}`, { max: 8, windowMs: 5 * 60_000 });
+      const rl = checkRateLimit(`admin_login:${ip}`, { max: 12, windowMs: 5 * 60_000 });
       if (!rl.allowed) {
         return sendJson(res, 429, {
           ok: false,
@@ -176,14 +190,20 @@ export default async function handler(req, res) {
     return sendJson(res, 400, { ok: false, error: 'Geçersiz kimlik doğrulama işlemi.' });
   } catch (err) {
     console.error('[api/auth] Hata:', err);
+    const diagnostic = await diagnoseSupabaseConnection().catch(() => null);
     const status = err?.code === 'CONFIG_MISSING' ? 503 : 500;
     return sendJson(res, status, {
       ok: false,
-      code: err?.code || 'SERVER_ERROR',
+      code: diagnostic?.issueCode && diagnostic.issueCode !== 'NONE'
+        ? diagnostic.issueCode
+        : err?.code || 'SERVER_ERROR',
+      diagnostic,
       error:
-        err?.code === 'CONFIG_MISSING'
-          ? err.message
-          : 'Sunucu oturum doğrulaması sırasında bir hata oluştu.',
+        diagnostic && !diagnostic.ready && diagnostic.messageTr
+          ? diagnostic.messageTr
+          : err?.code === 'CONFIG_MISSING'
+            ? err.message
+            : 'Sunucu oturum doğrulaması sırasında bir hata oluştu.',
     });
   }
 }

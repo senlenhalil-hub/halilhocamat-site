@@ -169,12 +169,33 @@ export function savePortalSession(sessionObj) {
   }
 }
 
+function isTokenStillValid(token) {
+  if (!token || typeof token !== 'string') return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(window.atob(b64));
+    if (payload?.exp && payload.exp * 1000 < Date.now()) {
+      return false;
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 export function getSavedAdminSession() {
   try {
-    const raw = sessionStorage.getItem(ADMIN_SESSION_KEY);
+    const raw =
+      localStorage.getItem(ADMIN_SESSION_KEY) || sessionStorage.getItem(ADMIN_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (!parsed?.token) return null;
+    if (!parsed?.token || !isTokenStillValid(parsed.token)) {
+      localStorage.removeItem(ADMIN_SESSION_KEY);
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      return null;
+    }
     return parsed;
   } catch {
     return null;
@@ -184,9 +205,12 @@ export function getSavedAdminSession() {
 export function saveAdminSession(sessionObj) {
   try {
     if (!sessionObj) {
+      localStorage.removeItem(ADMIN_SESSION_KEY);
       sessionStorage.removeItem(ADMIN_SESSION_KEY);
     } else {
-      sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(sessionObj));
+      const serialized = JSON.stringify(sessionObj);
+      localStorage.setItem(ADMIN_SESSION_KEY, serialized);
+      sessionStorage.setItem(ADMIN_SESSION_KEY, serialized);
     }
   } catch {
     // ignore
@@ -215,10 +239,15 @@ async function apiJson(url, { method = 'GET', token = null, body = null } = {}) 
     const err = new Error(data.error || 'İşlem sırasında bir sorun oluştu.');
     err.status = res.status;
     err.code = data.code || 'API_ERROR';
+    err.diagnostic = data.diagnostic || null;
     throw err;
   }
 
   return data;
+}
+
+export async function fetchBackendDiagnostics() {
+  return apiJson('/api/auth?diagnose=1');
 }
 
 export async function loginPortalOnServer({ role, studentCode, studentsHint = [] }) {

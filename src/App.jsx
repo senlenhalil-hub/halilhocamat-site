@@ -591,6 +591,7 @@ export default function App() {
   const [adminAuthenticated, setAdminAuthenticated] = useState(() => Boolean(getSavedAdminSession()));
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
+  const [adminServerError, setAdminServerError] = useState('');
   const [adminTab, setAdminTab] = useState('talepler');
 
   // PWA UI states
@@ -993,14 +994,16 @@ export default function App() {
         studentsHint: students,
       });
       setAdminSession(serverSession);
+      setAdminServerError('');
       setAdminAuthenticated(true);
       setPinError('');
       setPinInput('');
       return;
     } catch (err) {
-      // Yalnızca sunucu henüz yapılandırılmamışsa (503) mevcut panel erişimini kilitlememek için yerel PIN yedeklemesi
+      // Yalnızca sunucu henüz hazır değilse mevcut panel erişimini kilitlememek için yerel PIN yedeklemesi
       if (err?.status === 503 && submitted === String(settings.adminPin || '0101')) {
         setAdminSession(null);
+        setAdminServerError(err?.message || '');
         setAdminAuthenticated(true);
         setPinError('');
         setPinInput('');
@@ -1011,6 +1014,8 @@ export default function App() {
         return;
       }
       if (submitted === String(settings.adminPin || '0101')) {
+        setAdminSession(null);
+        setAdminServerError(err?.message || '');
         setAdminAuthenticated(true);
         setPinError('');
         setPinInput('');
@@ -1023,6 +1028,7 @@ export default function App() {
   const handleAdminLogout = () => {
     saveAdminSession(null);
     setAdminSession(null);
+    setAdminServerError('');
     setAdminAuthenticated(false);
   };
 
@@ -2776,6 +2782,11 @@ export default function App() {
                 {adminTab === 'bildirimler' && (
                   <AdminNotificationCenter
                     adminSession={adminSession}
+                    onAdminSessionEstablished={(sess) => {
+                      setAdminSession(sess);
+                      if (sess) setAdminServerError('');
+                    }}
+                    adminServerError={adminServerError}
                     students={students}
                     onNotifyToast={notify}
                   />
