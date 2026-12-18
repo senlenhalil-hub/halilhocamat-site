@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Bell,
+  BookOpen,
   Calendar,
   Check,
   CheckCircle2,
@@ -615,6 +617,9 @@ export default function App() {
     () => getSavedPortalSession()?.user?.studentCode || ''
   );
   const [portalError, setPortalError] = useState('');
+  const [portalHomeworkFilter, setPortalHomeworkFilter] = useState('active');
+  const [portalTopicFilter, setPortalTopicFilter] = useState('all');
+  const [showPortalCodeSwitcher, setShowPortalCodeSwitcher] = useState(false);
 
   // Teacher Admin Panel + Server-Verified Admin Session
   const [showAdminModal, setShowAdminModal] = useState(false);
@@ -1364,8 +1369,79 @@ export default function App() {
   // VIEW 2: STUDENT & PARENT PORTAL (/veli)
   // =========================================================================
   if (view === 'portal') {
+    const allHomeworks = Array.isArray(activeStudent?.homeworks) ? activeStudent.homeworks : [];
+    const activeHomeworks = allHomeworks
+      .filter((h) => h.status !== 'Tamamlandı')
+      .sort((a, b) => (a.status === 'Eksik' ? -1 : b.status === 'Eksik' ? 1 : 0));
+    const completedHomeworks = allHomeworks.filter((h) => h.status === 'Tamamlandı');
+    const missingHomeworks = allHomeworks.filter((h) => h.status === 'Eksik');
+    const ongoingHomeworks = allHomeworks.filter(
+      (h) => h.status !== 'Tamamlandı' && h.status !== 'Eksik'
+    );
+
+    const filteredHomeworks =
+      portalHomeworkFilter === 'completed'
+        ? completedHomeworks
+        : portalHomeworkFilter === 'missing'
+          ? missingHomeworks
+          : portalHomeworkFilter === 'all'
+            ? allHomeworks
+            : activeHomeworks;
+
+    const computedHomeworkRate =
+      allHomeworks.length > 0
+        ? Math.round((completedHomeworks.length / allHomeworks.length) * 100)
+        : Number(activeStudent?.homeworkRate ?? 0);
+
+    const allTopics = Array.isArray(activeStudent?.topics) ? activeStudent.topics : [];
+    const completedTopics = allTopics.filter((t) => t.status === 'Tamamlandı');
+    const plannedTopics = allTopics.filter((t) => t.status !== 'Tamamlandı');
+    const filteredTopics =
+      portalTopicFilter === 'completed'
+        ? completedTopics
+        : portalTopicFilter === 'planned'
+          ? plannedTopics
+          : allTopics;
+
+    const allScores = Array.isArray(activeStudent?.scores) ? activeStudent.scores : [];
+    const latestScore = allScores.length > 0 ? allScores[allScores.length - 1] : null;
+    const firstScore = allScores.length > 0 ? allScores[0] : null;
+    const prevScore = allScores.length > 1 ? allScores[allScores.length - 2] : null;
+    const bestScoreVal =
+      allScores.length > 0 ? Math.max(...allScores.map((s) => Number(s.value) || 0)) : null;
+    const scoreDiffFromPrev =
+      latestScore && prevScore
+        ? Number((Number(latestScore.value) - Number(prevScore.value)).toFixed(1))
+        : null;
+    const scoreDiffTotal =
+      latestScore && firstScore && allScores.length > 1
+        ? Number((Number(latestScore.value) - Number(firstScore.value)).toFixed(1))
+        : null;
+
+    const plannedLessons = Array.isArray(activeStudent?.plannedLessons)
+      ? activeStudent.plannedLessons
+      : [];
+
+    const studentInitials = activeStudent?.name
+      ? activeStudent.name
+          .trim()
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((p) => p[0]?.toLocaleUpperCase('tr-TR') || '')
+          .join('')
+      : 'ÖT';
+
+    const portalTeacherWaUrl = activeStudent
+      ? buildWhatsAppUrl(
+          settings.whatsappNumber,
+          portalRole === 'student'
+            ? `Merhaba ${displayTeacherName} Hocam, ben ${activeStudent.name} (${activeStudent.code}). Ödevim / dersim hakkında bir sorum olacaktı.`
+            : `Merhaba ${displayTeacherName} Hocam, ${activeStudent.name} (${activeStudent.code}) velisiyim. Takip ekranı üzerinden yazıyorum.`
+        )
+      : '#';
+
     return (
-      <div className="min-h-screen bg-slate-50 text-slate-900 pwa-safe-bottom">
+      <div className="min-h-screen bg-slate-100/80 text-slate-900 pwa-safe-bottom">
         {toast && (
           <div
             className={`fixed top-5 right-5 z-50 rounded-2xl px-5 py-3 text-sm font-bold shadow-xl border ${
@@ -1383,20 +1459,40 @@ export default function App() {
           onCloseExternalModal={() => setOpenInstallModal(false)}
         />
 
-        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200 pwa-safe-top">
+        {/* Üst Navigasyon Çubuğu */}
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 pwa-safe-top">
           <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
             <button
               onClick={() => navigateView('home')}
-              className="flex items-center gap-1.5 text-sm font-semibold text-slate-700 hover:text-blue-600"
+              className="inline-flex items-center gap-1.5 rounded-xl hover:bg-slate-100 px-2.5 py-1.5 text-xs sm:text-sm font-bold text-slate-700 hover:text-blue-600 transition"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Ana Sayfa</span>
             </button>
-            <div className="flex items-center gap-2 font-bold text-slate-900 text-xs sm:text-sm">
-              <UserCheck className="w-4 h-4 text-blue-600" />
-              Öğrenci & Veli Takip Sistemi
+
+            <div className="flex items-center gap-2 font-extrabold text-slate-900 text-xs sm:text-sm">
+              <span className="w-7 h-7 rounded-lg bg-gradient-to-tr from-blue-600 to-emerald-500 text-white flex items-center justify-center text-[11px] font-black shadow-sm">
+                HŞ
+              </span>
+              <span className="truncate">Öğrenci & Veli Eğitim Portalı</span>
             </div>
-            <div className="flex items-center gap-2">
+
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              {activeStudent && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    document
+                      .getElementById('portal-bildirimler')
+                      ?.scrollIntoView({ behavior: 'smooth' })
+                  }
+                  className="inline-flex items-center gap-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 px-2.5 py-1.5 text-xs font-extrabold transition"
+                  title="Bildirim Ayarları ve Geçmişi"
+                >
+                  <Bell className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Bildirimler</span>
+                </button>
+              )}
               {!isStandaloneApp && (
                 <button
                   type="button"
@@ -1404,14 +1500,18 @@ export default function App() {
                   className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-2.5 py-1.5 text-xs font-extrabold transition"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Uygulamayı Yükle</span>
+                  <span className="hidden sm:inline">Uygulamayı Kur</span>
                 </button>
               )}
               {(activeStudent || portalSession) && (
                 <button
                   type="button"
-                  onClick={handlePortalLogout}
-                  className="inline-flex items-center gap-1 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 px-3 py-1.5 text-xs font-bold transition"
+                  onClick={() => {
+                    setShowPortalCodeSwitcher(false);
+                    setPortalHomeworkFilter('active');
+                    handlePortalLogout();
+                  }}
+                  className="inline-flex items-center gap-1 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 px-2.5 sm:px-3 py-1.5 text-xs font-bold transition"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Çıkış</span>
@@ -1421,245 +1521,839 @@ export default function App() {
           </div>
         </header>
 
-        <main className="max-w-4xl mx-auto px-4 py-8 sm:py-10 space-y-8">
-          <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm">
-            <div className="max-w-xl">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 text-blue-700 px-3 py-1 text-xs font-bold mb-3">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Öğrenciye Özel Şeffaf Gelişim & Bildirim Sistemi
-              </span>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-                Öğrenci & Veli Girişi
-              </h1>
-              <p className="text-slate-600 text-sm mt-2">
-                Giriş türünüzü seçip erişim kodunuzu girerek işlenen konuları, ödev durumunu, deneme grafiğini
-                görüntüleyebilir ve telefon bildirimlerinizi yönetebilirsiniz.
-              </p>
-            </div>
-
-            {/* Rol Seçimi: Öğrenci / Veli */}
-            <div className="mt-5 inline-flex rounded-2xl bg-slate-100 p-1.5 gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setPortalRole('parent');
-                  if (activeStudentCode) {
-                    handlePortalLookup(activeStudentCode, 'parent');
-                  }
-                }}
-                className={`rounded-xl px-4 py-2.5 text-xs sm:text-sm font-extrabold transition ${
-                  portalRole === 'parent'
-                    ? 'bg-slate-900 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Veli Girişi
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPortalRole('student');
-                  if (activeStudentCode) {
-                    handlePortalLookup(activeStudentCode, 'student');
-                  }
-                }}
-                className={`rounded-xl px-4 py-2.5 text-xs sm:text-sm font-extrabold transition ${
-                  portalRole === 'student'
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Öğrenci Girişi
-              </button>
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handlePortalLookup();
-              }}
-              className="mt-4 flex flex-col sm:flex-row gap-3"
-            >
-              <input
-                type="text"
-                value={studentCodeInput}
-                onChange={(e) => setStudentCodeInput(e.target.value)}
-                placeholder="Öğrenci erişim kodunu girin (Örn: KEREM-8A)"
-                className="flex-1 rounded-xl border border-slate-300 px-4 py-3.5 text-sm font-semibold uppercase tracking-wider focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-              <button
-                type="submit"
-                disabled={portalAuthLoading}
-                className="rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-extrabold px-6 py-3.5 text-sm transition"
-              >
-                {portalAuthLoading ? 'Doğrulanıyor...' : 'Raporu & Bildirimleri Aç'}
-              </button>
-            </form>
-
-            {portalError && <p className="text-sm text-rose-600 font-medium mt-3">{portalError}</p>}
-
-            {portalSession?.user && (
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-900">
-                <span className="font-bold">
-                  Aktif Oturum: {portalSession.user.displayName} (
-                  {portalSession.user.role === 'student' ? 'Öğrenci Hesabı' : 'Veli Hesabı'})
+        <main className="max-w-4xl mx-auto px-3.5 sm:px-4 py-6 sm:py-9 space-y-6">
+          {/* =================================================================
+              DURUM A: HENÜZ GİRİŞ YAPILMAMIŞSA — MODERN DİJİTAL GİRİŞ KARTI
+          ================================================================= */}
+          {!activeStudent ? (
+            <div className="rounded-3xl bg-white border border-slate-200/90 shadow-lg overflow-hidden">
+              <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 text-white p-6 sm:p-8">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 px-3 py-1 text-xs font-bold mb-3">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  Halilhocamat Dijital Takip & Bildirim Merkezi
                 </span>
-                <button
-                  type="button"
-                  onClick={handlePortalLogout}
-                  className="font-extrabold text-rose-700 hover:underline"
-                >
-                  Hesaptan Çıkış Yap
-                </button>
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                  Öğrenci & Veli Girişi
+                </h1>
+                <p className="text-slate-300 text-xs sm:text-sm mt-2 max-w-xl leading-relaxed">
+                  Aktif ödevlerinizi, yaklaşan ders saatlerinizi, konu ilerlemesini ve deneme sınavı grafiklerinizi tek ekrandan takip edin.
+                </p>
               </div>
-            )}
-          </div>
 
-          {activeStudent && (
-            <div className="space-y-6">
-              {/* Student Header Summary */}
-              <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="p-6 sm:p-8 space-y-5">
+                {/* İkili Rol Seçim Kartları */}
                 <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-blue-300">
-                      Kod: {activeStudent.code}
-                    </span>
-                    <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-                      {portalRole === 'student' ? 'Öğrenci Görünümü' : 'Veli Görünümü'}
-                    </span>
+                  <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2.5">
+                    1. Giriş Türünüzü Seçin
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setPortalRole('parent')}
+                      className={`rounded-2xl p-3.5 sm:p-4 text-left border-2 transition flex items-center gap-3 ${
+                        portalRole === 'parent'
+                          ? 'bg-slate-900 text-white border-slate-900 shadow-md'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          portalRole === 'parent'
+                            ? 'bg-white/15 text-emerald-300'
+                            : 'bg-white text-slate-700 border border-slate-200'
+                        }`}
+                      >
+                        <Users className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-extrabold text-xs sm:text-sm truncate">Veli Girişi</div>
+                        <div
+                          className={`text-[11px] truncate ${
+                            portalRole === 'parent' ? 'text-slate-300' : 'text-slate-500'
+                          }`}
+                        >
+                          Veli takip & bildirim
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPortalRole('student')}
+                      className={`rounded-2xl p-3.5 sm:p-4 text-left border-2 transition flex items-center gap-3 ${
+                        portalRole === 'student'
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-md'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          portalRole === 'student'
+                            ? 'bg-white/20 text-white'
+                            : 'bg-white text-blue-600 border border-slate-200'
+                        }`}
+                      >
+                        <GraduationCap className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-extrabold text-xs sm:text-sm truncate">
+                          Öğrenci Girişi
+                        </div>
+                        <div
+                          className={`text-[11px] truncate ${
+                            portalRole === 'student' ? 'text-blue-100' : 'text-slate-500'
+                          }`}
+                        >
+                          Ödev & ders ekranım
+                        </div>
+                      </div>
+                    </button>
                   </div>
-                  <h2 className="text-2xl font-extrabold mt-1">{activeStudent.name}</h2>
-                  <p className="text-sm text-slate-300 mt-1">
-                    {activeStudent.grade} • Hedef: {activeStudent.target}
-                  </p>
                 </div>
-                <div className="bg-white/10 border border-white/15 rounded-2xl px-5 py-3 text-center">
-                  <div className="text-xs text-slate-300">Ödev Tamamlama</div>
-                  <div className="text-2xl font-extrabold text-emerald-400">%{activeStudent.homeworkRate}</div>
+
+                {/* Erişim Kodu Girişi */}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setPortalHomeworkFilter('active');
+                    setPortalTopicFilter('all');
+                    setShowPortalCodeSwitcher(false);
+                    handlePortalLookup();
+                  }}
+                  className="space-y-3"
+                >
+                  <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                    2. Öğrenci Erişim Kodu
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <input
+                      type="text"
+                      value={studentCodeInput}
+                      onChange={(e) => setStudentCodeInput(e.target.value)}
+                      placeholder="Öğretmeninizin verdiği kod (Örn: AD-8A)"
+                      className="flex-1 rounded-2xl border-2 border-slate-200 bg-slate-50 focus:bg-white px-4 py-3.5 text-sm font-extrabold uppercase tracking-wider text-slate-900 focus:outline-none focus:border-blue-600 transition"
+                    />
+                    <button
+                      type="submit"
+                      disabled={portalAuthLoading}
+                      className="rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-60 text-white font-extrabold px-7 py-3.5 text-sm shadow-md shadow-blue-900/15 transition"
+                    >
+                      {portalAuthLoading ? 'Açılıyor...' : 'Paneli Aç →'}
+                    </button>
+                  </div>
+                </form>
+
+                {portalError && (
+                  <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs sm:text-sm text-rose-700 font-bold">
+                    {portalError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center">
+                  <div className="rounded-xl bg-slate-50 p-2.5">
+                    <div className="text-[11px] font-extrabold text-slate-800">Aktif Ödevler</div>
+                    <div className="text-[10px] text-slate-500 mt-0.5">Anlık Görev Takibi</div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-2.5">
+                    <div className="text-[11px] font-extrabold text-slate-800">Gelişim Grafiği</div>
+                    <div className="text-[10px] text-slate-500 mt-0.5">Deneme & Yazılı</div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-2.5">
+                    <div className="text-[11px] font-extrabold text-slate-800">Anlık Bildirim</div>
+                    <div className="text-[10px] text-slate-500 mt-0.5">iPhone & Android</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* =================================================================
+               DURUM B: ÖĞRENCİ / VELİ GİRİŞ YAPTI — PROFESYONEL EĞİTİM PANELİ
+            ================================================================= */
+            <div className="space-y-5 sm:space-y-6">
+              {/* 1. ÜST ÖĞRENCİ KİMLİK & ÖZET DASHBOARD KARTI */}
+              <div className="rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 text-white p-5 sm:p-7 shadow-xl">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5 sm:gap-4">
+                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-tr from-blue-500 to-emerald-400 p-0.5 shrink-0 shadow-lg">
+                      <div className="w-full h-full rounded-[14px] bg-slate-900 flex items-center justify-center text-lg sm:text-xl font-black tracking-tight text-white">
+                        {studentInitials}
+                      </div>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-full bg-emerald-400/20 border border-emerald-400/30 px-2.5 py-0.5 text-[10.5px] font-extrabold text-emerald-300">
+                          {portalRole === 'student' ? '🎓 Öğrenci Paneli' : '👨‍👩‍👧 Veli Takip Paneli'}
+                        </span>
+                        <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10.5px] font-bold text-blue-200">
+                          {activeStudent.code}
+                        </span>
+                      </div>
+                      <h1 className="text-xl sm:text-2xl font-extrabold mt-1 truncate">
+                        {activeStudent.name}
+                      </h1>
+                      <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+                        {activeStudent.grade}
+                        {activeStudent.target ? ` • Hedef: ${activeStudent.target}` : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Sağ Hızlı Rol & Kod Değiştirme Kontrolleri */}
+                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                    <div className="inline-flex rounded-xl bg-white/10 p-1 border border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPortalRole('parent');
+                          handlePortalLookup(activeStudent.code, 'parent');
+                        }}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
+                          portalRole === 'parent'
+                            ? 'bg-white text-slate-900 shadow-sm'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        Veli
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPortalRole('student');
+                          handlePortalLookup(activeStudent.code, 'student');
+                        }}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
+                          portalRole === 'student'
+                            ? 'bg-blue-500 text-white shadow-sm'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        Öğrenci
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowPortalCodeSwitcher((v) => !v)}
+                      className="rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-3 py-1.5 text-[11px] font-bold text-slate-200 transition"
+                    >
+                      {showPortalCodeSwitcher ? 'Kapat' : 'Kod Değiştir'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* İsteğe Bağlı Hızlı Öğrenci Kodu Değiştirme Çekmecesi (2 Kardeş Veli Kullanımı İçin) */}
+                {showPortalCodeSwitcher && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setPortalHomeworkFilter('active');
+                      setShowPortalCodeSwitcher(false);
+                      handlePortalLookup();
+                    }}
+                    className="mt-4 pt-4 border-t border-white/10 flex flex-col sm:flex-row gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={studentCodeInput}
+                      onChange={(e) => setStudentCodeInput(e.target.value)}
+                      placeholder="Başka bir öğrenci kodu girin..."
+                      className="flex-1 rounded-xl bg-white/10 border border-white/20 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-400"
+                    />
+                    <button
+                      type="submit"
+                      disabled={portalAuthLoading}
+                      className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-4 py-2 text-xs transition"
+                    >
+                      {portalAuthLoading ? 'Geçiliyor...' : 'Öğrenci Değiştir'}
+                    </button>
+                  </form>
+                )}
+
+                {/* 4'lü Akıllı KPI Özet Şeridi */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-5">
+                  <div className="rounded-2xl bg-white/10 border border-white/10 p-3.5">
+                    <div className="text-[11px] font-semibold text-slate-300">Aktif Ödev</div>
+                    <div className="flex items-baseline gap-1.5 mt-1">
+                      <span
+                        className={`text-2xl font-black ${
+                          missingHomeworks.length > 0
+                            ? 'text-rose-400'
+                            : activeHomeworks.length > 0
+                              ? 'text-amber-300'
+                              : 'text-emerald-400'
+                        }`}
+                      >
+                        {activeHomeworks.length}
+                      </span>
+                      <span className="text-[11px] font-bold text-slate-300">
+                        {activeHomeworks.length === 0 ? 'Hepsi Bitti' : 'Bekleyen'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl bg-white/10 border border-white/10 p-3.5">
+                    <div className="text-[11px] font-semibold text-slate-300">Ödev Başarısı</div>
+                    <div className="text-2xl font-black text-emerald-400 mt-1">
+                      %{computedHomeworkRate}
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl bg-white/10 border border-white/10 p-3.5">
+                    <div className="text-[11px] font-semibold text-slate-300">İşlenen Konu</div>
+                    <div className="flex items-baseline gap-1 mt-1">
+                      <span className="text-2xl font-black text-white">
+                        {completedTopics.length}
+                      </span>
+                      <span className="text-xs font-bold text-slate-400">
+                        / {allTopics.length}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl bg-white/10 border border-white/10 p-3.5">
+                    <div className="text-[11px] font-semibold text-slate-300">Son Deneme / Sınav</div>
+                    {latestScore ? (
+                      <div className="flex items-baseline gap-1.5 mt-1">
+                        <span className="text-2xl font-black text-blue-300">
+                          {latestScore.value}
+                        </span>
+                        <span className="text-[11px] font-bold text-slate-300">
+                          {activeStudent.scoreUnit || 'Puan'}
+                        </span>
+                        {scoreDiffFromPrev !== null && scoreDiffFromPrev !== 0 && (
+                          <span
+                            className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-full ${
+                              scoreDiffFromPrev > 0
+                                ? 'bg-emerald-500/25 text-emerald-300'
+                                : 'bg-rose-500/25 text-rose-300'
+                            }`}
+                          >
+                            {scoreDiffFromPrev > 0 ? `+${scoreDiffFromPrev}` : scoreDiffFromPrev}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="text-sm font-bold text-slate-400 mt-2">Henüz girilmedi</div>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* Bildirim Ayarları & Uygulama İçi Bildirim Geçmişi */}
-              <NotificationSettingsAndInbox
-                portalSession={portalSession}
-                onOpenInstallGuide={() => setOpenInstallModal(true)}
-                onNavigateActionUrl={handleActionUrlNavigation}
-                refreshSignal={pushRefreshTick}
-              />
+              {/* ===============================================================
+                  2. EN ÜSTTE #1: ÖDEV & GÖREV TAKİP MERKEZİ (AKTİF FİLTRELİ)
+              =============================================================== */}
+              <section className="rounded-3xl bg-white border border-slate-200/90 shadow-sm overflow-hidden">
+                <div className="p-5 sm:p-6 border-b border-slate-100 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                        <CheckCircle2 className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
+                            Ödev & Görev Takibi
+                          </h2>
+                          {activeHomeworks.length > 0 ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 px-2.5 py-0.5 text-[11px] font-extrabold">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                              {activeHomeworks.length} Aktif Ödev
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-[11px] font-extrabold">
+                              Tüm Ödevler Tamamlandı
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {portalHomeworkFilter === 'active'
+                            ? 'Şu anda yalnızca yapılması gereken aktif ödevler listeleniyor.'
+                            : portalHomeworkFilter === 'completed'
+                              ? 'Tamamlanan geçmiş ödevler listeleniyor.'
+                              : portalHomeworkFilter === 'missing'
+                                ? 'Süresi geçen / eksik işaretlenen ödevler listeleniyor.'
+                                : 'Verilen tüm aktif ve tamamlanmış ödevler listeleniyor.'}
+                        </p>
+                      </div>
+                    </div>
 
-              {/* Planlanan Dersler (Varsa) */}
-              {Array.isArray(activeStudent.plannedLessons) && activeStudent.plannedLessons.length > 0 && (
-                <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
-                  <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-                    <Calendar className="w-5 h-5 text-blue-600" />
-                    Planlanan Ders Programı (Türkiye Saati)
-                  </h3>
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    {activeStudent.plannedLessons.map((ls) => (
-                      <div
-                        key={ls.id}
-                        className="rounded-2xl bg-blue-50/60 border border-blue-200 p-4 flex items-center justify-between gap-3"
+                    {/* Genel Ödev Tamamlama İlerleme Çubuğu */}
+                    {allHomeworks.length > 0 && (
+                      <div className="sm:w-48 bg-slate-50 border border-slate-200/80 rounded-2xl px-3.5 py-2.5">
+                        <div className="flex items-center justify-between text-[11px] font-extrabold">
+                          <span className="text-slate-600">
+                            {completedHomeworks.length}/{allHomeworks.length} Tamamlandı
+                          </span>
+                          <span className="text-emerald-600">%{computedHomeworkRate}</span>
+                        </div>
+                        <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden mt-1.5">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-500"
+                            style={{ width: `${Math.min(100, Math.max(0, computedHomeworkRate))}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Ödev Filtre Sekmeleri (Varsayılan: Sadece Aktif Ödevler!) */}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setPortalHomeworkFilter('active')}
+                      className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-extrabold transition border ${
+                        portalHomeworkFilter === 'active'
+                          ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span>Aktif Ödevler</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10.5px] font-black ${
+                          portalHomeworkFilter === 'active'
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
                       >
-                        <div>
-                          <div className="font-extrabold text-sm text-slate-900">{ls.title}</div>
-                          <div className="text-xs font-semibold text-blue-800 mt-0.5">
-                            {ls.date} • Saat {ls.time}
+                        {activeHomeworks.length}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPortalHomeworkFilter('completed')}
+                      className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-extrabold transition border ${
+                        portalHomeworkFilter === 'completed'
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span>Tamamlananlar</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10.5px] font-black ${
+                          portalHomeworkFilter === 'completed'
+                            ? 'bg-white/20 text-white'
+                            : 'bg-emerald-100 text-emerald-800'
+                        }`}
+                      >
+                        {completedHomeworks.length}
+                      </span>
+                    </button>
+
+                    {missingHomeworks.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setPortalHomeworkFilter('missing')}
+                        className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-extrabold transition border ${
+                          portalHomeworkFilter === 'missing'
+                            ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                            : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                        }`}
+                      >
+                        <span>Eksik</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-black ${
+                            portalHomeworkFilter === 'missing'
+                              ? 'bg-white/20 text-white'
+                              : 'bg-rose-200 text-rose-800'
+                          }`}
+                        >
+                          {missingHomeworks.length}
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setPortalHomeworkFilter('all')}
+                      className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-extrabold transition border ${
+                        portalHomeworkFilter === 'all'
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span>Tümü ({allHomeworks.length})</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Ödev Listesi Gövdesi */}
+                <div className="p-5 sm:p-6">
+                  {allHomeworks.length === 0 ? (
+                    <div className="rounded-2xl bg-slate-50 border border-dashed border-slate-200 p-8 text-center space-y-1.5">
+                      <div className="text-sm font-extrabold text-slate-700">
+                        Henüz tanımlanmış bir ödev bulunmuyor
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        Öğretmeniniz yeni ödev eklediğinde burada görünecek ve telefonunuza anında bildirim gelecektir.
+                      </p>
+                    </div>
+                  ) : filteredHomeworks.length === 0 ? (
+                    <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-6 sm:p-8 text-center space-y-3">
+                      <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center">
+                        <CheckCircle2 className="w-6 h-6" />
+                      </div>
+                      {portalHomeworkFilter === 'active' ? (
+                        <>
+                          <div className="text-base font-extrabold text-emerald-950">
+                            Harika! Bekleyen aktif ödev kalmadı
                           </div>
+                          <p className="text-xs text-emerald-800 max-w-md mx-auto">
+                            Verilen tüm ödevler başarıyla tamamlanmış görünüyor. Geçmiş ödevleri incelemek için aşağıdaki butona dokunabilirsiniz.
+                          </p>
+                          {completedHomeworks.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setPortalHomeworkFilter('completed')}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 text-xs font-extrabold shadow-sm transition"
+                            >
+                              <span>Tamamlanan Ödevleri Göster ({completedHomeworks.length})</span>
+                              <ChevronRight className="w-4 h-4" />
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <div className="text-sm font-bold text-slate-700">
+                          Bu filtrede gösterilecek ödev kaydı bulunmuyor.
                         </div>
-                        <span className="shrink-0 rounded-full bg-blue-600 text-white px-2.5 py-1 text-[11px] font-bold">
-                          Planlandı
-                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {filteredHomeworks.map((h) => {
+                        const isDone = h.status === 'Tamamlandı';
+                        const isMissing = h.status === 'Eksik';
+                        return (
+                          <div
+                            key={h.id}
+                            className={`rounded-2xl border p-4 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                              isDone
+                                ? 'bg-emerald-50/40 border-emerald-200/80'
+                                : isMissing
+                                  ? 'bg-rose-50/60 border-rose-200 border-l-4 border-l-rose-500 shadow-sm'
+                                  : 'bg-gradient-to-r from-amber-50/50 via-white to-white border-amber-200/90 border-l-4 border-l-amber-500 shadow-sm'
+                            }`}
+                          >
+                            <div className="flex items-start gap-3 min-w-0">
+                              <div
+                                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                                  isDone
+                                    ? 'bg-emerald-100 text-emerald-600'
+                                    : isMissing
+                                      ? 'bg-rose-100 text-rose-600'
+                                      : 'bg-amber-100 text-amber-700'
+                                }`}
+                              >
+                                {isDone ? (
+                                  <Check className="w-4 h-4 stroke-[3]" />
+                                ) : isMissing ? (
+                                  <AlertTriangle className="w-4 h-4" />
+                                ) : (
+                                  <BookOpen className="w-4 h-4" />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`text-[10px] font-extrabold uppercase tracking-wider ${
+                                      isDone
+                                        ? 'text-emerald-700'
+                                        : isMissing
+                                          ? 'text-rose-700'
+                                          : 'text-amber-700'
+                                    }`}
+                                  >
+                                    {isDone
+                                      ? 'Tamamlanmış Görev'
+                                      : isMissing
+                                        ? 'Öncelikli • Eksik Ödev'
+                                        : 'Aktif Ödev'}
+                                  </span>
+                                </div>
+                                <div
+                                  className={`text-sm sm:text-[15px] font-extrabold mt-0.5 leading-snug ${
+                                    isDone ? 'text-slate-600 line-through' : 'text-slate-900'
+                                  }`}
+                                >
+                                  {h.title}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pl-12 sm:pl-0">
+                              <span
+                                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
+                                  isDone
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : isMissing
+                                      ? 'bg-rose-100 text-rose-800'
+                                      : 'bg-amber-100 text-amber-900'
+                                }`}
+                              >
+                                {!isDone && (
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full ${
+                                      isMissing ? 'bg-rose-600 animate-pulse' : 'bg-amber-600 animate-pulse'
+                                    }`}
+                                  />
+                                )}
+                                {isDone ? 'Tamamlandı' : isMissing ? 'Eksik' : 'Aktif • Devam Ediyor'}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+
+                      {/* Aktif sekmedeyken altta Tamamlananlar kısayol bilgisi */}
+                      {portalHomeworkFilter === 'active' && completedHomeworks.length > 0 && (
+                        <div className="pt-2 flex items-center justify-between text-xs text-slate-500 px-1">
+                          <span>
+                            Daha önce tamamlanan <strong>{completedHomeworks.length}</strong> ödev gizlendi.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPortalHomeworkFilter('completed')}
+                            className="font-extrabold text-emerald-700 hover:text-emerald-800 hover:underline"
+                          >
+                            Tamamlananları Gör →
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* ===============================================================
+                  3. YAKLAŞAN DERS PROGRAMI & HAFTALIK ÖĞRETMEN DEĞERLENDİRMESİ
+              =============================================================== */}
+              <div className="grid lg:grid-cols-12 gap-5">
+                {plannedLessons.length > 0 && (
+                  <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-extrabold text-base text-slate-900 flex items-center gap-2">
+                        <Calendar className="w-5 h-5 text-blue-600" />
+                        Planlanan Ders Programı
+                      </h3>
+                      <span className="rounded-full bg-blue-50 text-blue-700 px-2.5 py-0.5 text-[10.5px] font-extrabold">
+                        30 dk Önce Hatırlatmalı
+                      </span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {plannedLessons.map((ls) => (
+                        <div
+                          key={ls.id}
+                          className="rounded-2xl bg-gradient-to-r from-blue-50/80 to-white border border-blue-200/80 p-3.5 flex items-center justify-between gap-3"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
+                              <Clock className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-extrabold text-sm text-slate-900 truncate">
+                                {ls.title}
+                              </div>
+                              <div className="text-xs font-bold text-blue-800 mt-0.5">
+                                {ls.date} • Saat {ls.time}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="shrink-0 rounded-full bg-blue-100 text-blue-800 px-2.5 py-1 text-[10.5px] font-extrabold">
+                            Planlandı
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div
+                  className={`${
+                    plannedLessons.length > 0 ? 'lg:col-span-6' : 'lg:col-span-12'
+                  } rounded-3xl bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 text-white p-5 sm:p-6 shadow-md flex flex-col justify-between gap-4`}
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-extrabold text-blue-100">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        Haftalık Öğretmen Değerlendirme Notu
+                      </span>
+                      <Quote className="w-5 h-5 text-white/30" />
+                    </div>
+                    <p className="text-sm sm:text-[15px] text-white/95 leading-relaxed font-medium pt-1">
+                      “{activeStudent.weeklyNote || 'Bu hafta derslerimiz planlandığı şekilde verimli ilerlemektedir.'}”
+                    </p>
+                  </div>
+
+                  <div className="pt-3 border-t border-white/15 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center text-xs font-black">
+                        HŞ
                       </div>
-                    ))}
+                      <div>
+                        <div className="text-xs font-extrabold">{displayTeacherName}</div>
+                        <div className="text-[10.5px] text-blue-200">{displaySubtitle}</div>
+                      </div>
+                    </div>
+
+                    {settings.whatsappNumber && (
+                      <a
+                        href={portalTeacherWaUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-white text-slate-900 hover:bg-emerald-50 px-3 py-1.5 text-xs font-extrabold shadow-sm transition"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Öğretmene Yaz</span>
+                      </a>
+                    )}
                   </div>
                 </div>
-              )}
-
-              {/* Weekly Teacher Note */}
-              <div className="bg-blue-50 border border-blue-200 rounded-3xl p-6">
-                <div className="flex items-center gap-2 text-blue-800 font-bold text-sm mb-2">
-                  <Sparkles className="w-4 h-4" />
-                  Haftalık Öğretmen Değerlendirme Notu
-                </div>
-                <p className="text-slate-800 text-sm leading-relaxed">{activeStudent.weeklyNote}</p>
               </div>
 
-              {/* Score Progress Chart */}
-              <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2 font-bold text-slate-900">
-                    <TrendingUp className="w-5 h-5 text-blue-600" />
-                    Sınav & Deneme Gelişim Grafiği
+              {/* ===============================================================
+                  4. SINAV & DENEME GELİŞİM ANALİZİ VE FİLTRELİ KONU TAKİBİ
+              =============================================================== */}
+              <div className="grid lg:grid-cols-12 gap-5">
+                {/* Sınav & Deneme Gelişim Grafiği */}
+                <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-extrabold text-base text-slate-900">
+                      <TrendingUp className="w-5 h-5 text-blue-600" />
+                      Sınav & Deneme Gelişim Grafiği
+                    </div>
+                    <span className="rounded-full bg-slate-100 text-slate-600 px-2.5 py-1 text-[11px] font-bold">
+                      {activeStudent.scoreUnit || 'Puan'} (Maks. {activeStudent.maxScore})
+                    </span>
                   </div>
-                  <span className="text-xs font-semibold text-slate-500">
-                    Birim: {activeStudent.scoreUnit} (Maks. {activeStudent.maxScore})
-                  </span>
+
+                  {allScores.length > 0 && (
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-2.5 text-center">
+                        <div className="text-[10px] font-bold text-slate-500">Son Sonuç</div>
+                        <div className="text-base sm:text-lg font-black text-blue-600 mt-0.5">
+                          {latestScore?.value}
+                        </div>
+                      </div>
+                      <div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-2.5 text-center">
+                        <div className="text-[10px] font-bold text-slate-500">En Yüksek</div>
+                        <div className="text-base sm:text-lg font-black text-emerald-600 mt-0.5">
+                          {bestScoreVal}
+                        </div>
+                      </div>
+                      <div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-2.5 text-center">
+                        <div className="text-[10px] font-bold text-slate-500">Toplam Gelişim</div>
+                        <div
+                          className={`text-base sm:text-lg font-black mt-0.5 ${
+                            scoreDiffTotal === null
+                              ? 'text-slate-400'
+                              : scoreDiffTotal >= 0
+                                ? 'text-emerald-600'
+                                : 'text-rose-600'
+                          }`}
+                        >
+                          {scoreDiffTotal === null
+                            ? '—'
+                            : scoreDiffTotal > 0
+                              ? `+${scoreDiffTotal}`
+                              : scoreDiffTotal}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <ScoreChart
+                    scores={activeStudent.scores}
+                    maxScore={activeStudent.maxScore}
+                    unit={activeStudent.scoreUnit}
+                  />
                 </div>
-                <ScoreChart
-                  scores={activeStudent.scores}
-                  maxScore={activeStudent.maxScore}
-                  unit={activeStudent.scoreUnit}
+
+                {/* Filtrelenebilir Konu & Müfredat Takibi */}
+                <div className="lg:col-span-5 bg-white border border-slate-200/90 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-extrabold text-base text-slate-900 flex items-center gap-2">
+                        <GraduationCap className="w-5 h-5 text-indigo-600" />
+                        Konu & Müfredat Takibi
+                      </h3>
+                      <span className="text-xs font-extrabold text-indigo-600">
+                        {completedTopics.length}/{allTopics.length}
+                      </span>
+                    </div>
+
+                    <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1 w-full">
+                      {[
+                        { id: 'all', label: `Tümü (${allTopics.length})` },
+                        { id: 'planned', label: `Sıradaki (${plannedTopics.length})` },
+                        { id: 'completed', label: `Biten (${completedTopics.length})` },
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setPortalTopicFilter(tab.id)}
+                          className={`flex-1 rounded-lg py-1.5 px-2 text-[11px] font-extrabold transition ${
+                            portalTopicFilter === tab.id
+                              ? 'bg-white text-slate-900 shadow-sm'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {filteredTopics.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-6 text-center">
+                      Bu filtrede konu kaydı bulunmuyor.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                      {filteredTopics.map((t) => {
+                        const done = t.status === 'Tamamlandı';
+                        return (
+                          <div
+                            key={t.id}
+                            className={`flex items-start justify-between gap-3 p-3 rounded-2xl border ${
+                              done
+                                ? 'bg-emerald-50/40 border-emerald-100'
+                                : 'bg-slate-50 border-slate-200/80'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-bold text-slate-400">{t.date}</div>
+                              <div className="text-xs sm:text-sm font-extrabold text-slate-800 mt-0.5">
+                                {t.title}
+                              </div>
+                            </div>
+                            <span
+                              className={`shrink-0 text-[10.5px] font-extrabold px-2.5 py-1 rounded-full ${
+                                done
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-blue-100 text-blue-800'
+                              }`}
+                            >
+                              {t.status}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* ===============================================================
+                  5. BİLDİRİM AYARLARI VE UYGULAMA İÇİ BİLDİRİM GEÇMİŞİ
+              =============================================================== */}
+              <div id="portal-bildirimler" className="scroll-mt-20">
+                <NotificationSettingsAndInbox
+                  portalSession={portalSession}
+                  onOpenInstallGuide={() => setOpenInstallModal(true)}
+                  onNavigateActionUrl={handleActionUrlNavigation}
+                  refreshSignal={pushRefreshTick}
                 />
-              </div>
-
-              {/* Topics & Homework Grid */}
-              <div className="grid md:grid-cols-2 gap-6">
-                <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
-                  <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-                    <GraduationCap className="w-5 h-5 text-blue-600" />
-                    İşlenen & Planlanan Konular
-                  </h3>
-                  <div className="space-y-3">
-                    {activeStudent.topics.map((t) => (
-                      <div
-                        key={t.id}
-                        className="flex items-start justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100"
-                      >
-                        <div>
-                          <div className="text-xs font-semibold text-slate-400">{t.date}</div>
-                          <div className="text-sm font-semibold text-slate-800">{t.title}</div>
-                        </div>
-                        <span
-                          className={`shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full ${
-                            t.status === 'Tamamlandı'
-                              ? 'bg-emerald-100 text-emerald-700'
-                              : 'bg-blue-100 text-blue-700'
-                          }`}
-                        >
-                          {t.status}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
-                  <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                    Ödev Takip Durumu
-                  </h3>
-                  <div className="space-y-3">
-                    {activeStudent.homeworks.map((h) => (
-                      <div
-                        key={h.id}
-                        className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100"
-                      >
-                        <span className="text-sm font-medium text-slate-800">{h.title}</span>
-                        <span
-                          className={`shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full ${
-                            h.status === 'Tamamlandı'
-                              ? 'bg-emerald-100 text-emerald-700'
-                              : h.status === 'Eksik'
-                                ? 'bg-rose-100 text-rose-700'
-                                : 'bg-amber-100 text-amber-700'
-                          }`}
-                        >
-                          {h.status}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
               </div>
             </div>
           )}
