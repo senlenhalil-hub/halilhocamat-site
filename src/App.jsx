@@ -50,6 +50,7 @@ import {
 } from './lib/supabase';
 import {
   detectDeviceAndPwaState,
+  fetchAdminNotificationCenterData,
   getSavedAdminSession,
   getSavedPortalSession,
   loginAdminOnServer,
@@ -677,9 +678,32 @@ export default function App() {
   const [newScoreLabel, setNewScoreLabel] = useState('');
   const [newScoreValue, setNewScoreValue] = useState('');
 
+  // Öğrenci bazlı aktif Veli & Öğrenci bildirim cihazı haritası
+  const [studentPushMap, setStudentPushMap] = useState({});
+  const [summaryPushBusy, setSummaryPushBusy] = useState(false);
+
+  const refreshStudentPushMap = async (tokenOverride) => {
+    const tk = tokenOverride || adminSession?.token;
+    if (!tk) return;
+    try {
+      const res = await fetchAdminNotificationCenterData(tk);
+      if (res?.subscriberStats?.perStudentDevices) {
+        setStudentPushMap(res.subscriberStats.perStudentDevices);
+      }
+    } catch {
+      // Sessizce geç
+    }
+  };
+
+  useEffect(() => {
+    if (showAdminModal && adminTab === 'ogrenciler' && adminSession?.token) {
+      refreshStudentPushMap(adminSession.token);
+    }
+  }, [showAdminModal, adminTab, adminSession?.token, editingStudentCode]);
+
   const notify = (text, tone = 'success') => {
     setToast({ text, tone });
-    setTimeout(() => setToast(null), 3200);
+    setTimeout(() => setToast(null), 4000);
   };
 
   const handleActionUrlNavigation = (actionUrl) => {
@@ -1074,12 +1098,25 @@ export default function App() {
     setAdminAuthenticated(false);
   };
 
-  const updateCurrentStudent = async (updater) => {
+  const updateCurrentStudent = async (updater, options = {}) => {
     if (!editingStudent) return [];
     const next = students.map((s) => (s.code === editingStudent.code ? updater(s) : s));
     await persistStudents(next);
-    notify('Öğrenci takip kaydı güncellendi.');
+    if (!options.silent) {
+      notify('Öğrenci takip kaydı güncellendi.');
+    }
     return next;
+  };
+
+  const notifyParentPushResult = (actionLabel, parentRes, studentName) => {
+    const sent = Number(parentRes?.stats?.sentCount || 0);
+    if (sent > 0) {
+      notify(`${actionLabel} — ${studentName} velisinin telefonuna anlık bildirim gönderildi (${sent} cihaz)!`);
+    } else if (parentRes?.deduplicated) {
+      notify(`${actionLabel} — Bu bildirim az önce veliye iletildi.`);
+    } else {
+      notify(`${actionLabel} — Veli Paneline işlendi (Veli henüz telefon bildirimini açmamış).`);
+    }
   };
 
   const handleAddStudent = async (e) => {
@@ -4085,7 +4122,22 @@ export default function App() {
                           ))}
                         </div>
 
-                        {editingStudent && (
+                        {editingStudent && (() => {
+                          const normCode = String(editingStudent.code || '').toUpperCase();
+                          const pushCounts = studentPushMap[normCode] || {
+                            parentDevices: 0,
+                            studentDevices: 0,
+                          };
+                          const portalUrl = `${window.location.origin}/veli`;
+                          const inviteMsg =
+                            `Merhaba, ${editingStudent.name} için işlenen ders konularının ve verilen ödevlerin telefonunuza anında bildirim olarak gelmesi için:\n\n` +
+                            `1) ${portalUrl} adresini açın (iPhone kullanıyorsanız Safari'de açıp Paylaş -> Ana Ekrana Ekle diyerek uygulamayı kurun).\n` +
+                            `2) Uygulamayı açıp "Veli Girişi" sekmesinden Öğrenci Kodunu girin: ${editingStudent.code}\n` +
+                            `3) Açılan ekranda "Bildirimleri Etkinleştir" butonuna bir kez dokunun.\n\n` +
+                            `Sevgiler, Halil Şenlen (Halilhocamat)`;
+                          const waInviteHref = `https://wa.me/?text=${encodeURIComponent(inviteMsg)}`;
+
+                          return (
                           <div className="rounded-2xl border border-slate-200 p-5 space-y-5">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                               <h4 className="font-extrabold text-slate-900">
@@ -4106,6 +4158,107 @@ export default function App() {
                               </div>
                             </div>
 
+                            {/* Veli & Öğrenci Anlık Bildirim Durumu + Hızlı Gönderim & Davet Kartı */}
+                            <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50/90 via-white to-blue-50/60 p-4 space-y-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900">
+                                  <Bell className="w-4 h-4 text-emerald-600 shrink-0" />
+                                  <span>Veli & Öğrenci Otomatik Bildirim Bağlantısı</span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                                  <span
+                                    className={`px-2.5 py-0.5 rounded-full border ${
+                                      pushCounts.parentDevices > 0
+                                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                        : 'bg-amber-100 text-amber-800 border-amber-300'
+                                    }`}
+                                  >
+                                    {pushCounts.parentDevices > 0
+                                      ? `👨‍👩‍👧 Veli Bildirimi: Açık (${pushCounts.parentDevices} Cihaz)`
+                                      : '👨‍👩‍👧 Veli Telefon Bildirimi: Henüz Açılmadı'}
+                                  </span>
+                                  <span
+                                    className={`px-2.5 py-0.5 rounded-full border ${
+                                      pushCounts.studentDevices > 0
+                                        ? 'bg-blue-100 text-blue-800 border-blue-300'
+                                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                                    }`}
+                                  >
+                                    {pushCounts.studentDevices > 0
+                                      ? `🎓 Öğrenci: Açık (${pushCounts.studentDevices} Cihaz)`
+                                      : '🎓 Öğrenci: Kapalı'}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <p className="text-[11px] text-slate-600 leading-relaxed">
+                                Aşağıdan <strong>+ Konu Ekle</strong>, <strong>+ Ödev Ekle</strong> veya ödevde{' '}
+                                <strong>Tamamlandı / Eksik</strong> seçtiğinizde <strong>{editingStudent.name}</strong>{' '}
+                                velisine otomatik bildirim gider. Velinin telefonuna kilit ekranı bildirimi düşmesi için{' '}
+                                <strong>{editingStudent.code}</strong> koduyla <em>Veli Girişi</em> yapıp bir kez bildirim izni vermesi yeterlidir.
+                              </p>
+
+                              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                <button
+                                  type="button"
+                                  disabled={summaryPushBusy}
+                                  onClick={async () => {
+                                    if (!adminSession?.token) {
+                                      notify('Önce Bildirim Merkezi sekmesinden sunucu oturumunu doğrulayın.', 'error');
+                                      return;
+                                    }
+                                    setSummaryPushBusy(true);
+                                    try {
+                                      const latestTopicObj = (editingStudent.topics || [])[0];
+                                      const latestTopic = latestTopicObj
+                                        ? `${latestTopicObj.title} (${latestTopicObj.date || 'Son Ders'})`
+                                        : '';
+                                      const activeHws = (editingStudent.homeworks || [])
+                                        .filter((h) => h.status !== 'Tamamlandı')
+                                        .slice(0, 2)
+                                        .map((h) => h.title);
+                                      const res = await triggerAutomaticNotificationFromAdmin(adminSession.token, {
+                                        eventType: 'parent_lesson_summary',
+                                        studentCode: editingStudent.code,
+                                        studentName: editingStudent.name,
+                                        latestTopic,
+                                        activeHomeworksText: activeHws.join(', '),
+                                        clientHints: { students },
+                                      });
+                                      if (res?.ok) {
+                                        notifyParentPushResult(
+                                          'Ders & ödev özeti oluşturuldu',
+                                          res.parentRes,
+                                          editingStudent.name
+                                        );
+                                        refreshStudentPushMap(adminSession.token);
+                                      } else {
+                                        notify(res?.error || 'Bildirim gönderilemedi.', 'error');
+                                      }
+                                    } finally {
+                                      setSummaryPushBusy(false);
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-extrabold px-3.5 py-2 shadow-sm transition"
+                                >
+                                  <Bell className="w-3.5 h-3.5" />
+                                  {summaryPushBusy
+                                    ? 'Gönderiliyor...'
+                                    : '📲 Veliye Konu & Ödev Özeti Bildirimi Gönder'}
+                                </button>
+
+                                <a
+                                  href={waInviteHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold px-3.5 py-2 transition"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                                  Veliye Bildirim Kurulum Daveti (WhatsApp)
+                                </a>
+                              </div>
+                            </div>
+
                             <div>
                               <label className="block text-xs font-bold text-slate-600 mb-1">Haftalık Veli Notu</label>
                               <textarea
@@ -4118,8 +4271,13 @@ export default function App() {
 
                             {/* Konu Anlatımı Ekle / Düzenle / Sil */}
                             <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-3">
-                              <div className="text-xs font-extrabold text-slate-800">
-                                Konu Anlatımı Kayıtları (Ekle / Düzenle / Sil)
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="text-xs font-extrabold text-slate-800">
+                                  İşlenen Ders Konuları (Ekle / Düzenle / Sil)
+                                </div>
+                                <span className="text-[11px] font-bold text-emerald-700">
+                                  Otomatik Veli & Öğrenci Bildirimi Aktif
+                                </span>
                               </div>
                               <div className="grid sm:grid-cols-3 gap-2">
                                 <input
@@ -4131,7 +4289,7 @@ export default function App() {
                                 <input
                                   value={newTopicTitle}
                                   onChange={(e) => setNewTopicTitle(e.target.value)}
-                                  placeholder="Konu anlatımı başlığı"
+                                  placeholder="İşlenen konu başlığı"
                                   className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white"
                                 />
                                 <button
@@ -4143,35 +4301,46 @@ export default function App() {
                                     const topicTitle = newTopicTitle.trim();
                                     const targetCode = editingStudent.code;
                                     const targetName = editingStudent.name;
-                                    const nextStudents = await updateCurrentStudent((s) => ({
-                                      ...s,
-                                      topics: [
-                                        {
-                                          id: topicId,
-                                          date: topicDate,
-                                          title: topicTitle,
-                                          status: 'Tamamlandı',
-                                        },
-                                        ...(s.topics || []),
-                                      ],
-                                    }));
+                                    const nextStudents = await updateCurrentStudent(
+                                      (s) => ({
+                                        ...s,
+                                        topics: [
+                                          {
+                                            id: topicId,
+                                            date: topicDate,
+                                            title: topicTitle,
+                                            status: 'Tamamlandı',
+                                          },
+                                          ...(s.topics || []),
+                                        ],
+                                      }),
+                                      { silent: true }
+                                    );
                                     setNewTopicTitle('');
                                     setNewTopicDate('');
                                     if (adminSession?.token) {
-                                      triggerAutomaticNotificationFromAdmin(adminSession.token, {
+                                      const res = await triggerAutomaticNotificationFromAdmin(adminSession.token, {
                                         eventType: 'new_topic',
                                         studentCode: targetCode,
                                         studentName: targetName,
                                         topicId,
                                         topicTitle,
                                         topicDate,
+                                        topicStatus: 'Tamamlandı',
                                         clientHints: { students: nextStudents },
                                       });
+                                      if (res?.ok) {
+                                        notifyParentPushResult('İşlenen konu eklendi', res.parentRes, targetName);
+                                      } else {
+                                        notify('Konu kaydedildi.');
+                                      }
+                                    } else {
+                                      notify('Konu kaydedildi. (Anlık veli bildirimi için Bildirim Merkezi oturumunu açın)');
                                     }
                                   }}
                                   className="rounded-lg bg-slate-900 text-white text-xs font-bold py-1.5 px-3"
                                 >
-                                  + Konu Ekle
+                                  + Konu Ekle & Veliye Bildir
                                 </button>
                               </div>
 
@@ -4253,6 +4422,32 @@ export default function App() {
                                           <div className="flex items-center gap-1 shrink-0">
                                             <button
                                               type="button"
+                                              onClick={async () => {
+                                                if (!adminSession?.token) {
+                                                  notify('Önce Bildirim Merkezi sekmesinden sunucu oturumunu doğrulayın.', 'error');
+                                                  return;
+                                                }
+                                                const res = await triggerAutomaticNotificationFromAdmin(adminSession.token, {
+                                                  eventType: 'new_topic',
+                                                  studentCode: editingStudent.code,
+                                                  studentName: editingStudent.name,
+                                                  topicId: `${t.id}_resend_${Math.floor(Date.now() / 30000)}`,
+                                                  topicTitle: t.title,
+                                                  topicDate: t.date || 'Bugün',
+                                                  topicStatus: t.status || 'Tamamlandı',
+                                                  clientHints: { students },
+                                                });
+                                                if (res?.ok) {
+                                                  notifyParentPushResult('Konu bildirimi gönderildi', res.parentRes, editingStudent.name);
+                                                }
+                                              }}
+                                              className="px-2 py-1 rounded-lg text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100"
+                                              title="Bu konuyu veliye bildirim olarak gönder"
+                                            >
+                                              📲 Veliye Bildir
+                                            </button>
+                                            <button
+                                              type="button"
                                               onClick={() => {
                                                 setEditingTopicId(t.id);
                                                 setTopicDraft({
@@ -4290,12 +4485,12 @@ export default function App() {
 
                             {/* Verilen Ödev Ekle / Düzenle / Sil */}
                             <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-3">
-                              <div className="flex items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="text-xs font-extrabold text-slate-800">
                                   Verilen Ödevler (Ekle / Düzenle / Sil)
                                 </div>
                                 <span className="text-[11px] font-bold text-emerald-700">
-                                  Otomatik Öğrenci & Veli Bildirimi Aktif
+                                  Otomatik Veli & Öğrenci Bildirimi Aktif
                                 </span>
                               </div>
                               <div className="flex flex-col sm:flex-row gap-2">
@@ -4313,16 +4508,19 @@ export default function App() {
                                     const hwTitle = newHwTitle.trim();
                                     const targetCode = editingStudent.code;
                                     const targetName = editingStudent.name;
-                                    const nextStudents = await updateCurrentStudent((s) => ({
-                                      ...s,
-                                      homeworks: [
-                                        { id: hwId, title: hwTitle, status: 'Devam Ediyor' },
-                                        ...(s.homeworks || []),
-                                      ],
-                                    }));
+                                    const nextStudents = await updateCurrentStudent(
+                                      (s) => ({
+                                        ...s,
+                                        homeworks: [
+                                          { id: hwId, title: hwTitle, status: 'Devam Ediyor' },
+                                          ...(s.homeworks || []),
+                                        ],
+                                      }),
+                                      { silent: true }
+                                    );
                                     setNewHwTitle('');
                                     if (adminSession?.token) {
-                                      triggerAutomaticNotificationFromAdmin(adminSession.token, {
+                                      const res = await triggerAutomaticNotificationFromAdmin(adminSession.token, {
                                         eventType: 'new_homework',
                                         studentCode: targetCode,
                                         studentName: targetName,
@@ -4330,11 +4528,18 @@ export default function App() {
                                         homeworkTitle: hwTitle,
                                         clientHints: { students: nextStudents },
                                       });
+                                      if (res?.ok) {
+                                        notifyParentPushResult('Yeni ödev eklendi', res.parentRes, targetName);
+                                      } else {
+                                        notify('Ödev kaydedildi.');
+                                      }
+                                    } else {
+                                      notify('Ödev kaydedildi. (Anlık veli bildirimi için Bildirim Merkezi oturumunu açın)');
                                     }
                                   }}
                                   className="rounded-lg bg-slate-900 text-white text-xs font-bold py-1.5 px-4"
                                 >
-                                  + Ödev Ekle
+                                  + Ödev Ekle & Veliye Bildir
                                 </button>
                               </div>
 
@@ -4367,21 +4572,54 @@ export default function App() {
                                           <div className="sm:col-span-2 flex items-center justify-end gap-1">
                                             <button
                                               type="button"
-                                              onClick={() => {
+                                              onClick={async () => {
                                                 if (!hwDraft.title.trim()) return;
-                                                updateCurrentStudent((s) => ({
-                                                  ...s,
-                                                  homeworks: (s.homeworks || []).map((item) =>
-                                                    item.id === h.id
-                                                      ? {
-                                                          ...item,
-                                                          title: hwDraft.title.trim(),
-                                                          status: hwDraft.status,
-                                                        }
-                                                      : item
-                                                  ),
-                                                }));
+                                                const nextTitle = hwDraft.title.trim();
+                                                const nextStatus = hwDraft.status;
+                                                const statusChanged = nextStatus !== h.status;
+                                                const targetCode = editingStudent.code;
+                                                const targetName = editingStudent.name;
+                                                const nextStudents = await updateCurrentStudent(
+                                                  (s) => ({
+                                                    ...s,
+                                                    homeworks: (s.homeworks || []).map((item) =>
+                                                      item.id === h.id
+                                                        ? {
+                                                            ...item,
+                                                            title: nextTitle,
+                                                            status: nextStatus,
+                                                          }
+                                                        : item
+                                                    ),
+                                                  }),
+                                                  { silent: statusChanged && (nextStatus === 'Tamamlandı' || nextStatus === 'Eksik') }
+                                                );
                                                 setEditingHwId(null);
+                                                if (
+                                                  statusChanged &&
+                                                  (nextStatus === 'Tamamlandı' || nextStatus === 'Eksik') &&
+                                                  adminSession?.token
+                                                ) {
+                                                  const res = await triggerAutomaticNotificationFromAdmin(
+                                                    adminSession.token,
+                                                    {
+                                                      eventType: 'homework_status',
+                                                      studentCode: targetCode,
+                                                      studentName: targetName,
+                                                      homeworkId: h.id,
+                                                      homeworkTitle: nextTitle,
+                                                      homeworkStatus: nextStatus,
+                                                      clientHints: { students: nextStudents },
+                                                    }
+                                                  );
+                                                  if (res?.ok && res?.parentRes) {
+                                                    notifyParentPushResult(
+                                                      `Ödev "${nextStatus}" işaretlendi`,
+                                                      res.parentRes,
+                                                      targetName
+                                                    );
+                                                  }
+                                                }
                                               }}
                                               className="p-1.5 rounded-lg bg-emerald-600 text-white"
                                               title="Kaydet"
@@ -4399,7 +4637,7 @@ export default function App() {
                                           </div>
                                         </div>
                                       ) : (
-                                        <div className="flex items-center justify-between gap-2">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
                                           <div className="min-w-0">
                                             <span className="font-bold text-slate-800">{h.title}</span>
                                             <span
@@ -4414,7 +4652,97 @@ export default function App() {
                                               {h.status}
                                             </span>
                                           </div>
-                                          <div className="flex items-center gap-1 shrink-0">
+                                          <div className="flex flex-wrap items-center gap-1 shrink-0">
+                                            {h.status !== 'Tamamlandı' && (
+                                              <button
+                                                type="button"
+                                                onClick={async () => {
+                                                  const targetCode = editingStudent.code;
+                                                  const targetName = editingStudent.name;
+                                                  const nextStudents = await updateCurrentStudent(
+                                                    (s) => ({
+                                                      ...s,
+                                                      homeworks: (s.homeworks || []).map((item) =>
+                                                        item.id === h.id ? { ...item, status: 'Tamamlandı' } : item
+                                                      ),
+                                                    }),
+                                                    { silent: true }
+                                                  );
+                                                  if (adminSession?.token) {
+                                                    const res = await triggerAutomaticNotificationFromAdmin(
+                                                      adminSession.token,
+                                                      {
+                                                        eventType: 'homework_status',
+                                                        studentCode: targetCode,
+                                                        studentName: targetName,
+                                                        homeworkId: h.id,
+                                                        homeworkTitle: h.title,
+                                                        homeworkStatus: 'Tamamlandı',
+                                                        clientHints: { students: nextStudents },
+                                                      }
+                                                    );
+                                                    if (res?.ok && res?.parentRes) {
+                                                      notifyParentPushResult(
+                                                        'Ödev tamamlandı',
+                                                        res.parentRes,
+                                                        targetName
+                                                      );
+                                                      return;
+                                                    }
+                                                  }
+                                                  notify('Ödev tamamlandı olarak güncellendi.');
+                                                }}
+                                                className="px-2 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                                title="Tamamlandı işaretle ve veliye bildir"
+                                              >
+                                                ✓ Tamamlandı
+                                              </button>
+                                            )}
+                                            {h.status !== 'Eksik' && (
+                                              <button
+                                                type="button"
+                                                onClick={async () => {
+                                                  const targetCode = editingStudent.code;
+                                                  const targetName = editingStudent.name;
+                                                  const nextStudents = await updateCurrentStudent(
+                                                    (s) => ({
+                                                      ...s,
+                                                      homeworks: (s.homeworks || []).map((item) =>
+                                                        item.id === h.id ? { ...item, status: 'Eksik' } : item
+                                                      ),
+                                                    }),
+                                                    { silent: true }
+                                                  );
+                                                  if (adminSession?.token) {
+                                                    const res = await triggerAutomaticNotificationFromAdmin(
+                                                      adminSession.token,
+                                                      {
+                                                        eventType: 'homework_status',
+                                                        studentCode: targetCode,
+                                                        studentName: targetName,
+                                                        homeworkId: h.id,
+                                                        homeworkTitle: h.title,
+                                                        homeworkStatus: 'Eksik',
+                                                        clientHints: { students: nextStudents },
+                                                      }
+                                                    );
+                                                    if (res?.ok && res?.parentRes) {
+                                                      notifyParentPushResult(
+                                                        'Ödev eksik işaretlendi',
+                                                        res.parentRes,
+                                                        targetName
+                                                      );
+                                                      return;
+                                                    }
+                                                  }
+                                                  notify('Ödev eksik olarak güncellendi.');
+                                                }}
+                                                className="px-2 py-1 rounded-lg text-[11px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100"
+                                                title="Eksik işaretle ve veliye bildir"
+                                              >
+                                                ! Eksik
+                                              </button>
+                                            )}
                                             <button
                                               type="button"
                                               onClick={() => {
@@ -4610,7 +4938,8 @@ export default function App() {
                               </div>
                             </div>
                           </div>
-                        )}
+                          );
+                        })()}
                       </>
                     )}
                   </div>

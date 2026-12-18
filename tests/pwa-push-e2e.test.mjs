@@ -622,4 +622,93 @@ test('Halilhocamat PWA & Gerçek Web Push Uçtan Uca Kalite Kontrol Testleri', a
     false,
     'Silinen bildirim öğrencinin uygulama içi bildirim geçmişinden de kalkmalı'
   );
+
+  // 11. İşlenen Ders Konusu, Ödev Durumu ve Özet Bildiriminin Veliye Anlık İletimi
+  assert.equal(
+    adminHistoryBefore.json.subscriberStats.perStudentDevices?.['KEREM-8A']?.parentDevices,
+    1,
+    'Öğrenci bazlı veli cihaz sayısı doğru raporlanmalı'
+  );
+
+  const parentPushesBefore = receivedPushes.filter((p) => p.url === '/parent-iphone').length;
+
+  // 11a) İşlenen konu -> Veliye özel başlık ve push gitmeli
+  const topicAutoRes = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: adminToken,
+    body: {
+      action: 'trigger_auto',
+      eventType: 'new_topic',
+      studentCode: 'KEREM-8A',
+      studentName: 'Kerem Yılmaz',
+      topicId: 'top-lgs-101',
+      topicTitle: 'Kareköklü İfadeler Yeni Nesil Soru Çözümü',
+      topicDate: '18 Aralık',
+      topicStatus: 'Tamamlandı',
+    },
+  });
+  assert.equal(topicAutoRes.status, 200);
+  assert.equal(topicAutoRes.json.parentRes.stats.sentCount, 1);
+
+  // 11b) Ödev Durumu ("Eksik" ve "Tamamlandı") -> Veliye anlık push gitmeli
+  const hwStatusRes = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: adminToken,
+    body: {
+      action: 'trigger_auto',
+      eventType: 'homework_status',
+      studentCode: 'KEREM-8A',
+      studentName: 'Kerem Yılmaz',
+      homeworkId: 'hw-99',
+      homeworkTitle: 'Üslü İfadeler 40 Yeni Nesil Soru',
+      homeworkStatus: 'Tamamlandı',
+    },
+  });
+  assert.equal(hwStatusRes.status, 200);
+  assert.equal(hwStatusRes.json.parentRes.stats.sentCount, 1);
+
+  // 11c) Tek dokunuşla Ders & Ödev Özeti -> Veliye anlık push gitmeli
+  const summaryRes = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: adminToken,
+    body: {
+      action: 'trigger_auto',
+      eventType: 'parent_lesson_summary',
+      studentCode: 'KEREM-8A',
+      studentName: 'Kerem Yılmaz',
+      latestTopic: 'Kareköklü İfadeler (18 Aralık)',
+      activeHomeworksText: 'Kareköklü İfadeler 30 Soru',
+    },
+  });
+  assert.equal(summaryRes.status, 200);
+  assert.equal(summaryRes.json.parentRes.stats.sentCount, 1);
+
+  const parentPushesAfter = receivedPushes.filter((p) => p.url === '/parent-iphone').length;
+  assert.equal(
+    parentPushesAfter,
+    parentPushesBefore + 3,
+    'Veli iPhone cihazına işlenen konu, ödev durumu ve ders özeti için 3 gerçek Web Push gitmeli'
+  );
+
+  const parentInbox = await callApi(notificationsHandler, {
+    method: 'GET',
+    url: '/api/notifications?scope=my',
+    token: keremParentToken,
+  });
+  assert.equal(parentInbox.status, 200);
+  assert.ok(
+    parentInbox.json.items.some((i) => i.title === 'Kerem Yılmaz — İşlenen Ders Konusu'),
+    'Veli kutusunda işlenen ders konusu bildirimi görünmeli'
+  );
+  assert.ok(
+    parentInbox.json.items.some((i) => i.title === 'Kerem Yılmaz — Ödev Tamamlandı'),
+    'Veli kutusunda ödev tamamlandı bildirimi görünmeli'
+  );
+  assert.ok(
+    parentInbox.json.items.some((i) => i.title === 'Kerem Yılmaz — Ders & Ödev Bilgilendirmesi'),
+    'Veli kutusunda ders & ödev özeti bildirimi görünmeli'
+  );
 });

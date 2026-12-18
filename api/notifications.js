@@ -416,7 +416,7 @@ export default async function handler(req, res) {
         const parentRes = await dispatchNotification({
           teacherId: session.teacherId,
           title: 'Öğrenciniz için yeni ödev oluşturuldu.',
-          body: `${studentName} için yeni ödev tanımlandı: ${hwTitle}`,
+          body: `${studentName} için yeni ödev verildi: "${hwTitle}". Veli Takip Panelinden inceleyebilirsiniz.`,
           type: 'new_homework',
           targetAudience: 'parent_specific',
           targetStudentCode: studentCode,
@@ -429,28 +429,117 @@ export default async function handler(req, res) {
         return sendJson(res, 200, { ok: true, studentRes, parentRes });
       }
 
-      if (eventType === 'new_topic') {
-        const topicId = String(body?.topicId || '').trim();
-        const topicTitle = String(body?.topicTitle || '').trim();
-        const topicDate = String(body?.topicDate || 'Bugün').trim();
-        if (!studentCode || !topicId || !topicTitle) {
-          return sendJson(res, 400, { ok: false, error: 'Konu bildirim verisi eksik.' });
+      if (eventType === 'homework_status') {
+        const hwId = String(body?.homeworkId || '').trim();
+        const hwTitle = String(body?.homeworkTitle || '').trim();
+        const hwStatus = String(body?.homeworkStatus || '').trim();
+        if (!studentCode || !hwId || !hwTitle || !hwStatus) {
+          return sendJson(res, 400, { ok: false, error: 'Ödev durum verisi eksik.' });
         }
 
-        const resTopic = await dispatchNotification({
+        const isDone = hwStatus === 'Tamamlandı';
+        const isMissing = hwStatus === 'Eksik';
+        if (!isDone && !isMissing) {
+          return sendJson(res, 200, { ok: true, skipped: true });
+        }
+
+        const minuteBucket = Math.floor(Date.now() / 60_000);
+        const parentRes = await dispatchNotification({
           teacherId: session.teacherId,
-          title: 'Yeni konu sisteme eklendi.',
-          body: `${studentName}: "${topicTitle}" (${topicDate}) konusu takip ekranına eklendi.`,
-          type: 'new_topic',
-          targetAudience: 'student_and_parent',
+          title: isDone
+            ? `${studentName} — Ödev Tamamlandı`
+            : `${studentName} — Eksik Ödev Bilgilendirmesi`,
+          body: isDone
+            ? `Tebrikler! ${studentName}, "${hwTitle}" ödevini başarıyla tamamladı.`
+            : `${studentName}, "${hwTitle}" ödevini henüz tamamlamadı (Eksik olarak işaretlendi). Kontrol etmenizi rica ederim.`,
+          type: 'new_homework',
+          targetAudience: 'parent_specific',
           targetStudentCode: studentCode,
           actionUrl: '/veli',
-          eventKey: `auto_topic:${studentCode}:${topicId}`,
+          eventKey: `auto_hw_status:${studentCode}:${hwId}:${hwStatus}:${minuteBucket}`,
           createdBy: session.userId,
           clientHints,
         });
 
-        return sendJson(res, 200, resTopic);
+        return sendJson(res, 200, { ok: true, parentRes });
+      }
+
+      if (eventType === 'new_topic') {
+        const topicId = String(body?.topicId || '').trim();
+        const topicTitle = String(body?.topicTitle || '').trim();
+        const topicDate = String(body?.topicDate || 'Bugün').trim();
+        const topicStatus = String(body?.topicStatus || 'Tamamlandı').trim();
+        if (!studentCode || !topicId || !topicTitle) {
+          return sendJson(res, 400, { ok: false, error: 'Konu bildirim verisi eksik.' });
+        }
+
+        const isTaught = topicStatus === 'Tamamlandı';
+
+        // 1) Veliye özel net ders konusu bilgilendirmesi
+        const parentRes = await dispatchNotification({
+          teacherId: session.teacherId,
+          title: isTaught
+            ? `${studentName} — İşlenen Ders Konusu`
+            : `${studentName} — Sıradaki Ders Konusu`,
+          body: isTaught
+            ? `${studentName} ile derste (${topicDate}) "${topicTitle}" konusu işlendi. Veli Takip Panelinden detayları görebilirsiniz.`
+            : `${studentName} için sıradaki ders konusu planlandı: "${topicTitle}" (${topicDate}).`,
+          type: 'new_topic',
+          targetAudience: 'parent_specific',
+          targetStudentCode: studentCode,
+          actionUrl: '/veli',
+          eventKey: `auto_topic_parent:${studentCode}:${topicId}`,
+          createdBy: session.userId,
+          clientHints,
+        });
+
+        // 2) Öğrenciye konu bilgilendirmesi
+        const studentRes = await dispatchNotification({
+          teacherId: session.teacherId,
+          title: 'Yeni konu sisteme eklendi.',
+          body: `"${topicTitle}" (${topicDate}) konusu takip paneline eklendi.`,
+          type: 'new_topic',
+          targetAudience: 'student_specific',
+          targetStudentCode: studentCode,
+          actionUrl: '/veli',
+          eventKey: `auto_topic_student:${studentCode}:${topicId}`,
+          createdBy: session.userId,
+          clientHints,
+        });
+
+        return sendJson(res, 200, { ok: true, parentRes, studentRes });
+      }
+
+      if (eventType === 'parent_lesson_summary') {
+        const latestTopic = String(body?.latestTopic || '').trim();
+        const activeHomeworksText = String(body?.activeHomeworksText || '').trim();
+        if (!studentCode) {
+          return sendJson(res, 400, { ok: false, error: 'Öğrenci kodu eksik.' });
+        }
+
+        const summaryParts = [];
+        if (latestTopic) summaryParts.push(`İşlenen Konu: ${latestTopic}`);
+        if (activeHomeworksText) summaryParts.push(`Verilen Ödev: ${activeHomeworksText}`);
+        const summaryBody =
+          summaryParts.length > 0
+            ? `${studentName} — ${summaryParts.join(' • ')}. Detaylar için dokunun.`
+            : `${studentName} için güncel ders ve ödev takip raporu güncellendi. İncelemek için dokunun.`;
+
+        const minuteBucket = Math.floor(Date.now() / 30_000);
+        const parentRes = await dispatchNotification({
+          teacherId: session.teacherId,
+          title: `${studentName} — Ders & Ödev Bilgilendirmesi`,
+          body: summaryBody,
+          type: 'new_homework',
+          targetAudience: 'parent_specific',
+          targetStudentCode: studentCode,
+          actionUrl: '/veli',
+          eventKey: `parent_summary:${studentCode}:${minuteBucket}`,
+          createdBy: session.userId,
+          clientHints,
+        });
+
+        return sendJson(res, 200, { ok: true, parentRes });
       }
 
       if (eventType === 'exam_result') {

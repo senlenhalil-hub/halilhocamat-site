@@ -1206,11 +1206,21 @@ export async function getSubscriberStats({ teacherId = DEFAULT_TEACHER_ID } = {}
   let parentDevices = 0;
   let adminDevices = 0;
   const subscribedUserIds = new Set();
+  const perStudentDevices = {};
 
   for (const s of subs) {
     const u = userMap.get(s.user_id);
     if (!u) continue;
     subscribedUserIds.add(u.id);
+    const code = u.student_code ? String(u.student_code).trim().toUpperCase() : null;
+    if (code) {
+      if (!perStudentDevices[code]) {
+        perStudentDevices[code] = { parentDevices: 0, studentDevices: 0 };
+      }
+      if (u.role === 'parent') perStudentDevices[code].parentDevices += 1;
+      if (u.role === 'student') perStudentDevices[code].studentDevices += 1;
+    }
+
     if (u.role === 'student') studentDevices += 1;
     else if (u.role === 'parent') parentDevices += 1;
     else if (u.role === 'admin') adminDevices += 1;
@@ -1222,6 +1232,7 @@ export async function getSubscriberStats({ teacherId = DEFAULT_TEACHER_ID } = {}
     parentDevices,
     adminDevices,
     subscribedUsersCount: subscribedUserIds.size,
+    perStudentDevices,
   };
 }
 
