@@ -42,8 +42,10 @@ import {
   createLessonRequest,
   deleteLessonRequest,
   deleteMotivationQuote,
+  hasLocalCache,
   isSupabaseConfigured,
   loadAllSiteState,
+  readLocal,
   saveStateKey,
   supabase,
   updateLessonRequestStatus,
@@ -555,25 +557,36 @@ function ScoreChart({ scores, maxScore = 100, unit = 'Puan' }) {
 }
 
 export default function App() {
+  const normalizeRoutePath = (rawPath) =>
+    String(rawPath || '/')
+      .toLowerCase()
+      .replace(/\/+$/, '') || '/';
+
   const detectInitialView = () => {
-    const path = window.location.pathname.toLowerCase();
+    const path = normalizeRoutePath(window.location.pathname);
     const hash = window.location.hash.toLowerCase();
-    if (path === '/link' || hash === '#link') return 'bio';
+    if (path === '/link' || path === '/bio' || hash === '#link' || hash === '#bio') return 'bio';
     if (path === '/veli' || hash === '#veli') return 'portal';
     return 'home';
   };
 
   const [view, setView] = useState(detectInitialView);
   const [loading, setLoading] = useState(true);
+  const [hasScheduleSnapshot, setHasScheduleSnapshot] = useState(
+    () => !isSupabaseConfigured || hasLocalCache('schedule')
+  );
   const [cloudConnected, setCloudConnected] = useState(false);
   const [toast, setToast] = useState(null);
 
-  // Live synced state
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [schedule, setSchedule] = useState(DEFAULT_SCHEDULE);
+  // Live synced state (yerel önbellek varsa ilk milisaniyeden gerçek takvim sayısı ile başla; 14 -> 15 sıçraması olmasın)
+  const [settings, setSettings] = useState(() => ({
+    ...DEFAULT_SETTINGS,
+    ...(readLocal('settings', null) || {}),
+  }));
+  const [schedule, setSchedule] = useState(() => readLocal('schedule', DEFAULT_SCHEDULE));
   const [students, setStudents] = useState(DEFAULT_STUDENTS);
-  const [videos, setVideos] = useState(DEFAULT_VIDEOS);
-  const [reviews, setReviews] = useState(DEFAULT_REVIEWS);
+  const [videos, setVideos] = useState(() => readLocal('videos', DEFAULT_VIDEOS));
+  const [reviews, setReviews] = useState(() => readLocal('reviews', DEFAULT_REVIEWS));
   const [quotes, setQuotes] = useState(DEFAULT_QUOTES);
   const [resources, setResources] = useState(DEFAULT_RESOURCES);
   const [requests, setRequests] = useState([]);
@@ -750,6 +763,7 @@ export default function App() {
     });
     setSettings({ ...DEFAULT_SETTINGS, ...(res.settings || {}) });
     setSchedule(res.schedule);
+    setHasScheduleSnapshot(true);
     setStudents(Array.isArray(res.students) ? res.students : []);
     setVideos(
       Array.isArray(res.videos) && res.videos.length > 0 ? res.videos : DEFAULT_VIDEOS
@@ -801,7 +815,10 @@ export default function App() {
     window.addEventListener('hashchange', onHashOrPop);
     window.addEventListener('popstate', onHashOrPop);
 
-    if (window.location.pathname.toLowerCase() === '/yonetim' || window.location.hash.toLowerCase() === '#yonetim') {
+    if (
+      normalizeRoutePath(window.location.pathname) === '/yonetim' ||
+      window.location.hash.toLowerCase() === '#yonetim'
+    ) {
       setShowAdminModal(true);
     }
 
@@ -1288,7 +1305,9 @@ export default function App() {
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-3 py-1 text-xs font-semibold text-emerald-300 mb-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                {availableSlotCount} Müsait Ders Saati Açık
+                {hasScheduleSnapshot
+                  ? `${availableSlotCount} Müsait Ders Saati Açık`
+                  : 'Canlı Müsait Ders Saatleri Açık'}
               </span>
               <h1 className="text-2xl font-extrabold tracking-tight">{displayTeacherName}</h1>
               <p className="text-sm text-blue-200">{displaySubtitle}</p>
@@ -1339,7 +1358,11 @@ export default function App() {
             >
               <span className="flex items-center gap-3">
                 <Calendar className="w-5 h-5 text-blue-300" />
-                <span>Haftalık Müsait Saatleri Gör ({availableSlotCount} Boş Saat)</span>
+                <span>
+                  {hasScheduleSnapshot
+                    ? `Haftalık Müsait Saatleri Gör (${availableSlotCount} Boş Saat)`
+                    : 'Haftalık Müsait Saatleri Gör'}
+                </span>
               </span>
               <ChevronRight className="w-4 h-4 text-slate-300" />
             </button>
@@ -2691,7 +2714,9 @@ export default function App() {
             <div className="inline-flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-3.5 py-1 text-xs font-bold text-emerald-300">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                Bu Hafta {availableSlotCount} Müsait Ders Saati
+                {hasScheduleSnapshot
+                  ? `Bu Hafta ${availableSlotCount} Müsait Ders Saati`
+                  : 'Bu Hafta Müsait Ders Saatleri Açık'}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3 py-1 text-xs font-medium text-blue-200">
                 <Tablet className="w-3.5 h-3.5" />
@@ -2802,7 +2827,9 @@ export default function App() {
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-1 text-xs font-extrabold mb-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                Canlı Haftalık Müsaitlik Takvimi • {availableSlotCount} Boş Saat
+                {hasScheduleSnapshot
+                  ? `Canlı Haftalık Müsaitlik Takvimi • ${availableSlotCount} Boş Saat`
+                  : 'Canlı Haftalık Müsaitlik Takvimi'}
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
                 Özel Ders Müsait Saatlerim
@@ -2817,7 +2844,7 @@ export default function App() {
               <div className="flex items-center gap-3 text-xs font-bold">
                 <span className="inline-flex items-center gap-1.5 text-emerald-700">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                  Müsait ({availableSlotCount})
+                  {hasScheduleSnapshot ? `Müsait (${availableSlotCount})` : 'Müsait'}
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-slate-400">
                   <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />

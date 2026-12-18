@@ -37,8 +37,16 @@
     }
   ],
   "rewrites": [
+    { "source": "/link", "destination": "/index.html" },
+    { "source": "/link/", "destination": "/index.html" },
+    { "source": "/bio", "destination": "/index.html" },
+    { "source": "/bio/", "destination": "/index.html" },
+    { "source": "/veli", "destination": "/index.html" },
+    { "source": "/veli/", "destination": "/index.html" },
+    { "source": "/yonetim", "destination": "/index.html" },
+    { "source": "/yonetim/", "destination": "/index.html" },
     {
-      "source": "/((?!api/|sw\\.js|manifest\\.webmanifest|apple-touch-icon\\.png|favicon\\.svg|icons/).*)",
+      "source": "/((?!api/|data/|assets/|icons/|sw\\.js|manifest\\.webmanifest|apple-touch-icon\\.png|favicon\\.svg).*)",
       "destination": "/index.html"
     }
   ]

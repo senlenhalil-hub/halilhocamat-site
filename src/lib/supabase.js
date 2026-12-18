@@ -16,6 +16,14 @@ export const supabase = isSupabaseConfigured
 
 const LOCAL_PREFIX = 'halilhocamat_live_v1_';
 
+export function hasLocalCache(key) {
+  try {
+    return localStorage.getItem(LOCAL_PREFIX + key) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function readLocal(key, fallback) {
   try {
     const raw = localStorage.getItem(LOCAL_PREFIX + key);
@@ -83,12 +91,23 @@ export async function loadAllSiteState(defaults) {
           }))
         : [];
 
+    const resolvedSettings = { ...defaults.settings, ...(map.settings || {}) };
+    const resolvedSchedule = map.schedule || defaults.schedule;
+    const resolvedVideos = map.videos || defaults.videos;
+    const resolvedReviews = map.reviews || defaults.reviews;
+
+    // Canlı takvim ve genel site ayarlarını yerel önbelleğe yaz (bir sonraki açılışta 0ms'de doğru sayı görünsün, 14->15 sıçraması olmasın)
+    writeLocal('settings', resolvedSettings);
+    writeLocal('schedule', resolvedSchedule);
+    writeLocal('videos', resolvedVideos);
+    writeLocal('reviews', resolvedReviews);
+
     return {
-      settings: { ...defaults.settings, ...(map.settings || {}) },
-      schedule: map.schedule || defaults.schedule,
+      settings: resolvedSettings,
+      schedule: resolvedSchedule,
       students: map.students || defaults.students,
-      videos: map.videos || defaults.videos,
-      reviews: map.reviews || defaults.reviews,
+      videos: resolvedVideos,
+      reviews: resolvedReviews,
       quotes,
       requests,
       cloudConnected: true,

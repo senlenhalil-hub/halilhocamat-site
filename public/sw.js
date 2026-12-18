@@ -7,7 +7,7 @@
  *   öğrenci/veli kişisel verileri KESİNLİKLE cache içine kaydedilmez.
  * ============================================================================ */
 
-const STATIC_CACHE = 'halilhocamat-static-v12';
+const STATIC_CACHE = 'halilhocamat-static-v13';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
@@ -79,12 +79,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Sayfa gezintileri (SPA navigasyon): Ağ öncelikli (Network-First), çevrimdışıysa uygulama kabuğu
+  // Sayfa gezintileri (SPA navigasyon: /, /link, /veli, /yonetim):
+  // request.redirect === 'manual' kaynaklı tarayıcı navigasyon hatalarını önlemek için url üzerinden redirect:'follow' ile çek
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request.url, { credentials: 'same-origin', redirect: 'follow' })
         .then((response) => {
-          if (response && response.ok && response.type === 'basic') {
+          if (response && response.ok && (response.type === 'basic' || response.type === 'default')) {
             const copy = response.clone();
             caches.open(STATIC_CACHE).then((cache) => cache.put('/index.html', copy));
           }
