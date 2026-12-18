@@ -7,6 +7,7 @@ import {
   listAdminNotificationHistory,
   listScheduledReminders,
   listUserNotifications,
+  markHomeworkSubmittedByStudent,
   setNotificationReadState,
   syncAllStudentAccounts,
   updateNotificationRecord,
@@ -186,6 +187,84 @@ export default async function handler(req, res) {
         markAll: action === 'mark_all_read',
       });
       return sendJson(res, 200, { ok: true });
+    }
+
+    // 2B. Öğrenci / Veli -> Öğretmene "Ödevimi Bitirdim" Bildirimi (Çift Yönlü Takip)
+    if (action === 'student_submit_homework') {
+      if (session.role !== 'student' && session.role !== 'parent') {
+        return sendJson(res, 403, {
+          ok: false,
+          error: 'Bu işlem öğrenci veya veli oturumu gerektirir.',
+        });
+      }
+
+      const submitRl = checkRateLimit(`hw_submit:${session.userId}`, { max: 12, windowMs: 60_000 });
+      if (!submitRl.allowed) {
+        return sendJson(res, 429, {
+          ok: false,
+          error: 'Çok sık işlem yapıldı. Lütfen biraz bekleyin.',
+        });
+      }
+
+      const requestedCode = String(body?.studentCode || session.studentCode || '')
+        .trim()
+        .toUpperCase();
+      const sessionCode = String(session.studentCode || '')
+        .trim()
+        .toUpperCase();
+
+      if (!sessionCode || requestedCode !== sessionCode) {
+        return sendJson(res, 403, {
+          ok: false,
+          error: 'Yetkisiz işlem: Yalnızca kendi öğrenci kaydınızdaki ödevi bildirebilirsiniz.',
+        });
+      }
+
+      const homeworkId = String(body?.homeworkId || '').trim();
+      const studentNote = String(body?.studentNote || '').trim().slice(0, 240);
+      if (!homeworkId) {
+        return sendJson(res, 400, { ok: false, error: 'Ödev kimliği eksik.' });
+      }
+
+      let updated;
+      try {
+        updated = await markHomeworkSubmittedByStudent({
+          teacherId: session.teacherId || 'halilhocamat_01',
+          studentCode: sessionCode,
+          homeworkId,
+          studentNote,
+          submittedByRole: session.role,
+          clientHints: body?.clientHints || {},
+        });
+      } catch (subErr) {
+        const statusCode = subErr?.code === 'NOT_FOUND' ? 404 : 400;
+        return sendJson(res, statusCode, {
+          ok: false,
+          error: subErr?.message || 'Ödev güncellenemedi.',
+        });
+      }
+
+      const actorLabel = session.role === 'parent' ? 'Velisi' : 'Öğrenci';
+      const minuteBucket = Math.floor(Date.now() / 60_000);
+      const pushRes = await dispatchNotification({
+        teacherId: session.teacherId || 'halilhocamat_01',
+        title: `🔔 ${updated.student.name} — Ödevi Tamamladı!`,
+        body: `${updated.student.name} (${sessionCode} • ${actorLabel}), "${updated.homework.title}" ödevini bitirdiğini bildirdi${studentNote ? `: "${studentNote}"` : '.'} Onaylamak için dokunun.`,
+        type: 'new_homework',
+        targetAudience: 'admin',
+        targetStudentCode: sessionCode,
+        actionUrl: '/yonetim',
+        eventKey: `hw_student_done:${sessionCode}:${homeworkId}:${minuteBucket}`,
+        createdBy: session.userId,
+        clientHints: { students: updated.students },
+      });
+
+      return sendJson(res, 200, {
+        ok: true,
+        homework: updated.homework,
+        students: updated.students,
+        teacherNotified: pushRes,
+      });
     }
 
     // 3. YÖNETİCİ YETKİSİ ZORUNLU İŞLEMLER (Manuel Gönderim & Otomatik Öğretmen Tetikleyicileri)
@@ -640,6 +719,88 @@ export default async function handler(req, res) {
         });
 
         return sendJson(res, 200, resAnnounce);
+      }
+
+      if (eventType === 'lesson_completed_log') {
+        const logId = String(body?.logId || Date.now()).trim();
+        const lessonDate = String(body?.lessonDate || 'Bugün').trim();
+        const lessonCount = Number(body?.lessonCount || 1);
+        const topicSummary = String(body?.topicSummary || '').trim();
+        const packageSize = Math.max(0, Number(body?.packageSize || 0));
+        const usedInPackage = Math.max(0, Number(body?.usedInPackage || 0));
+        const totalCompleted = Math.max(0, Number(body?.totalCompleted || usedInPackage));
+
+        if (!studentCode) {
+          return sendJson(res, 400, { ok: false, error: 'Öğrenci kodu eksik.' });
+        }
+
+        const remaining = packageSize > 0 ? Math.max(0, packageSize - usedInPackage) : null;
+        let packageText = `Toplam yapılan ders: ${totalCompleted}.`;
+        if (packageSize > 0) {
+          if (usedInPackage >= packageSize) {
+            packageText = `Mevcut ${packageSize} derslik paketimiz tamamlanmıştır (${usedInPackage}/${packageSize}).`;
+          } else if (remaining === 1) {
+            packageText = `Paket durumu: ${usedInPackage}/${packageSize} ders yapıldı (Paketin bitmesine son 1 ders kaldı).`;
+          } else {
+            packageText = `Paket durumu: ${usedInPackage}/${packageSize} ders yapıldı (Kalan: ${remaining} ders).`;
+          }
+        }
+
+        const title =
+          packageSize > 0
+            ? `${studentName} — Ders İşlendi (${usedInPackage}/${packageSize})`
+            : `${studentName} — Yapılan Ders Kaydı`;
+        const bodyText = `${lessonDate} tarihli ${lessonCount} derslik çalışmamız tamamlandı${
+          topicSummary ? `: "${topicSummary}"` : ''
+        }. ${packageText}`;
+
+        const parentRes = await dispatchNotification({
+          teacherId: session.teacherId,
+          title,
+          body: bodyText,
+          type: 'private_lesson_info',
+          targetAudience: 'parent_specific',
+          targetStudentCode: studentCode,
+          actionUrl: '/veli',
+          eventKey: `auto_lesson_log:${studentCode}:${logId}`,
+          createdBy: session.userId,
+          clientHints,
+        });
+
+        return sendJson(res, 200, { ok: true, parentRes });
+      }
+
+      if (eventType === 'curriculum_progress') {
+        const themeKey = String(body?.themeKey || Date.now()).trim();
+        const themeName = String(body?.themeName || '').trim();
+        const themeStatus = String(body?.themeStatus || 'completed').trim();
+        const overallPercent = Math.min(100, Math.max(0, Math.round(Number(body?.overallPercent || 0))));
+        const curriculumTitle = String(body?.curriculumTitle || 'MEB Matematik Müfredatı').trim();
+
+        if (!studentCode || !themeName) {
+          return sendJson(res, 400, { ok: false, error: 'Müfredat bildirim verisi eksik.' });
+        }
+
+        const statusPhrase =
+          themeStatus === 'completed'
+            ? 'başarıyla tamamlandı'
+            : 'işlenmeye başlandı';
+        const minuteBucket = Math.floor(Date.now() / 30_000);
+
+        const parentRes = await dispatchNotification({
+          teacherId: session.teacherId,
+          title: `${studentName} — Müfredat İlerlemesi (%${overallPercent})`,
+          body: `${curriculumTitle} kapsamında "${themeName}" ünitesi ${statusPhrase}. Genel müfredat tamamlanma oranı: %${overallPercent}.`,
+          type: 'new_topic',
+          targetAudience: 'parent_specific',
+          targetStudentCode: studentCode,
+          actionUrl: '/veli',
+          eventKey: `auto_curr:${studentCode}:${themeKey}:${themeStatus}:${minuteBucket}`,
+          createdBy: session.userId,
+          clientHints,
+        });
+
+        return sendJson(res, 200, { ok: true, parentRes });
       }
 
       return sendJson(res, 400, { ok: false, error: 'Tanımsız otomatik bildirim türü.' });

@@ -483,6 +483,105 @@ export async function getAdminPinAndStudents(teacherId = DEFAULT_TEACHER_ID, cli
   return { adminPin, students, teacherId };
 }
 
+export async function markHomeworkSubmittedByStudent({
+  teacherId = DEFAULT_TEACHER_ID,
+  studentCode,
+  homeworkId,
+  studentNote = '',
+  submittedByRole = 'student',
+  clientHints = {},
+}) {
+  const backend = requireConfiguredStore();
+  const normCode = String(studentCode || '').trim().toUpperCase();
+  const normHwId = String(homeworkId || '').trim();
+  const cleanNote = String(studentNote || '').trim().slice(0, 240);
+  const nowIso = new Date().toISOString();
+
+  if (!normCode || !normHwId) {
+    const err = new Error('Öğrenci kodu veya ödev kimliği eksik.');
+    err.code = 'BAD_INPUT';
+    throw err;
+  }
+
+  const { students } = await getAdminPinAndStudents(teacherId, clientHints);
+  let matchedStudent = null;
+  let matchedHomework = null;
+
+  const nextStudents = (students || []).map((st) => {
+    if (String(st?.code || '').trim().toUpperCase() !== normCode) {
+      return st;
+    }
+    matchedStudent = st;
+    const nextHomeworks = (st.homeworks || []).map((hw) => {
+      if (String(hw?.id || '') !== normHwId) return hw;
+      const updatedHw = {
+        ...hw,
+        // Eksik ise öğrenci tamamladığında Kontrol Bekliyor (Devam Ediyor + studentSubmitted) durumuna geçer
+        status: hw.status === 'Tamamlandı' ? 'Tamamlandı' : 'Devam Ediyor',
+        studentSubmitted: true,
+        studentSubmittedBy: submittedByRole === 'parent' ? 'parent' : 'student',
+        studentNote: cleanNote,
+        studentSubmittedAt: nowIso,
+      };
+      matchedHomework = updatedHw;
+      return updatedHw;
+    });
+    return { ...st, homeworks: nextHomeworks };
+  });
+
+  if (!matchedStudent) {
+    const err = new Error('Öğrenci kaydı bulunamadı.');
+    err.code = 'NOT_FOUND';
+    throw err;
+  }
+  if (!matchedHomework) {
+    const err = new Error('İlgili ödev kaydı bulunamadı.');
+    err.code = 'NOT_FOUND';
+    throw err;
+  }
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    store.site_state.students = nextStudents;
+    writeLocalDevStore(store);
+  } else {
+    let { error: upErr } = await backend.sb
+      .from('site_state')
+      .upsert(
+        { key: 'students', value: nextStudents, updated_at: nowIso },
+        { onConflict: 'key' }
+      );
+
+    if (upErr && String(upErr.code || '') === '42501') {
+      const { supabaseUrl, anonKey } = resolveSupabaseConnectionConfig();
+      if (supabaseUrl && anonKey) {
+        const anonSb = createClient(supabaseUrl, anonKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        const fallbackUp = await anonSb
+          .from('site_state')
+          .upsert(
+            { key: 'students', value: nextStudents, updated_at: nowIso },
+            { onConflict: 'key' }
+          );
+        upErr = fallbackUp.error || null;
+      }
+    }
+
+    if (upErr) {
+      const err = new Error(`Ödev bildirimi kaydedilemedi: ${upErr.message}`);
+      err.code = 'SITE_STATE_WRITE_ERROR';
+      throw err;
+    }
+  }
+
+  return {
+    student: { ...matchedStudent, homeworks: nextStudents.find((s) => String(s?.code || '').trim().toUpperCase() === normCode)?.homeworks || [] },
+    homework: matchedHomework,
+    students: nextStudents,
+  };
+}
+
 export async function ensureAppUser({
   teacherId = DEFAULT_TEACHER_ID,
   role,

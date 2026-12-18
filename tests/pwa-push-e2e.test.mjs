@@ -139,8 +139,14 @@ test('Halilhocamat PWA & Gerçek Web Push Uçtan Uca Kalite Kontrol Testleri', a
 
   // 0. Mevcut öğrenci verilerini hazırla
   const sampleStudents = [
-    { code: 'KEREM-8A', name: 'Kerem Yılmaz', grade: '8. Sınıf', scoreUnit: 'Net' },
-    { code: 'ELIF-7B', name: 'Elif Kaya', grade: '7. Sınıf', scoreUnit: 'Puan' },
+    {
+      code: 'KEREM-8A',
+      name: 'Kerem Yılmaz',
+      grade: '8. Sınıf',
+      scoreUnit: 'Net',
+      homeworks: [{ id: 'hw-lgs-1', title: 'Kareköklü İfadeler 40 Soru', status: 'Devam Ediyor' }],
+    },
+    { code: 'ELIF-7B', name: 'Elif Kaya', grade: '7. Sınıf', scoreUnit: 'Puan', homeworks: [] },
   ];
   seedLocalDevSiteState({
     settings: { adminPin: '0101', teacherName: 'Halil Şenlen' },
@@ -710,5 +716,129 @@ test('Halilhocamat PWA & Gerçek Web Push Uçtan Uca Kalite Kontrol Testleri', a
   assert.ok(
     parentInbox.json.items.some((i) => i.title === 'Kerem Yılmaz — Ders & Ödev Bilgilendirmesi'),
     'Veli kutusunda ders & ödev özeti bildirimi görünmeli'
+  );
+
+  // 12. Yeni Geliştirmeler (#1 Çift Yönlü Ödev Bildirimi, #4 Ders Paketi Sayacı, #2 MEB 2026-2027 Müfredat Haritası)
+  // 12a) Güvenlik: Başka öğrenci (Elif) Kerem'in ödevini "Bitirdim" yapamaz (403)
+  const crossStudentSubmit = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: elifStudentToken,
+    body: {
+      action: 'student_submit_homework',
+      studentCode: 'KEREM-8A',
+      homeworkId: 'hw-lgs-1',
+      studentNote: 'Yetkisiz deneme',
+    },
+  });
+  assert.equal(crossStudentSubmit.status, 403, 'Başka öğrencinin ödevine bildirim gönderilememeli');
+
+  // 12b) Kerem kendi ödevini "Ödevi Bitirdim, Hocama Bildir" ile gönderdiğinde öğretmenin iPhone'una push gitmeli
+  const adminPushesBeforeSubmit = receivedPushes.filter((p) => p.url === '/admin-iphone').length;
+  const hwSubmitRes = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: keremStudentToken,
+    body: {
+      action: 'student_submit_homework',
+      studentCode: 'KEREM-8A',
+      homeworkId: 'hw-lgs-1',
+      studentNote: '40 sorunun 38 tanesini çözdüm, 2 sorum boş.',
+    },
+  });
+  assert.equal(hwSubmitRes.status, 200);
+  assert.equal(hwSubmitRes.json.homework.studentSubmitted, true);
+  assert.equal(
+    hwSubmitRes.json.homework.studentNote,
+    '40 sorunun 38 tanesini çözdüm, 2 sorum boş.'
+  );
+  const adminPushesAfterSubmit = receivedPushes.filter((p) => p.url === '/admin-iphone').length;
+  assert.equal(
+    adminPushesAfterSubmit,
+    adminPushesBeforeSubmit + 1,
+    'Öğrenci ödevi tamamladığında öğretmenin iPhone cihazına anlık Web Push düşmeli'
+  );
+
+  // 12c) Yapılan Ders & Paket Sayacı (7/8 ders -> son 1 ders uyarısıyla veliye bildirim)
+  const parentPushesBeforePkg = receivedPushes.filter((p) => p.url === '/parent-iphone').length;
+  const pkgLogRes = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: adminToken,
+    body: {
+      action: 'trigger_auto',
+      eventType: 'lesson_completed_log',
+      studentCode: 'KEREM-8A',
+      studentName: 'Kerem Yılmaz',
+      logId: 'lslog-test-7',
+      lessonDate: '18 Aralık',
+      lessonCount: 1,
+      topicSummary: 'Kareköklü İfadeler Deneme Analizi',
+      packageSize: 8,
+      usedInPackage: 7,
+      totalCompleted: 15,
+    },
+  });
+  assert.equal(pkgLogRes.status, 200);
+  assert.equal(pkgLogRes.json.parentRes.stats.sentCount, 1);
+
+  // 12d) MEB 2026-2027 Müfredat Motoru Doğrulaması + Müfredat İlerlemesi Veli Push Bildirimi
+  const {
+    normalizeCurriculumJson,
+    resolveStudentCurriculumTrack,
+    computeTrackProgress,
+  } = await import('../src/lib/curriculum.js');
+  const rawCurriculum = JSON.parse(
+    fs.readFileSync(
+      path.resolve(process.cwd(), 'public/data/meb_matematik_mufredat_5_12_2026_2027.json'),
+      'utf8'
+    )
+  );
+  const normalizedCurr = normalizeCurriculumJson(rawCurriculum);
+  assert.equal(normalizedCurr.tracks.length, 10, '5-12. sınıflar (8 ve 12 çift programlı) 10 müfredat izi olmalı');
+
+  const keremTrack = resolveStudentCurriculumTrack({ grade: '8. Sınıf (LGS)' }, normalizedCurr.tracks);
+  assert.equal(keremTrack.trackKey, '8_MEB2018', '8. sınıf için 2026-2027 aktif LGS müfredatı seçilmeli');
+  assert.equal(keremTrack.themes.length, 12);
+
+  const grade9Track = resolveStudentCurriculumTrack({ grade: '9. Sınıf' }, normalizedCurr.tracks);
+  assert.equal(grade9Track.trackKey, '9_TYMM', '9. sınıf için 2026-2027 aktif TYMM müfredatı seçilmeli');
+
+  const progressSample = computeTrackProgress(keremTrack, {
+    themes: {
+      [keremTrack.themes[0].themeKey]: 'completed',
+      [keremTrack.themes[1].themeKey]: 'completed',
+      [keremTrack.themes[2].themeKey]: 'in_progress',
+    },
+    outcomes: {},
+  });
+  assert.equal(progressSample.completedThemesCount, 2);
+  assert.equal(progressSample.inProgressThemesCount, 1);
+  assert.ok(progressSample.overallPercent > 0 && progressSample.overallPercent < 100);
+
+  const currPushRes = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: adminToken,
+    body: {
+      action: 'trigger_auto',
+      eventType: 'curriculum_progress',
+      studentCode: 'KEREM-8A',
+      studentName: 'Kerem Yılmaz',
+      themeKey: keremTrack.themes[1].themeKey,
+      themeName: keremTrack.themes[1].name,
+      themeStatus: 'completed',
+      overallPercent: progressSample.overallPercent,
+      curriculumTitle: '8. Sınıf Matematik (2026-2027 Aktif LGS Müfredatı)',
+    },
+  });
+  assert.equal(currPushRes.status, 200);
+  assert.equal(currPushRes.json.parentRes.stats.sentCount, 1);
+
+  const parentPushesAfterPkgAndCurr = receivedPushes.filter((p) => p.url === '/parent-iphone').length;
+  assert.equal(
+    parentPushesAfterPkgAndCurr,
+    parentPushesBeforePkg + 2,
+    'Veli cihazına hem ders paketi hem de müfredat ilerlemesi push bildirimi gitmeli'
   );
 });

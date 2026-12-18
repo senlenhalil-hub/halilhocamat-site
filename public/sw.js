@@ -7,7 +7,7 @@
  *   öğrenci/veli kişisel verileri KESİNLİKLE cache içine kaydedilmez.
  * ============================================================================ */
 
-const STATIC_CACHE = 'halilhocamat-static-v10';
+const STATIC_CACHE = 'halilhocamat-static-v11';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
@@ -65,6 +65,7 @@ function isSafeStaticRequest(request) {
   return (
     url.pathname.startsWith('/assets/') ||
     url.pathname.startsWith('/icons/') ||
+    url.pathname.startsWith('/data/') ||
     /\.(?:js|css|svg|png|jpg|jpeg|webp|woff2?|ico|webmanifest)$/i.test(url.pathname)
   );
 }

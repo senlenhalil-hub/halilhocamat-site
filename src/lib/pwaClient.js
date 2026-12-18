@@ -570,6 +570,17 @@ export async function notifyAdminNewLessonRequest(payload) {
   }
 }
 
+export async function submitHomeworkCompletionToTeacher(token, payload) {
+  return apiJson('/api/notifications', {
+    method: 'POST',
+    token,
+    body: {
+      action: 'student_submit_homework',
+      ...payload,
+    },
+  });
+}
+
 export function formatTrDateTime(isoStr) {
   if (!isoStr) return '';
   try {

@@ -59,11 +59,14 @@ import {
   notifyAdminNewLessonRequest,
   registerPwaServiceWorker,
   saveAdminSession,
+  submitHomeworkCompletionToTeacher,
   triggerAutomaticNotificationFromAdmin,
 } from './lib/pwaClient';
 import InstallAppPrompt from './components/pwa/InstallAppPrompt';
 import NotificationSettingsAndInbox from './components/pwa/NotificationSettingsAndInbox';
 import AdminNotificationCenter from './components/pwa/AdminNotificationCenter';
+import CurriculumProgressMap from './components/CurriculumProgressMap';
+import LessonPackageTracker from './components/LessonPackageTracker';
 
 const DEFAULT_SETTINGS = {
   teacherName: 'Halil Şenlen',
@@ -621,6 +624,9 @@ export default function App() {
   const [portalHomeworkFilter, setPortalHomeworkFilter] = useState('active');
   const [portalTopicFilter, setPortalTopicFilter] = useState('all');
   const [showPortalCodeSwitcher, setShowPortalCodeSwitcher] = useState(false);
+  const [submittingHwId, setSubmittingHwId] = useState(null);
+  const [studentHwNoteDraft, setStudentHwNoteDraft] = useState('');
+  const [hwSubmitBusy, setHwSubmitBusy] = useState(false);
 
   // Teacher Admin Panel + Server-Verified Admin Session
   const [showAdminModal, setShowAdminModal] = useState(false);
@@ -949,6 +955,64 @@ export default function App() {
     setActiveStudentCode('');
     setStudentCodeInput('');
     notify('Oturum kapatıldı ve cihaz bildirim eşleşmesi güvenli şekilde ayrıldı.');
+  };
+
+  const handleStudentSubmitHomework = async (hw) => {
+    if (!activeStudent || !hw?.id || hwSubmitBusy) return;
+    setHwSubmitBusy(true);
+    try {
+      let tokenToUse = portalSession?.token;
+      const sessionCode = String(portalSession?.user?.studentCode || '').toUpperCase();
+      if (!tokenToUse || sessionCode !== String(activeStudent.code).toUpperCase()) {
+        const freshSession = await loginPortalOnServer({
+          role: portalRole,
+          studentCode: activeStudent.code,
+          studentsHint: students,
+        });
+        setPortalSession(freshSession);
+        tokenToUse = freshSession?.token;
+      }
+
+      const res = await submitHomeworkCompletionToTeacher(tokenToUse, {
+        studentCode: activeStudent.code,
+        homeworkId: hw.id,
+        studentNote: studentHwNoteDraft.trim(),
+        clientHints: { students },
+      });
+
+      if (Array.isArray(res?.students)) {
+        setStudents(res.students);
+      } else {
+        setStudents((prev) =>
+          prev.map((st) =>
+            st.code === activeStudent.code
+              ? {
+                  ...st,
+                  homeworks: (st.homeworks || []).map((item) =>
+                    item.id === hw.id
+                      ? {
+                          ...item,
+                          status: item.status === 'Tamamlandı' ? 'Tamamlandı' : 'Devam Ediyor',
+                          studentSubmitted: true,
+                          studentNote: studentHwNoteDraft.trim(),
+                          studentSubmittedAt: new Date().toISOString(),
+                        }
+                      : item
+                  ),
+                }
+              : st
+          )
+        );
+      }
+
+      setSubmittingHwId(null);
+      setStudentHwNoteDraft('');
+      notify('Tebrikler! Ödev tamamlama bildirimin Halil Hocana iletildi.');
+    } catch (err) {
+      notify(err?.message || 'Ödev bildirimi gönderilemedi.', 'error');
+    } finally {
+      setHwSubmitBusy(false);
+    }
   };
 
   // Admin actions
@@ -2060,83 +2124,184 @@ export default function App() {
                       {filteredHomeworks.map((h) => {
                         const isDone = h.status === 'Tamamlandı';
                         const isMissing = h.status === 'Eksik';
+                        const isPendingApproval = !isDone && Boolean(h.studentSubmitted);
+                        const isDrawerOpen = submittingHwId === h.id;
+
                         return (
                           <div
                             key={h.id}
-                            className={`rounded-2xl border p-4 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                            className={`rounded-2xl border p-4 transition space-y-3 ${
                               isDone
                                 ? 'bg-emerald-50/40 border-emerald-200/80'
-                                : isMissing
-                                  ? 'bg-rose-50/60 border-rose-200 border-l-4 border-l-rose-500 shadow-sm'
-                                  : 'bg-gradient-to-r from-amber-50/50 via-white to-white border-amber-200/90 border-l-4 border-l-amber-500 shadow-sm'
+                                : isPendingApproval
+                                  ? 'bg-gradient-to-r from-indigo-50/70 via-white to-white border-indigo-300 border-l-4 border-l-indigo-600 shadow-sm'
+                                  : isMissing
+                                    ? 'bg-rose-50/60 border-rose-200 border-l-4 border-l-rose-500 shadow-sm'
+                                    : 'bg-gradient-to-r from-amber-50/50 via-white to-white border-amber-200/90 border-l-4 border-l-amber-500 shadow-sm'
                             }`}
                           >
-                            <div className="flex items-start gap-3 min-w-0">
-                              <div
-                                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
-                                  isDone
-                                    ? 'bg-emerald-100 text-emerald-600'
-                                    : isMissing
-                                      ? 'bg-rose-100 text-rose-600'
-                                      : 'bg-amber-100 text-amber-700'
-                                }`}
-                              >
-                                {isDone ? (
-                                  <Check className="w-4 h-4 stroke-[3]" />
-                                ) : isMissing ? (
-                                  <AlertTriangle className="w-4 h-4" />
-                                ) : (
-                                  <BookOpen className="w-4 h-4" />
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span
-                                    className={`text-[10px] font-extrabold uppercase tracking-wider ${
-                                      isDone
-                                        ? 'text-emerald-700'
-                                        : isMissing
-                                          ? 'text-rose-700'
-                                          : 'text-amber-700'
-                                    }`}
-                                  >
-                                    {isDone
-                                      ? 'Tamamlanmış Görev'
-                                      : isMissing
-                                        ? 'Öncelikli • Eksik Ödev'
-                                        : 'Aktif Ödev'}
-                                  </span>
-                                </div>
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="flex items-start gap-3 min-w-0">
                                 <div
-                                  className={`text-sm sm:text-[15px] font-extrabold mt-0.5 leading-snug ${
-                                    isDone ? 'text-slate-600 line-through' : 'text-slate-900'
+                                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                                    isDone
+                                      ? 'bg-emerald-100 text-emerald-600'
+                                      : isPendingApproval
+                                        ? 'bg-indigo-100 text-indigo-700'
+                                        : isMissing
+                                          ? 'bg-rose-100 text-rose-600'
+                                          : 'bg-amber-100 text-amber-700'
                                   }`}
                                 >
-                                  {h.title}
+                                  {isDone ? (
+                                    <Check className="w-4 h-4 stroke-[3]" />
+                                  ) : isPendingApproval ? (
+                                    <Clock className="w-4 h-4" />
+                                  ) : isMissing ? (
+                                    <AlertTriangle className="w-4 h-4" />
+                                  ) : (
+                                    <BookOpen className="w-4 h-4" />
+                                  )}
                                 </div>
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span
+                                      className={`text-[10px] font-extrabold uppercase tracking-wider ${
+                                        isDone
+                                          ? 'text-emerald-700'
+                                          : isPendingApproval
+                                            ? 'text-indigo-700'
+                                            : isMissing
+                                              ? 'text-rose-700'
+                                              : 'text-amber-700'
+                                      }`}
+                                    >
+                                      {isDone
+                                        ? 'Tamamlanmış Görev'
+                                        : isPendingApproval
+                                          ? 'Öğretmene Bildirildi • Onay Bekliyor'
+                                          : isMissing
+                                            ? 'Öncelikli • Eksik Ödev'
+                                            : 'Aktif Ödev'}
+                                    </span>
+                                  </div>
+                                  <div
+                                    className={`text-sm sm:text-[15px] font-extrabold mt-0.5 leading-snug ${
+                                      isDone ? 'text-slate-600 line-through' : 'text-slate-900'
+                                    }`}
+                                  >
+                                    {h.title}
+                                  </div>
+                                  {h.studentNote && (
+                                    <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-xl bg-slate-100/90 border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+                                      <span>💬 Gönderilen Not:</span>
+                                      <span className="font-bold text-slate-900">
+                                        “{h.studentNote}”
+                                      </span>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0 pl-12 sm:pl-0">
+                                <span
+                                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
+                                    isDone
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : isPendingApproval
+                                        ? 'bg-indigo-100 text-indigo-800'
+                                        : isMissing
+                                          ? 'bg-rose-100 text-rose-800'
+                                          : 'bg-amber-100 text-amber-900'
+                                  }`}
+                                >
+                                  {!isDone && (
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full ${
+                                        isPendingApproval
+                                          ? 'bg-indigo-600 animate-pulse'
+                                          : isMissing
+                                            ? 'bg-rose-600 animate-pulse'
+                                            : 'bg-amber-600 animate-pulse'
+                                      }`}
+                                    />
+                                  )}
+                                  {isDone
+                                    ? 'Tamamlandı'
+                                    : isPendingApproval
+                                      ? 'Öğretmen Onayı Bekliyor'
+                                      : isMissing
+                                        ? 'Eksik'
+                                        : 'Aktif • Devam Ediyor'}
+                                </span>
+
+                                {!isDone && !isDrawerOpen && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSubmittingHwId(h.id);
+                                      setStudentHwNoteDraft(h.studentNote || '');
+                                    }}
+                                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-extrabold shadow-sm transition ${
+                                      isPendingApproval
+                                        ? 'bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50'
+                                        : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                    }`}
+                                  >
+                                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                                    <span>
+                                      {isPendingApproval
+                                        ? 'Notu Güncelle'
+                                        : 'Ödevi Bitirdim, Hocama Bildir'}
+                                    </span>
+                                  </button>
+                                )}
                               </div>
                             </div>
 
-                            <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pl-12 sm:pl-0">
-                              <span
-                                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
-                                  isDone
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : isMissing
-                                      ? 'bg-rose-100 text-rose-800'
-                                      : 'bg-amber-100 text-amber-900'
-                                }`}
-                              >
-                                {!isDone && (
-                                  <span
-                                    className={`w-1.5 h-1.5 rounded-full ${
-                                      isMissing ? 'bg-rose-600 animate-pulse' : 'bg-amber-600 animate-pulse'
-                                    }`}
+                            {/* Öğrenci / Veli İçin Ödev Bitirme & Öğretmene Not İletme Çekmecesi */}
+                            {!isDone && isDrawerOpen && (
+                              <div className="pl-0 sm:pl-12 pt-2 border-t border-slate-200/80 space-y-2.5">
+                                <label className="block text-[11.5px] font-extrabold text-slate-700">
+                                  Öğretmeninize Kısa Not (İsteğe Bağlı — Örn: “40 soru çözdüm, 3 boşum var”)
+                                </label>
+                                <div className="flex flex-col sm:flex-row gap-2">
+                                  <input
+                                    type="text"
+                                    maxLength={240}
+                                    value={studentHwNoteDraft}
+                                    onChange={(e) => setStudentHwNoteDraft(e.target.value)}
+                                    placeholder="Varsa çözdüğün soru sayısı veya takıldığın yer..."
+                                    className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:border-emerald-600"
                                   />
-                                )}
-                                {isDone ? 'Tamamlandı' : isMissing ? 'Eksik' : 'Aktif • Devam Ediyor'}
-                              </span>
-                            </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                      type="button"
+                                      disabled={hwSubmitBusy}
+                                      onClick={() => handleStudentSubmitHomework(h)}
+                                      className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white px-4 py-2 text-xs font-extrabold shadow-sm transition"
+                                    >
+                                      <Bell className="w-3.5 h-3.5" />
+                                      <span>
+                                        {hwSubmitBusy
+                                          ? 'Gönderiliyor...'
+                                          : 'Tamamladım & Hocama Bildir'}
+                                      </span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSubmittingHwId(null);
+                                        setStudentHwNoteDraft('');
+                                      }}
+                                      className="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 text-xs font-bold transition"
+                                    >
+                                      İptal
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -2160,6 +2325,11 @@ export default function App() {
                   )}
                 </div>
               </section>
+
+              {/* ===============================================================
+                  2B. YAPILAN DERS & PAKET / SEANS DURUMU (VELİ & ÖĞRENCİ)
+              =============================================================== */}
+              <LessonPackageTracker mode="portal" student={activeStudent} />
 
               {/* ===============================================================
                   3. YAKLAŞAN DERS PROGRAMI & HAFTALIK ÖĞRETMEN DEĞERLENDİRMESİ
@@ -2247,6 +2417,11 @@ export default function App() {
                   </div>
                 </div>
               </div>
+
+              {/* ===============================================================
+                  3B. MEB 2026-2027 GÖRSEL MÜFREDAT İLERLEME HARİTASI
+              =============================================================== */}
+              <CurriculumProgressMap mode="portal" student={activeStudent} />
 
               {/* ===============================================================
                   4. SINAV & DENEME GELİŞİM ANALİZİ VE FİLTRELİ KONU TAKİBİ
@@ -4103,23 +4278,37 @@ export default function App() {
                     ) : (
                       <>
                         <div className="flex flex-wrap gap-2">
-                          {students.map((s) => (
-                            <button
-                              key={s.code}
-                              onClick={() => {
-                                setEditingStudentCode(s.code);
-                                setEditingTopicId(null);
-                                setEditingHwId(null);
-                              }}
-                              className={`rounded-xl px-3.5 py-2 text-xs font-bold border ${
-                                editingStudent?.code === s.code
-                                  ? 'bg-slate-900 text-white border-slate-900'
-                                  : 'bg-white border-slate-200 text-slate-700'
-                              }`}
-                            >
-                              {s.name} ({s.code})
-                            </button>
-                          ))}
+                          {students.map((s) => {
+                            const pendingApprovalCount = (s.homeworks || []).filter(
+                              (hw) => hw.studentSubmitted && hw.status !== 'Tamamlandı'
+                            ).length;
+                            return (
+                              <button
+                                key={s.code}
+                                onClick={() => {
+                                  setEditingStudentCode(s.code);
+                                  setEditingTopicId(null);
+                                  setEditingHwId(null);
+                                }}
+                                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold border ${
+                                  editingStudent?.code === s.code
+                                    ? 'bg-slate-900 text-white border-slate-900'
+                                    : pendingApprovalCount > 0
+                                      ? 'bg-indigo-50 border-indigo-300 text-indigo-900'
+                                      : 'bg-white border-slate-200 text-slate-700'
+                                }`}
+                              >
+                                <span>
+                                  {s.name} ({s.code})
+                                </span>
+                                {pendingApprovalCount > 0 && (
+                                  <span className="rounded-full bg-indigo-600 text-white px-1.5 py-0.5 text-[10px] font-extrabold">
+                                    🔔 {pendingApprovalCount}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
                         </div>
 
                         {editingStudent && (() => {
@@ -4547,10 +4736,17 @@ export default function App() {
                                 {(editingStudent.homeworks || []).length === 0 ? (
                                   <p className="text-xs text-slate-400">Henüz ödev kaydı yok.</p>
                                 ) : (
-                                  (editingStudent.homeworks || []).map((h) => (
+                                  (editingStudent.homeworks || []).map((h) => {
+                                    const awaitingApproval =
+                                      Boolean(h.studentSubmitted) && h.status !== 'Tamamlandı';
+                                    return (
                                     <div
                                       key={h.id}
-                                      className="bg-white rounded-xl border border-slate-200 p-2.5 text-xs"
+                                      className={`rounded-xl border p-2.5 text-xs ${
+                                        awaitingApproval
+                                          ? 'bg-indigo-50/70 border-indigo-300 border-l-4 border-l-indigo-600'
+                                          : 'bg-white border-slate-200'
+                                      }`}
                                     >
                                       {editingHwId === h.id ? (
                                         <div className="grid sm:grid-cols-12 gap-2 items-center">
@@ -4588,6 +4784,10 @@ export default function App() {
                                                             ...item,
                                                             title: nextTitle,
                                                             status: nextStatus,
+                                                            studentSubmitted:
+                                                              nextStatus === 'Eksik'
+                                                                ? false
+                                                                : item.studentSubmitted,
                                                           }
                                                         : item
                                                     ),
@@ -4638,19 +4838,30 @@ export default function App() {
                                         </div>
                                       ) : (
                                         <div className="flex flex-wrap items-center justify-between gap-2">
-                                          <div className="min-w-0">
-                                            <span className="font-bold text-slate-800">{h.title}</span>
-                                            <span
-                                              className={`ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                                h.status === 'Tamamlandı'
-                                                  ? 'bg-emerald-100 text-emerald-700'
-                                                  : h.status === 'Eksik'
-                                                    ? 'bg-rose-100 text-rose-700'
-                                                    : 'bg-amber-100 text-amber-700'
-                                              }`}
-                                            >
-                                              {h.status}
-                                            </span>
+                                          <div className="min-w-0 space-y-1">
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                              <span className="font-bold text-slate-800">{h.title}</span>
+                                              <span
+                                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                                  h.status === 'Tamamlandı'
+                                                    ? 'bg-emerald-100 text-emerald-700'
+                                                    : awaitingApproval
+                                                      ? 'bg-indigo-600 text-white'
+                                                      : h.status === 'Eksik'
+                                                        ? 'bg-rose-100 text-rose-700'
+                                                        : 'bg-amber-100 text-amber-700'
+                                                }`}
+                                              >
+                                                {awaitingApproval
+                                                  ? '🔔 Öğrenci Bitirdim Dedi (Onay Bekliyor)'
+                                                  : h.status}
+                                              </span>
+                                            </div>
+                                            {h.studentNote && (
+                                              <div className="text-[11px] font-semibold text-indigo-900 bg-white/90 border border-indigo-200 rounded-lg px-2 py-0.5 inline-block">
+                                                💬 Öğrenci Notu: “{h.studentNote}”
+                                              </div>
+                                            )}
                                           </div>
                                           <div className="flex flex-wrap items-center gap-1 shrink-0">
                                             {h.status !== 'Tamamlandı' && (
@@ -4683,7 +4894,7 @@ export default function App() {
                                                     );
                                                     if (res?.ok && res?.parentRes) {
                                                       notifyParentPushResult(
-                                                        'Ödev tamamlandı',
+                                                        'Ödev onaylandı ve tamamlandı',
                                                         res.parentRes,
                                                         targetName
                                                       );
@@ -4692,10 +4903,14 @@ export default function App() {
                                                   }
                                                   notify('Ödev tamamlandı olarak güncellendi.');
                                                 }}
-                                                className="px-2 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${
+                                                  awaitingApproval
+                                                    ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm'
+                                                    : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                                }`}
                                                 title="Tamamlandı işaretle ve veliye bildir"
                                               >
-                                                ✓ Tamamlandı
+                                                {awaitingApproval ? '✓ Onayla (Tamamlandı)' : '✓ Tamamlandı'}
                                               </button>
                                             )}
                                             {h.status !== 'Eksik' && (
@@ -4708,7 +4923,9 @@ export default function App() {
                                                     (s) => ({
                                                       ...s,
                                                       homeworks: (s.homeworks || []).map((item) =>
-                                                        item.id === h.id ? { ...item, status: 'Eksik' } : item
+                                                        item.id === h.id
+                                                          ? { ...item, status: 'Eksik', studentSubmitted: false }
+                                                          : item
                                                       ),
                                                     }),
                                                     { silent: true }
@@ -4774,10 +4991,103 @@ export default function App() {
                                         </div>
                                       )}
                                     </div>
-                                  ))
+                                    );
+                                  })
                                 )}
                               </div>
                             </div>
+
+                            {/* Yapılan Ders Sayısı & Paket / Seans Takibi (#4) */}
+                            <LessonPackageTracker
+                              mode="admin"
+                              student={editingStudent}
+                              onSavePackageData={async (patch, opts = {}) =>
+                                updateCurrentStudent((s) => ({ ...s, ...patch }), opts)
+                              }
+                              onNotifyParentLessonLog={async ({
+                                logId,
+                                lessonDate,
+                                lessonCount,
+                                topicSummary,
+                                packageSize,
+                                usedInPackage,
+                                totalCompleted,
+                                nextStudents,
+                              }) => {
+                                if (!adminSession?.token) {
+                                  notify('Ders sayaca işlendi. (Veli bildirimi için Bildirim Merkezi oturumunu açın)');
+                                  return;
+                                }
+                                const res = await triggerAutomaticNotificationFromAdmin(
+                                  adminSession.token,
+                                  {
+                                    eventType: 'lesson_completed_log',
+                                    studentCode: editingStudent.code,
+                                    studentName: editingStudent.name,
+                                    logId,
+                                    lessonDate,
+                                    lessonCount,
+                                    topicSummary,
+                                    packageSize,
+                                    usedInPackage,
+                                    totalCompleted,
+                                    clientHints: { students: nextStudents },
+                                  }
+                                );
+                                if (res?.ok && res?.parentRes) {
+                                  notifyParentPushResult(
+                                    'Yapılan ders sayaca işlendi',
+                                    res.parentRes,
+                                    editingStudent.name
+                                  );
+                                } else {
+                                  notify('Yapılan ders sayaca işlendi.');
+                                }
+                              }}
+                            />
+
+                            {/* MEB 2026-2027 Görsel Müfredat İlerleme Haritası (#2) */}
+                            <CurriculumProgressMap
+                              mode="admin"
+                              student={editingStudent}
+                              onUpdateStudentCurriculum={({ curriculumTrack, curriculumProgress }) =>
+                                updateCurrentStudent((s) => ({
+                                  ...s,
+                                  curriculumTrack,
+                                  curriculumProgress,
+                                }))
+                              }
+                              onNotifyParentCurriculum={async ({ theme, track, overallPercent }) => {
+                                if (!adminSession?.token) {
+                                  notify('Önce Bildirim Merkezi sekmesinden sunucu oturumunu doğrulayın.', 'error');
+                                  return;
+                                }
+                                const res = await triggerAutomaticNotificationFromAdmin(
+                                  adminSession.token,
+                                  {
+                                    eventType: 'curriculum_progress',
+                                    studentCode: editingStudent.code,
+                                    studentName: editingStudent.name,
+                                    themeKey: theme.themeKey,
+                                    themeName: theme.name,
+                                    themeStatus:
+                                      theme.effectiveStatus === 'completed'
+                                        ? 'completed'
+                                        : 'in_progress',
+                                    overallPercent,
+                                    curriculumTitle: `${track.grade}. Sınıf Matematik (${track.shortBadge})`,
+                                    clientHints: { students },
+                                  }
+                                );
+                                if (res?.ok && res?.parentRes) {
+                                  notifyParentPushResult(
+                                    `Müfredat ilerlemesi (%${overallPercent}) bildirildi`,
+                                    res.parentRes,
+                                    editingStudent.name
+                                  );
+                                }
+                              }}
+                            />
 
                             {/* Öğrenciye Ders Planla & Derse 30 Dk Kala Otomatik Hatırlatma (Europe/Istanbul) */}
                             <div className="bg-blue-50/60 rounded-2xl border border-blue-200 p-4 space-y-3">
