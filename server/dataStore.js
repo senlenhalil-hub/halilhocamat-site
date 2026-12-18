@@ -1033,6 +1033,148 @@ export async function listAdminNotificationHistory({
   return data || [];
 }
 
+export async function getNotificationById({
+  teacherId = DEFAULT_TEACHER_ID,
+  notificationId,
+}) {
+  const backend = requireConfiguredStore();
+  if (!notificationId) return null;
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    return (
+      store.notifications.find(
+        (n) => n.id === notificationId && n.teacher_id === teacherId
+      ) || null
+    );
+  }
+
+  const { data, error } = await backend.sb
+    .from('notifications')
+    .select('*')
+    .eq('id', notificationId)
+    .eq('teacher_id', teacherId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return data || null;
+}
+
+export async function updateNotificationRecord({
+  teacherId = DEFAULT_TEACHER_ID,
+  notificationId,
+  title,
+  body,
+  imageUrl = null,
+  type,
+  actionUrl,
+  markUnread = false,
+}) {
+  const backend = requireConfiguredStore();
+  const now = new Date().toISOString();
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    const notif = store.notifications.find(
+      (n) => n.id === notificationId && n.teacher_id === teacherId
+    );
+    if (!notif) return null;
+
+    if (title !== undefined) notif.title = title;
+    if (body !== undefined) notif.body = body;
+    if (imageUrl !== undefined) notif.image_url = imageUrl || null;
+    if (type !== undefined) notif.type = type;
+    if (actionUrl !== undefined) notif.action_url = actionUrl || '/veli';
+    notif.stats = { ...(notif.stats || {}), editedAt: now };
+
+    if (markUnread) {
+      for (const r of store.notification_recipients) {
+        if (r.notification_id === notificationId) {
+          r.read_at = null;
+        }
+      }
+    }
+
+    writeLocalDevStore(store);
+    return { ...notif };
+  }
+
+  const existing = await getNotificationById({ teacherId, notificationId });
+  if (!existing) return null;
+
+  const nextStats = { ...(existing.stats || {}), editedAt: now };
+  const patch = {
+    stats: nextStats,
+  };
+  if (title !== undefined) patch.title = title;
+  if (body !== undefined) patch.body = body;
+  if (imageUrl !== undefined) patch.image_url = imageUrl || null;
+  if (type !== undefined) patch.type = type;
+  if (actionUrl !== undefined) patch.action_url = actionUrl || '/veli';
+
+  const { data: updated, error } = await backend.sb
+    .from('notifications')
+    .update(patch)
+    .eq('id', notificationId)
+    .eq('teacher_id', teacherId)
+    .select('*')
+    .single();
+
+  if (error) {
+    throw new Error(`Bildirim güncellenemedi: ${error.message}`);
+  }
+
+  if (markUnread) {
+    await backend.sb
+      .from('notification_recipients')
+      .update({ read_at: null })
+      .eq('notification_id', notificationId);
+  }
+
+  return updated;
+}
+
+export async function deleteNotificationRecord({
+  teacherId = DEFAULT_TEACHER_ID,
+  notificationId,
+}) {
+  const backend = requireConfiguredStore();
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    const before = store.notifications.length;
+    store.notifications = store.notifications.filter(
+      (n) => !(n.id === notificationId && n.teacher_id === teacherId)
+    );
+    if (store.notifications.length === before) {
+      return { deleted: false };
+    }
+    store.notification_recipients = store.notification_recipients.filter(
+      (r) => r.notification_id !== notificationId
+    );
+    writeLocalDevStore(store);
+    return { deleted: true };
+  }
+
+  const existing = await getNotificationById({ teacherId, notificationId });
+  if (!existing) {
+    return { deleted: false };
+  }
+
+  // ON DELETE CASCADE ile notification_recipients kayıtları da otomatik temizlenir
+  const { error } = await backend.sb
+    .from('notifications')
+    .delete()
+    .eq('id', notificationId)
+    .eq('teacher_id', teacherId);
+
+  if (error) {
+    throw new Error(`Bildirim silinemedi: ${error.message}`);
+  }
+
+  return { deleted: true };
+}
+
 export async function getSubscriberStats({ teacherId = DEFAULT_TEACHER_ID } = {}) {
   const backend = requireConfiguredStore();
 

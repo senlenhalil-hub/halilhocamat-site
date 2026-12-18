@@ -517,6 +517,28 @@ export async function sendManualNotificationFromAdmin(token, payload) {
   });
 }
 
+export async function updateNotificationFromAdmin(token, payload) {
+  return apiJson('/api/notifications', {
+    method: 'POST',
+    token,
+    body: {
+      action: 'update_notification',
+      ...payload,
+    },
+  });
+}
+
+export async function deleteNotificationFromAdmin(token, notificationId) {
+  return apiJson('/api/notifications', {
+    method: 'POST',
+    token,
+    body: {
+      action: 'delete_notification',
+      notificationId,
+    },
+  });
+}
+
 export async function triggerAutomaticNotificationFromAdmin(token, payload) {
   if (!token) return { ok: false, skipped: true };
   try {

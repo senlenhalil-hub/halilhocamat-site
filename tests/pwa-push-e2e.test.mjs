@@ -511,4 +511,115 @@ test('Halilhocamat PWA & Gerçek Web Push Uçtan Uca Kalite Kontrol Testleri', a
   });
   assert.equal(pushStatusAfterLogout.json.currentEndpointSubscribed, false);
   assert.equal(pushStatusAfterLogout.json.subscriptionsCount, 1);
+
+  // 10. Gönderilen Bildirimi Düzenleme ve Silme (Yetki Koruması + Öğrenci/Veli Senkronizasyonu)
+  const adminHistoryBefore = await callApi(notificationsHandler, {
+    method: 'GET',
+    url: '/api/notifications?scope=admin',
+    token: adminToken,
+  });
+  const targetNotif = adminHistoryBefore.json.history.find(
+    (n) => n.title === 'Hafta Sonu Deneme Duyurusu'
+  );
+  assert.ok(targetNotif, 'Genel duyuru yönetici geçmişinde bulunmalı');
+
+  // Öğrenci jetonuyla düzenleme/silme kesinlikle 403 dönmeli
+  const unauthEdit = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: keremStudentToken,
+    body: {
+      action: 'update_notification',
+      notificationId: targetNotif.id,
+      title: 'Yetkisiz Değişiklik',
+      body: 'Engellenmeli',
+    },
+  });
+  assert.equal(unauthEdit.status, 403);
+
+  const unauthDelete = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: keremParentToken,
+    body: {
+      action: 'delete_notification',
+      notificationId: targetNotif.id,
+    },
+  });
+  assert.equal(unauthDelete.status, 403);
+
+  // Yönetici tarafından sessiz düzenleme + öğrenci kutusunda anlık yansıma
+  const editRes = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: adminToken,
+    body: {
+      action: 'update_notification',
+      notificationId: targetNotif.id,
+      title: 'Hafta Sonu Deneme Duyurusu (Saat Güncellendi)',
+      body: 'Cumartesi deneme sınavımız saat 11:00’e alınmıştır.',
+      type: 'exam_result',
+      actionUrl: '/veli',
+      resendPush: false,
+    },
+  });
+  assert.equal(editRes.status, 200);
+  assert.equal(editRes.json.resentPush, false);
+  assert.ok(editRes.json.notification.stats.editedAt);
+
+  const elifInboxAfterEdit = await callApi(notificationsHandler, {
+    method: 'GET',
+    url: '/api/notifications?scope=my',
+    token: elifStudentToken,
+  });
+  assert.equal(
+    elifInboxAfterEdit.json.items.some(
+      (i) => i.title === 'Hafta Sonu Deneme Duyurusu (Saat Güncellendi)'
+    ),
+    true,
+    'Düzenlenen bildirim öğrenci uygulama içi geçmişinde anında güncellenmeli'
+  );
+
+  // Yönetici tarafından tekrar Push ile düzenleme
+  const pushesBeforeRePush = receivedPushes.length;
+  const editRepushRes = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: adminToken,
+    body: {
+      action: 'update_notification',
+      notificationId: targetNotif.id,
+      title: 'Hafta Sonu Deneme Duyurusu (Kesin Saat)',
+      body: 'Sınav saat 11:00’de başlayacaktır.',
+      type: 'exam_result',
+      actionUrl: '/veli',
+      resendPush: true,
+    },
+  });
+  assert.equal(editRepushRes.status, 200);
+  assert.equal(editRepushRes.json.resentPush, true);
+  assert.ok(receivedPushes.length > pushesBeforeRePush, 'Tekrar push seçildiğinde cihazlara gitmeli');
+
+  // Yönetici tarafından silme -> hem geçmişten hem öğrenci kutusundan kalkmalı
+  const delRes = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: adminToken,
+    body: {
+      action: 'delete_notification',
+      notificationId: targetNotif.id,
+    },
+  });
+  assert.equal(delRes.status, 200);
+
+  const elifInboxAfterDelete = await callApi(notificationsHandler, {
+    method: 'GET',
+    url: '/api/notifications?scope=my',
+    token: elifStudentToken,
+  });
+  assert.equal(
+    elifInboxAfterDelete.json.items.some((i) => i.notificationId === targetNotif.id),
+    false,
+    'Silinen bildirim öğrencinin uygulama içi bildirim geçmişinden de kalkmalı'
+  );
 });

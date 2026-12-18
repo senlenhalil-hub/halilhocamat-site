@@ -1,6 +1,7 @@
 import {
   claimDueScheduledReminders,
   createScheduledLessonReminder,
+  deleteNotificationRecord,
   getBackendConfigStatus,
   getSubscriberStats,
   listAdminNotificationHistory,
@@ -8,6 +9,7 @@ import {
   listUserNotifications,
   setNotificationReadState,
   syncAllStudentAccounts,
+  updateNotificationRecord,
 } from '../server/dataStore.js';
 import { extractSessionFromReq } from '../server/authToken.js';
 import { dispatchNotification } from '../server/pushEngine.js';
@@ -267,6 +269,119 @@ export default async function handler(req, res) {
       });
 
       return sendJson(res, 200, result);
+    }
+
+    // A2) Gönderilmiş Bildirimi Düzenleme (Uygulama İçi Güncelleme + İsteğe Bağlı Tekrar Push)
+    if (action === 'update_notification') {
+      const notificationId = String(body?.notificationId || '').trim();
+      const cleanTitle = String(body?.title || '').trim();
+      const cleanBody = String(body?.body || '').trim();
+      const imageUrl = body?.imageUrl ? String(body.imageUrl).trim() : null;
+      const actionUrl = body?.actionUrl ? String(body.actionUrl).trim() : '/veli';
+      const resendPush = Boolean(body?.resendPush);
+
+      if (!notificationId) {
+        return sendJson(res, 400, { ok: false, error: 'Düzenlenecek bildirim kimliği eksik.' });
+      }
+      if (!cleanTitle || !cleanBody) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Bildirim başlığı ve mesajı boş bırakılamaz.',
+        });
+      }
+      if (cleanTitle.length > 140 || cleanBody.length > 1000) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Başlık en fazla 140, mesaj en fazla 1000 karakter olabilir.',
+        });
+      }
+      if (!isValidOptionalHttpsImage(imageUrl)) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Bildirim görseli geçerli bir https:// bağlantısı olmalıdır.',
+        });
+      }
+
+      const allowedTypes = new Set([
+        'general_announcement',
+        'new_homework',
+        'lesson_reminder',
+        'new_topic',
+        'exam_result',
+        'private_lesson_info',
+        'lesson_request',
+        'other',
+      ]);
+      const nextType =
+        body?.type && allowedTypes.has(body.type) ? body.type : undefined;
+
+      const updated = await updateNotificationRecord({
+        teacherId: session.teacherId,
+        notificationId,
+        title: cleanTitle,
+        body: cleanBody,
+        imageUrl,
+        type: nextType,
+        actionUrl,
+        markUnread: resendPush,
+      });
+
+      if (!updated) {
+        return sendJson(res, 404, {
+          ok: false,
+          error: 'Düzenlenmek istenen bildirim kaydı bulunamadı.',
+        });
+      }
+
+      if (resendPush) {
+        const pushRes = await dispatchNotification({
+          teacherId: session.teacherId,
+          title: updated.title,
+          body: updated.body,
+          imageUrl: updated.image_url,
+          type: updated.type,
+          targetAudience: updated.target_audience || 'all',
+          targetStudentCode: updated.target_student_code || null,
+          actionUrl: updated.action_url || '/veli',
+          createdBy: session.userId,
+          clientHints: body?.clientHints || {},
+          existingNotification: updated,
+        });
+        return sendJson(res, 200, {
+          ok: true,
+          resentPush: true,
+          notification: pushRes.notification,
+          stats: pushRes.stats,
+        });
+      }
+
+      return sendJson(res, 200, {
+        ok: true,
+        resentPush: false,
+        notification: updated,
+      });
+    }
+
+    // A3) Gönderilmiş Bildirimi Silme (Hem Yönetici Geçmişinden Hem Öğrenci/Veli Kutularından Siler)
+    if (action === 'delete_notification') {
+      const notificationId = String(body?.notificationId || '').trim();
+      if (!notificationId) {
+        return sendJson(res, 400, { ok: false, error: 'Silinecek bildirim kimliği eksik.' });
+      }
+
+      const delRes = await deleteNotificationRecord({
+        teacherId: session.teacherId,
+        notificationId,
+      });
+
+      if (!delRes.deleted) {
+        return sendJson(res, 404, {
+          ok: false,
+          error: 'Silinmek istenen bildirim kaydı bulunamadı.',
+        });
+      }
+
+      return sendJson(res, 200, { ok: true, deletedId: notificationId });
     }
 
     // B) Uygulama İçi Gerçek İşlemlere Bağlı Otomatik Bildirimler (Tekilleştirmeli)

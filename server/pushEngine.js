@@ -90,6 +90,7 @@ export async function dispatchNotification({
   eventKey = null,
   createdBy = null,
   clientHints = {},
+  existingNotification = null,
 }) {
   const cleanTitle = String(title || '').trim();
   const cleanBody = String(body || '').trim();
@@ -104,18 +105,25 @@ export async function dispatchNotification({
     throw new Error('Bildirim mesajı en fazla 1000 karakter olabilir.');
   }
 
-  const { duplicate, notification } = await createNotificationRecord({
-    teacherId,
-    title: cleanTitle,
-    body: cleanBody,
-    imageUrl: imageUrl ? String(imageUrl).trim() : null,
-    type,
-    targetAudience,
-    targetStudentCode,
-    actionUrl: actionUrl || '/veli',
-    eventKey,
-    createdBy,
-  });
+  let duplicate = false;
+  let notification = existingNotification;
+
+  if (!notification) {
+    const created = await createNotificationRecord({
+      teacherId,
+      title: cleanTitle,
+      body: cleanBody,
+      imageUrl: imageUrl ? String(imageUrl).trim() : null,
+      type,
+      targetAudience,
+      targetStudentCode,
+      actionUrl: actionUrl || '/veli',
+      eventKey,
+      createdBy,
+    });
+    duplicate = created.duplicate;
+    notification = created.notification;
+  }
 
   if (duplicate) {
     return {
@@ -263,6 +271,9 @@ export async function dispatchNotification({
 
   const subscribedUsersCount = targetUsers.length - unsubscribedUsersCount;
   const stats = {
+    ...(existingNotification?.stats?.editedAt
+      ? { editedAt: existingNotification.stats.editedAt }
+      : {}),
     totalTargetUsers: targetUsers.length,
     totalDevicesTargeted: subscriptions.length,
     subscribedUsersCount,
