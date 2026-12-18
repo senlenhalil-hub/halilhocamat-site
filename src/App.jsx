@@ -1370,17 +1370,30 @@ export default function App() {
             </button>
 
             {!isStandaloneApp && (
-              <button
-                type="button"
-                onClick={() => setOpenInstallModal(true)}
-                className="flex items-center justify-between w-full rounded-2xl bg-gradient-to-r from-emerald-500/20 to-blue-500/20 hover:from-emerald-500/30 hover:to-blue-500/30 border border-emerald-400/30 px-5 py-4 font-bold transition text-left"
-              >
-                <span className="flex items-center gap-3">
-                  <Smartphone className="w-5 h-5 text-emerald-300" />
+              <div className="w-full rounded-2xl bg-gradient-to-r from-emerald-500/20 to-blue-500/20 border border-emerald-400/30 p-4 space-y-3">
+                <div className="flex items-center gap-3 font-bold text-sm text-white">
+                  <Smartphone className="w-5 h-5 text-emerald-300 shrink-0" />
                   <span>Halilhocamat Uygulamasını Telefonuna Ekle!</span>
-                </span>
-                <Download className="w-4 h-4 text-emerald-300" />
-              </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setOpenInstallModal('ios')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white hover:bg-blue-50 text-slate-950 font-extrabold py-2.5 px-3 text-xs shadow transition"
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>iPhone’a Ekle</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpenInstallModal('android')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold py-2.5 px-3 text-xs shadow transition"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Android’e Ekle</span>
+                  </button>
+                </div>
+              </div>
             )}
 
             {/* Reels Kesitleri */}
@@ -4320,7 +4333,7 @@ export default function App() {
                           const portalUrl = `${window.location.origin}/veli`;
                           const inviteMsg =
                             `Merhaba, ${editingStudent.name} için işlenen ders konularının ve verilen ödevlerin telefonunuza anında bildirim olarak gelmesi için:\n\n` +
-                            `1) ${portalUrl} adresini açın (iPhone kullanıyorsanız Safari'de açıp Paylaş -> Ana Ekrana Ekle diyerek uygulamayı kurun).\n` +
+                            `1) ${portalUrl} adresini açın ve üstteki "iPhone'a Ekle" (Safari -> Paylaş -> Ana Ekrana Ekle) veya "Android'e Ekle" (Chrome -> Uygulamayı Yükle) adımıyla uygulamayı telefonunuza kurun.\n` +
                             `2) Uygulamayı açıp "Veli Girişi" sekmesinden Öğrenci Kodunu girin: ${editingStudent.code}\n` +
                             `3) Açılan ekranda "Bildirimleri Etkinleştir" butonuna bir kez dokunun.\n\n` +
                             `Sevgiler, Halil Şenlen (Halilhocamat)`;
