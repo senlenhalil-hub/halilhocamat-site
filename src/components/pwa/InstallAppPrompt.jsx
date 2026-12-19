@@ -16,6 +16,10 @@ import {
   dismissInstallBanner,
   shouldShowInstallBanner,
 } from '../../lib/pwaClient';
+import {
+  AndroidInstallVisualSteps,
+  IosInstallVisualSteps,
+} from './InstallAppGuideVisuals';
 
 const IPHONE_STEPS = [
   {
@@ -149,7 +153,6 @@ export default function InstallAppPrompt({ externalOpenModal, onCloseExternalMod
     }
   }, [externalOpenModal]);
 
-  // Uygulama zaten ana ekrandan standalone açılmışsa kurulum çağrısını asla gösterme
   if (device.isStandalone || installedJustNow) {
     return null;
   }
@@ -194,7 +197,6 @@ export default function InstallAppPrompt({ externalOpenModal, onCloseExternalMod
 
   return (
     <>
-      {/* Mobil ve Masaüstü Modern Kurulum Kartı (iPhone'a Ekle + Android'e Ekle Yan Yana) */}
       {showBanner && (
         <div className="bg-gradient-to-r from-slate-950 via-blue-950 to-slate-900 text-white border-b border-white/10">
           <div className="max-w-6xl mx-auto px-4 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -262,10 +264,9 @@ export default function InstallAppPrompt({ externalOpenModal, onCloseExternalMod
         </div>
       )}
 
-      {/* Görsel Anlatımlı iPhone & Android Kurulum Rehberi Modalı */}
       {showGuideModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-6 sm:p-7 shadow-2xl relative pwa-safe-bottom">
+          <div className="bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-6 sm:p-7 shadow-2xl relative pwa-safe-bottom">
             <button
               type="button"
               onClick={closeModal}
@@ -297,7 +298,6 @@ export default function InstallAppPrompt({ externalOpenModal, onCloseExternalMod
               Ödevlerini takip et, derslerini kaçırma ve yeni duyurulardan anında haberdar ol.
             </p>
 
-            {/* Yan Yana iPhone / Android Seçim Sekmeleri */}
             <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1.5 border border-slate-200">
               <button
                 type="button"
@@ -345,7 +345,7 @@ export default function InstallAppPrompt({ externalOpenModal, onCloseExternalMod
             )}
 
             {guideTab === 'android' ? (
-              <div className="mt-4 space-y-3.5">
+              <div className="mt-4 space-y-4">
                 {deferredPrompt && (
                   <button
                     type="button"
@@ -357,31 +357,8 @@ export default function InstallAppPrompt({ externalOpenModal, onCloseExternalMod
                   </button>
                 )}
 
-                {/* Görsel Chrome Menü -> Uygulamayı Yükle -> Bildirimi Aç Önizleme Şeridi */}
-                <div className="rounded-2xl bg-slate-900 text-white p-3.5 flex items-center justify-around text-center text-[11px] font-bold">
-                  <div className="flex flex-col items-center gap-1">
-                    <span className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center">
-                      <MoreVertical className="w-4 h-4 text-blue-400" />
-                    </span>
-                    <span>1. Menü (⋮)</span>
-                  </div>
-                  <span className="text-slate-500">→</span>
-                  <div className="flex flex-col items-center gap-1">
-                    <span className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center">
-                      <Download className="w-4 h-4 text-emerald-400" />
-                    </span>
-                    <span>2. Uygulamayı Yükle</span>
-                  </div>
-                  <span className="text-slate-500">→</span>
-                  <div className="flex flex-col items-center gap-1">
-                    <span className="w-9 h-9 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center">
-                      <Bell className="w-4 h-4" />
-                    </span>
-                    <span>3. Bildirimi Aç</span>
-                  </div>
-                </div>
+                <AndroidInstallVisualSteps />
 
-                {/* 5 Adımlı Görsel Android Rehberi */}
                 <div className="space-y-2.5">
                   {ANDROID_STEPS.map((item) => {
                     const Icon = item.icon;
@@ -409,33 +386,10 @@ export default function InstallAppPrompt({ externalOpenModal, onCloseExternalMod
                 </div>
               </div>
             ) : (
-              <>
-                {/* Görsel Safari Paylaş -> Ana Ekrana Ekle Önizleme Şeridi */}
-                <div className="mt-4 rounded-2xl bg-slate-900 text-white p-3.5 flex items-center justify-around text-center text-[11px] font-bold">
-                  <div className="flex flex-col items-center gap-1">
-                    <span className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center">
-                      <Share className="w-4 h-4 text-blue-400" />
-                    </span>
-                    <span>1. Paylaş</span>
-                  </div>
-                  <span className="text-slate-500">→</span>
-                  <div className="flex flex-col items-center gap-1">
-                    <span className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center">
-                      <PlusSquare className="w-4 h-4 text-emerald-400" />
-                    </span>
-                    <span>2. Ana Ekrana Ekle</span>
-                  </div>
-                  <span className="text-slate-500">→</span>
-                  <div className="flex flex-col items-center gap-1">
-                    <span className="w-9 h-9 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center">
-                      <Bell className="w-4 h-4" />
-                    </span>
-                    <span>3. Bildirimi Aç</span>
-                  </div>
-                </div>
+              <div className="mt-4 space-y-4">
+                <IosInstallVisualSteps />
 
-                {/* 6 Adımlı iPhone Rehberi */}
-                <div className="mt-4 space-y-2.5">
+                <div className="space-y-2.5">
                   {IPHONE_STEPS.map((item) => {
                     const Icon = item.icon;
                     return (
@@ -458,7 +412,7 @@ export default function InstallAppPrompt({ externalOpenModal, onCloseExternalMod
                     );
                   })}
                 </div>
-              </>
+              </div>
             )}
 
             <button
