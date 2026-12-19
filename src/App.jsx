@@ -70,7 +70,8 @@ import AdminNotificationCenter from './components/pwa/AdminNotificationCenter';
 import CurriculumProgressMap from './components/CurriculumProgressMap';
 import LessonPackageTracker from './components/LessonPackageTracker';
 import { BottomNav } from './components/BottomNav';
-
+import LevelProgressCard from './components/gamification/LevelProgressCard';
+import TeacherXpAwardForm from './components/gamification/TeacherXpAwardForm';
 const DEFAULT_SETTINGS = {
   teacherName: 'Halil Şenlen',
   brandSubtitle: 'Matematik & Geometri Özel Ders',
@@ -1966,7 +1967,7 @@ export default function App() {
                   </div>
                 </div>
               </div>
-
+<LevelProgressCard token={portalSession?.token} studentName={activeStudent?.name} />
               {/* 2. ÖDEV & GÖREV TAKİP MERKEZİ */}
               <section id="portal-odevler" className="scroll-mt-20 rounded-3xl bg-white border border-slate-200/90 shadow-sm overflow-hidden">
                 <div className="p-5 sm:p-6 border-b border-slate-100 space-y-4">
@@ -4286,7 +4287,12 @@ export default function App() {
                             );
                           })}
                         </div>
-
+{editingStudent && (
+  <TeacherXpAwardForm
+    adminToken={adminSession?.token}
+    studentCode={editingStudent.code}
+  />
+)}
                         {editingStudent && (() => {
                           const normCode = String(editingStudent.code || '').toUpperCase();
                           const pushCounts = studentPushMap[normCode] || {
