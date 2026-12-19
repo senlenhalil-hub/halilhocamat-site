@@ -1,0 +1,197 @@
+
+import React, { useEffect, useState } from 'react';
+import {
+  Award,
+  Crown,
+  LockKeyhole,
+  Sparkles,
+  Trophy,
+} from 'lucide-react';
+
+const levelIcons = {
+  1: '🌱',
+  2: '🧭',
+  3: '💎',
+  4: '👑',
+  5: '🏆',
+};
+
+export default function LevelProgressCard({
+  token,
+  studentName = '',
+  refreshKey = 0,
+}) {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+
+    async function loadProgress() {
+      setLoading(true);
+      setError('');
+
+      try {
+        const response = await fetch('/api/gamification', {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.ok) {
+          throw new Error(
+            result.error || 'Seviye bilgisi alınamadı.'
+          );
+        }
+
+        if (active) setData(result);
+      } catch (err) {
+        if (active) {
+          setError(err.message);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadProgress();
+
+    return () => {
+      active = false;
+    };
+  }, [token, refreshKey]);
+
+  if (loading) {
+    return (
+      <div className="animate-pulse rounded-3xl bg-slate-100 p-6 h-44" />
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+        {error}
+      </div>
+    );
+  }
+
+  if (!data?.summary) return null;
+
+  const summary = data.summary;
+  const badges = summary.badges || [];
+
+  return (
+    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#101D3A] via-[#1D3472] to-[#542C91] p-5 text-white shadow-xl">
+      <div className="pointer-events-none absolute -right-10 -top-10 text-8xl opacity-10">
+        π
+      </div>
+
+      <div className="relative z-10">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">
+              Halilhocamat başarı yolculuğu
+            </p>
+
+            <h3 className="mt-2 text-xl font-bold">
+              {studentName
+                ? `${studentName}, harika gidiyorsun!`
+                : 'Matematik yolculuğun'}
+            </h3>
+          </div>
+
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/15 text-3xl">
+            {levelIcons[summary.levelNo] || '⭐'}
+          </div>
+        </div>
+
+        <div className="mt-6 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-sm text-blue-200">
+              Mevcut seviyen
+            </p>
+
+            <p className="text-2xl font-extrabold">
+              {summary.levelName}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-white/10 px-4 py-2 text-center">
+            <p className="text-2xl font-black">
+              {summary.totalXp}
+            </p>
+            <p className="text-xs text-blue-200">Toplam XP</p>
+          </div>
+        </div>
+
+        <div className="mt-5">
+          <div className="mb-2 flex items-center justify-between text-xs">
+            <span>Seviye ilerlemesi</span>
+            {summary.nextLevelName ? (
+              <span>{summary.remainingXp} XP kaldı</span>
+            ) : (
+              <span>En üst seviyedesin!</span>
+            )}
+          </div>
+
+          <div className="h-3 overflow-hidden rounded-full bg-white/20">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-cyan-300 to-blue-400 transition-all duration-700"
+              style={{
+                width: `${summary.progressPercent}%`,
+              }}
+            />
+          </div>
+
+          {summary.nextLevelName && (
+            <p className="mt-2 text-xs text-blue-100">
+              Sıradaki hedef: {summary.nextLevelName}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="relative z-10 mt-6 border-t border-white/15 pt-4">
+        <div className="flex items-center gap-2">
+          <Award size={18} />
+          <h4 className="font-bold">Kazandığın rozetler</h4>
+        </div>
+
+        {badges.length > 0 ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {badges.map((badge) => (
+              <div
+                key={badge.badge_code}
+                title={badge.student_badge_catalog?.description || ''}
+                className="flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2"
+              >
+                <span className="text-xl">
+                  {badge.student_badge_catalog?.icon || '🏅'}
+                </span>
+                <span className="text-xs font-semibold">
+                  {badge.student_badge_catalog?.title || badge.badge_code}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-blue-100">
+            İlk rozetini kazanmak için çalışmaya başla!
+          </p>
+        )}
+      </div>
+
+      <div className="pointer-events-none absolute bottom-3 right-5 opacity-20">
+        <Sparkles size={36} />
+      </div>
+    </section>
+  );
+}
