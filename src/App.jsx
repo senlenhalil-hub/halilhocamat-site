@@ -5541,3 +5541,5 @@ export default function App() {
     </div>
   );
 }
+// Dosya sonunda yoksa ekleyin:
+export default App;
