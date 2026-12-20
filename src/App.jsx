@@ -1,4 +1,339 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React from 'react';
+import { LayoutGrid, ClipboardList, CalendarDays, TrendingUp, User } from 'lucide-react';
+
+const ITEMS = [
+  { id: 'summary', label: 'Özet', Icon: LayoutGrid },
+  { id: 'assignments', label: 'Ödevler', Icon: ClipboardList },
+  { id: 'lessons', label: 'Dersler', Icon: CalendarDays },
+  { id: 'progress', label: 'Gelişim', Icon: TrendingUp },
+  { id: 'profile', label: 'Profil', Icon: User },
+];
+
+export function BottomNav({ activeTab, onChange }) {
+  return (
+    <nav
+      aria-label="Panel navigasyonu"
+      className="fixed bottom-0 inset-x-0 z-40 border-t border-white/10 bg-[#0b0d12]/95 backdrop-blur pwa-safe-bottom md:static md:rounded-2xl md:border md:mb-6"
+    >
+      <div className="mx-auto flex max-w-3xl items-center justify-around px-2 py-2">
+        {ITEMS.map(({ id, label, Icon }) => {
+          const active = activeTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onChange(id)}
+              className={`flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
+                active
+                  ? 'bg-white/10 text-white'
+                  : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-200'
+              }`}
+            >
+              <Icon className="h-5 w-5" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+import React, { useEffect, useState } from 'react';
+
+// Matematiksel arka plan: sabit, tıklanmaz, çok düşük opaklık.
+// Hareket: yalnızca transform/opacity; sekme gizliyken durur; "hareketi azalt" açıksa CSS ile kapanır.
+const SYMBOLS = [
+  ['π', 6, 12, 38], ['√', 82, 8, 34], ['∑', 14, 38, 40], ['∞', 70, 30, 36],
+  ['Δ', 90, 52, 34], ['α', 8, 64, 30], ['β', 52, 74, 32], ['θ', 36, 22, 30],
+  ['∫', 78, 78, 42], ['≈', 24, 88, 30], ['≠', 60, 50, 28], ['≤', 44, 92, 28],
+  ['%', 92, 92, 30], ['×', 48, 6, 30],
+];
+
+export default function MathBackground() {
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    const onVis = () => setPaused(document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
+  return (
+    <div className={`math-bg${paused ? ' is-paused' : ''}`} aria-hidden="true">
+      <svg className="math-shapes" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice">
+        <g fill="none" stroke="currentColor" strokeWidth="1.2">
+          <polygon points="40,150 110,150 40,90" />
+          <circle cx="330" cy="190" r="34" />
+          <circle cx="60" cy="560" r="22" />
+          <path d="M300 420 V540 M300 480 H400 M330 520 Q360 430 390 520" />
+          <path d="M160 700 h46 M183 676 v0.1 M183 724 v0.1" strokeLinecap="round" />
+          <polygon points="250,640 330,640 290,590" />
+        </g>
+      </svg>
+      {SYMBOLS.map(([ch, x, y, size], i) => (
+        <span
+          key={i}
+          className="math-sym"
+          style={{
+            left: `${x}%`,
+            top: `${y}%`,
+            fontSize: `${size}px`,
+            animationDelay: `${-(i * 2.3)}s`,
+            animationDuration: `${22 + (i % 5) * 4}s`,
+          }}
+        >
+          {ch}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+import React from 'react';
+import {
+  Home, Inbox, Bell, CalendarDays, Users, FileText, Film, Settings, ChevronLeft, LogOut,
+} from 'lucide-react';
+
+export const ADMIN_TABS = {
+  talepler: { label: 'Talepler', Icon: Inbox },
+  bildirimler: { label: 'Bildirimler', Icon: Bell },
+  takvim: { label: 'Takvim', Icon: CalendarDays },
+  ogrenciler: { label: 'Öğrenciler', Icon: Users },
+  pdf: { label: 'PDF Kaynaklar', Icon: FileText },
+  icerik: { label: 'Reels / Yorum / Sözler', Icon: Film },
+  ayarlar: { label: 'Ayarlar', Icon: Settings },
+};
+
+const TILE_TONES = {
+  talepler: 'from-blue-600 to-blue-500',
+  bildirimler: 'from-violet-600 to-indigo-500',
+  takvim: 'from-indigo-700 to-blue-600',
+  ogrenciler: 'from-emerald-600 to-teal-500',
+  pdf: 'from-amber-600 to-orange-500',
+  icerik: 'from-fuchsia-600 to-purple-500',
+  ayarlar: 'from-slate-800 to-slate-600',
+};
+
+// Öğretmen ana ekranı: büyük, dokunması rahat kartlar. counts gerçek veriden gelir.
+export function AdminHomeTiles({ onOpen, counts = {} }) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      {Object.entries(ADMIN_TABS).map(([id, { label, Icon }]) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => onOpen(id)}
+          className={`relative min-h-[104px] rounded-3xl bg-gradient-to-br ${TILE_TONES[id]} p-4 text-left text-white shadow-lg active:scale-[0.98] transition ${
+            id === 'ayarlar' ? 'col-span-2 sm:col-span-1' : ''
+          }`}
+        >
+          <Icon className="h-7 w-7" />
+          <div className="mt-3 text-base font-extrabold leading-tight">{label}</div>
+          {counts[id] > 0 && (
+            <span className="absolute right-3 top-3 min-w-6 rounded-full bg-white px-2 py-0.5 text-center text-xs font-extrabold text-slate-900">
+              {counts[id]}
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Ana ekran dışındaki ekranların üstünde geri başlığı.
+export function AdminScreenHeader({ tab, onBack, onLogout }) {
+  const { label, Icon } = ADMIN_TABS[tab] || { label: '', Icon: Home };
+  return (
+    <div className="sticky top-0 z-30 -mx-4 sm:-mx-8 -mt-4 sm:-mt-8 mb-4 flex items-center gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 backdrop-blur" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex h-11 items-center gap-1 rounded-xl bg-slate-100 px-3 text-sm font-bold text-slate-700 active:bg-slate-200"
+      >
+        <ChevronLeft className="h-5 w-5" />
+        Ana ekran
+      </button>
+      <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-extrabold text-slate-900">
+        <Icon className="h-4 w-4 shrink-0 text-blue-600" />
+        <span className="truncate">{label}</span>
+      </div>
+      <button
+        type="button"
+        onClick={onLogout}
+        aria-label="Kilitle"
+        className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-600 active:bg-slate-200"
+      >
+        <LogOut className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+const NAV = [
+  { id: 'home', label: 'Ana Ekran', Icon: Home },
+  { id: 'talepler', label: 'Talepler', Icon: Inbox },
+  { id: 'takvim', label: 'Takvim', Icon: CalendarDays },
+  { id: 'ogrenciler', label: 'Öğrenciler', Icon: Users },
+  { id: 'bildirimler', label: 'Bildirim', Icon: Bell },
+];
+
+export function AdminBottomNav({ activeTab, onChange, pendingCount = 0 }) {
+  return (
+    <nav
+      aria-label="Öğretmen paneli menüsü"
+      className="sticky bottom-0 z-30 -mx-4 sm:-mx-8 -mb-4 sm:-mb-8 mt-6 border-t border-white/10 bg-[#0b0d12]/95 backdrop-blur sm:rounded-b-3xl"
+      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+    >
+      <div className="mx-auto flex max-w-3xl items-center justify-around px-2 py-2">
+        {NAV.map(({ id, label, Icon }) => {
+          const active = activeTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onChange(id)}
+              className={`relative flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-medium transition ${
+                active ? 'bg-white/10 text-white' : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-200'
+              }`}
+            >
+              <Icon className="h-5 w-5" />
+              <span>{label}</span>
+              {id === 'talepler' && pendingCount > 0 && (
+                <span className="absolute right-1 top-0 min-w-4 rounded-full bg-rose-500 px-1 text-center text-[10px] font-extrabold text-white">
+                  {pendingCount}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+import React from 'react';
+import { ClipboardList, CalendarDays, TrendingUp, Bell } from 'lucide-react';
+
+const TILES = [
+  { id: 'assignments', label: 'Ödevler', hint: 'Görevler ve teslimler', Icon: ClipboardList, tone: 'from-blue-600 to-blue-500' },
+  { id: 'lessons', label: 'Dersler', hint: 'Takvim ve ders paketi', Icon: CalendarDays, tone: 'from-indigo-600 to-violet-500' },
+  { id: 'progress', label: 'Gelişim', hint: 'Deneme ve müfredat', Icon: TrendingUp, tone: 'from-emerald-600 to-teal-500' },
+  { id: 'profile', label: 'Bildirimler', hint: 'Ayarlar ve geçmiş', Icon: Bell, tone: 'from-slate-800 to-slate-600' },
+];
+
+export default function HomeTiles({ onOpen, counts = {} }) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      {TILES.map(({ id, label, hint, Icon, tone }) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => onOpen(id)}
+          className={`relative min-h-[104px] rounded-3xl bg-gradient-to-br ${tone} p-4 text-left text-white shadow-lg active:scale-[0.98] transition`}
+        >
+          <Icon className="h-7 w-7" />
+          <div className="mt-3 text-base font-extrabold leading-tight">{label}</div>
+          <div className="text-[11px] text-white/80">{hint}</div>
+          {counts[id] > 0 && (
+            <span className="absolute right-3 top-3 min-w-6 rounded-full bg-white px-2 py-0.5 text-center text-xs font-extrabold text-slate-900">
+              {counts[id]}
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+}
+
+.pwa-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pwa-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Yumuşak kaydırma çubuğu */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* ---- Uygulama kabuğu: matematik arka planı ve ekran geçişleri ---- */
+.math-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -10;
+  overflow: hidden;
+  pointer-events: none;
+  color: #1e3a8a;
+}
+.math-shapes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.06;
+}
+.math-sym {
+  position: absolute;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0.07;
+  color: #1e3a8a;
+  will-change: transform;
+  animation: mathFloat 26s ease-in-out infinite;
+}
+.math-sym:nth-child(3n) { color: #7c3aed; }
+.math-sym:nth-child(4n) { color: #2563eb; }
+.math-bg.is-paused .math-sym { animation-play-state: paused; }
+
+@keyframes mathFloat {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(10px, -22px, 0) rotate(6deg); }
+}
+
+.screen-enter { animation: screenIn 0.22s ease-out; }
+@keyframes screenIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .math-sym { animation: none; }
+  .screen-enter { animation: none; }
+  html { scroll-behavior: auto; }
+}
+
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
@@ -72,6 +407,10 @@ import LessonPackageTracker from './components/LessonPackageTracker';
 import { BottomNav } from './components/BottomNav';
 import LevelProgressCard from './components/gamification/LevelProgressCard';
 import TeacherXpAwardForm from './components/gamification/TeacherXpAwardForm';
+import MathBackground from './components/shell/MathBackground';
+import HomeTiles from './components/shell/HomeTiles';
+import { AdminHomeTiles, AdminScreenHeader, AdminBottomNav } from './components/shell/AdminShell';
+
 const DEFAULT_SETTINGS = {
   teacherName: 'Halil Şenlen',
   brandSubtitle: 'Matematik & Geometri Özel Ders',
@@ -651,7 +990,8 @@ export default function App() {
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
   const [adminServerError, setAdminServerError] = useState('');
-  const [adminTab, setAdminTab] = useState('talepler');
+  const [adminTab, setAdminTab] = useState('home');
+  const adminScrollRef = useRef(null);
 
   // PWA UI states
   const [openInstallModal, setOpenInstallModal] = useState(false);
@@ -755,19 +1095,40 @@ export default function App() {
   };
 
   const handlePortalTabChange = (tab) => {
-    setPortalNavTab(tab);
-    const targetMap = {
-      summary: 'portal-top',
-      assignments: 'portal-odevler',
-      lessons: 'portal-dersler',
-      progress: 'portal-gelisim',
-      profile: 'portal-bildirimler',
-    };
-    const id = targetMap[tab];
-    if (id) {
-      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (tab !== portalNavTab) {
+      window.history.pushState({ portalTab: tab }, '');
     }
+    setPortalNavTab(tab);
+    window.scrollTo({ top: 0 });
   };
+
+  const handleAdminTabChange = (tab) => {
+    if (tab !== adminTab) {
+      window.history.pushState({ adminTab: tab }, '');
+    }
+    setAdminTab(tab);
+    adminScrollRef.current?.scrollTo({ top: 0 });
+  };
+
+  useEffect(() => {
+    const onAdminPop = (e) => {
+      setAdminTab(e.state?.adminTab || 'home');
+      adminScrollRef.current?.scrollTo({ top: 0 });
+    };
+    window.addEventListener('popstate', onAdminPop);
+    return () => window.removeEventListener('popstate', onAdminPop);
+  }, []);
+
+  const portalScreen = (tab) => `screen-enter ${portalNavTab === tab ? '' : 'hidden'}`;
+
+  useEffect(() => {
+    const onPortalPop = (e) => {
+      setPortalNavTab(e.state?.portalTab || 'summary');
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener('popstate', onPortalPop);
+    return () => window.removeEventListener('popstate', onPortalPop);
+  }, []);
 
   const fetchLatest = async () => {
     const res = await loadAllSiteState({
@@ -1190,6 +1551,7 @@ export default function App() {
     setAdminSession(null);
     setAdminServerError('');
     setAdminAuthenticated(false);
+    setAdminTab('home');
   };
 
   const updateCurrentStudent = async (updater, options = {}) => {
@@ -1584,7 +1946,8 @@ export default function App() {
       : '#';
 
     return (
-      <div className="min-h-screen bg-slate-100/80 text-slate-900 pwa-safe-bottom pb-24 md:pb-10">
+      <div className="relative isolate min-h-screen bg-slate-100/80 text-slate-900 pwa-safe-bottom pb-24 md:pb-10">
+        <MathBackground />
         {toast && (
           <div
             className={`fixed top-5 right-5 z-50 rounded-2xl px-5 py-3 text-sm font-bold shadow-xl border ${
@@ -1802,6 +2165,8 @@ export default function App() {
             <div id="portal-top" className="space-y-5 sm:space-y-6 scroll-mt-20">
               <BottomNav activeTab={portalNavTab} onChange={handlePortalTabChange} />
 
+              <div className={portalScreen('summary')}>
+              <div className="space-y-5 sm:space-y-6">
               {/* 1. ÜST ÖĞRENCİ KİMLİK & ÖZET DASHBOARD KARTI */}
               <div className="rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 text-white p-5 sm:p-7 shadow-xl">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1967,7 +2332,13 @@ export default function App() {
                   </div>
                 </div>
               </div>
-<LevelProgressCard token={portalSession?.token} studentName={activeStudent?.name} />
+
+              <HomeTiles onOpen={handlePortalTabChange} counts={{ assignments: activeHomeworks.length }} />
+              <LevelProgressCard token={portalSession?.token} studentName={activeStudent?.name} />
+              </div>
+              </div>
+
+              <div className={portalScreen('assignments')}>
               {/* 2. ÖDEV & GÖREV TAKİP MERKEZİ */}
               <section id="portal-odevler" className="scroll-mt-20 rounded-3xl bg-white border border-slate-200/90 shadow-sm overflow-hidden">
                 <div className="p-5 sm:p-6 border-b border-slate-100 space-y-4">
@@ -2347,6 +2718,9 @@ export default function App() {
                 </div>
               </section>
 
+              </div>
+
+              <div className={portalScreen('lessons') + ' space-y-5'}>
               {/* 2B. YAPILAN DERS & PAKET / SEANS DURUMU */}
               <div id="portal-dersler" className="scroll-mt-20 space-y-5">
                 <LessonPackageTracker mode="portal" student={activeStudent} />
@@ -2437,6 +2811,9 @@ export default function App() {
                 </div>
               </div>
 
+              </div>
+
+              <div className={portalScreen('progress') + ' space-y-5'}>
               {/* 3B. MEB 2026-2027 GÖRSEL MÜFREDAT İLERLEME HARİTASI */}
               <CurriculumProgressMap mode="portal" student={activeStudent} />
 
@@ -2569,6 +2946,9 @@ export default function App() {
                 </div>
               </div>
 
+              </div>
+
+              <div className={portalScreen('profile')}>
               {/* 5. BİLDİRİM AYARLARI VE UYGULAMA İÇİ BİLDİRİM GEÇMİŞİ */}
               <div id="portal-bildirimler" className="scroll-mt-20">
                 <NotificationSettingsAndInbox
@@ -2577,6 +2957,7 @@ export default function App() {
                   onNavigateActionUrl={handleActionUrlNavigation}
                   refreshSignal={pushRefreshTick}
                 />
+              </div>
               </div>
             </div>
           )}
@@ -2598,7 +2979,8 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 pwa-safe-bottom">
+    <div className="relative isolate min-h-screen bg-slate-50 text-slate-900 pwa-safe-bottom">
+      <MathBackground />
       {toast && (
         <div
           className={`fixed top-5 right-5 z-50 rounded-2xl px-5 py-3 text-sm font-bold shadow-xl border ${
@@ -3853,11 +4235,12 @@ export default function App() {
 
       {/* MODAL 2: TEACHER ADMIN PANEL */}
       {showAdminModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 shadow-2xl relative">
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-stretch sm:items-center justify-center sm:p-4">
+          <div ref={adminScrollRef} className="relative isolate bg-slate-50 sm:bg-white sm:rounded-3xl max-w-4xl w-full h-full sm:h-auto sm:max-h-[92vh] overflow-y-auto overscroll-contain p-4 sm:p-8 shadow-2xl">
+            <div className="sm:hidden"><MathBackground /></div>
             <button
-              onClick={() => setShowAdminModal(false)}
-              className="absolute top-4 right-4 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center"
+              onClick={() => { setShowAdminModal(false); setAdminTab('home'); }}
+              className="absolute top-3 right-3 z-40 w-11 h-11 sm:w-9 sm:h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center"
             >
               <X className="w-4 h-4" />
             </button>
@@ -3888,7 +4271,8 @@ export default function App() {
               </form>
             ) : (
               <div className="space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-3 pr-8">
+                {adminTab === 'home' && (
+                <div className="flex flex-wrap items-center justify-between gap-3 pr-12">
                   <div>
                     <h3 className="text-xl font-extrabold text-slate-900">Öğretmen Yönetim Paneli</h3>
                     <div className="mt-1 flex items-center gap-2 text-xs font-bold">
@@ -3915,32 +4299,20 @@ export default function App() {
                     Kilitle
                   </button>
                 </div>
+                )}
 
-                <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-                  {[
-                    { id: 'talepler', label: `Talepler (${requests.length})` },
-                    { id: 'bildirimler', label: '🔔 Bildirim Merkezi' },
-                    { id: 'takvim', label: 'Takvim' },
-                    { id: 'ogrenciler', label: `Öğrenci Takibi (${students.length})` },
-                    { id: 'pdf', label: `PDF Kaynaklar (${resources.length})` },
-                    { id: 'icerik', label: 'Reels / Yorum / Sözler' },
-                    { id: 'ayarlar', label: 'Ayarlar' },
-                  ].map((tab) => (
-                    <button
-                      key={tab.id}
-                      onClick={() => setAdminTab(tab.id)}
-                      className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
-                        adminTab === tab.id
-                          ? 'bg-slate-900 text-white'
-                          : tab.id === 'bildirimler'
-                            ? 'bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
+                {adminTab === 'home' ? (
+                  <AdminHomeTiles
+                    onOpen={handleAdminTabChange}
+                    counts={{ talepler: pendingRequestCount, ogrenciler: students.length, pdf: resources.length }}
+                  />
+                ) : (
+                  <AdminScreenHeader
+                    tab={adminTab}
+                    onBack={() => handleAdminTabChange('home')}
+                    onLogout={handleAdminLogout}
+                  />
+                )}
 
                 {adminTab === 'bildirimler' && (
                   <AdminNotificationCenter
@@ -5533,6 +5905,12 @@ export default function App() {
                     </div>
                   </div>
                 )}
+
+                <AdminBottomNav
+                  activeTab={adminTab}
+                  onChange={handleAdminTabChange}
+                  pendingCount={pendingRequestCount}
+                />
               </div>
             )}
           </div>
