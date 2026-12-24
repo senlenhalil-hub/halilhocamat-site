@@ -119,57 +119,64 @@ const DEFAULT_SCHEDULE = [
   {
     day: 'Pazartesi',
     slots: [
-      { id: 'pzt-16', time: '16:00 - 17:00', status: 'musait' },
-      { id: 'pzt-1730', time: '17:30 - 18:30', status: 'dolu' },
-      { id: 'pzt-19', time: '19:00 - 20:00', status: 'musait' },
+      { id: 'pzt-1530', time: '15:30 – 17:00', status: 'musait' },
+      { id: 'pzt-1800', time: '18:00 – 20:00', status: 'dolu' },
+      { id: 'pzt-2030', time: '20:30 – 22:00', status: 'dolu' },
     ],
   },
   {
     day: 'Salı',
     slots: [
-      { id: 'sal-16', time: '16:00 - 17:00', status: 'musait' },
-      { id: 'sal-18', time: '18:00 - 20:00', status: 'dolu' },
+      { id: 'sal-1400', time: '14:00 – 15:30', status: 'musait' },
+      { id: 'sal-1600', time: '16:00 – 17:30', status: 'musait' },
+      { id: 'sal-1800', time: '18:00 – 20:00', status: 'dolu' },
+      { id: 'sal-2030', time: '20:30 – 22:00', status: 'musait' },
     ],
   },
   {
     day: 'Çarşamba',
     slots: [
-      { id: 'car-16', time: '16:00 - 17:00', status: 'musait' },
-      { id: 'car-1730', time: '17:30 - 18:30', status: 'musait' },
-      { id: 'car-19', time: '19:00 - 20:00', status: 'dolu' },
+      { id: 'car-1530', time: '15:30 – 17:00', status: 'musait' },
+      { id: 'car-1730', time: '17:30 – 19:30', status: 'dolu' },
+      { id: 'car-2000', time: '20:00 – 22:00', status: 'dolu' },
     ],
   },
   {
     day: 'Perşembe',
     slots: [
-      { id: 'per-1630', time: '16:30 - 17:30', status: 'musait' },
-      { id: 'per-18', time: '18:00 - 19:00', status: 'musait' },
-      { id: 'per-1930', time: '19:30 - 20:30', status: 'dolu' },
+      { id: 'per-1800', time: '18:00 – 20:00', status: 'dolu' },
+      { id: 'per-2000', time: '20:00 – 21:30', status: 'dolu' },
     ],
   },
   {
     day: 'Cuma',
     slots: [
-      { id: 'cum-15', time: '15:00 - 16:00', status: 'musait' },
-      { id: 'cum-17', time: '17:00 - 18:00', status: 'musait' },
-      { id: 'cum-19', time: '19:00 - 20:00', status: 'dolu' },
+      { id: 'cum-1400', time: '14:00 – 15:30', status: 'musait' },
+      { id: 'cum-1600', time: '16:00 – 18:00', status: 'dolu' },
+      { id: 'cum-1800', time: '18:00 – 20:00', status: 'dolu' },
+      { id: 'cum-2030', time: '20:30 – 22:00', status: 'musait' },
     ],
   },
   {
     day: 'Cumartesi',
     slots: [
-      { id: 'cmt-10', time: '10:00 - 11:00', status: 'dolu' },
-      { id: 'cmt-1130', time: '11:30 - 12:30', status: 'musait' },
-      { id: 'cmt-14', time: '14:00 - 15:00', status: 'musait' },
-      { id: 'cmt-16', time: '16:00 - 17:00', status: 'musait' },
+      { id: 'cmt-1000', time: '10:00 – 11:30', status: 'musait' },
+      { id: 'cmt-1200', time: '12:00 – 13:30', status: 'dolu' },
+      { id: 'cmt-1400', time: '14:00 – 15:30', status: 'musait' },
+      { id: 'cmt-1600', time: '16:00 – 17:30', status: 'musait' },
+      { id: 'cmt-1800', time: '18:00 – 19:30', status: 'musait' },
+      { id: 'cmt-2000', time: '20:00 – 21:30', status: 'musait' },
     ],
   },
   {
     day: 'Pazar',
     slots: [
-      { id: 'paz-11', time: '11:00 - 12:00', status: 'musait' },
-      { id: 'paz-1330', time: '13:30 - 14:30', status: 'dolu' },
-      { id: 'paz-1530', time: '15:30 - 16:30', status: 'musait' },
+      { id: 'paz-1000', time: '10:00 – 11:30', status: 'musait' },
+      { id: 'paz-1200', time: '12:00 – 13:30', status: 'musait' },
+      { id: 'paz-1400', time: '14:00 – 15:30', status: 'musait' },
+      { id: 'paz-1600', time: '16:00 – 17:30', status: 'musait' },
+      { id: 'paz-1800', time: '18:00 – 19:30', status: 'musait' },
+      { id: 'paz-2000', time: '20:00 – 21:30', status: 'musait' },
     ],
   },
 ];
@@ -3899,12 +3906,12 @@ export default function App() {
                                   return (
                                     <div
                                       key={slot.id}
-                                      className="rounded-xl bg-slate-100/90 border border-slate-200/80 px-2.5 py-2 flex items-center justify-between gap-1 select-none"
+                                      className="rounded-xl bg-rose-50/70 border border-rose-200/80 px-2.5 py-2 flex items-center justify-between gap-1.5 select-none"
                                     >
-                                      <span className="text-[11px] font-semibold text-slate-400 line-through truncate">
+                                      <span className="text-[11.5px] font-bold text-slate-600 tabular-nums tracking-tight truncate">
                                         {slot.time}
                                       </span>
-                                      <span className="shrink-0 text-[10px] font-bold text-slate-400">
+                                      <span className="shrink-0 rounded-full bg-rose-100 text-rose-700 px-2 py-0.5 text-[9.5px] font-extrabold">
                                         Dolu
                                       </span>
                                     </div>
@@ -4022,12 +4029,12 @@ export default function App() {
                           return (
                             <div
                               key={slot.id}
-                              className="rounded-2xl bg-slate-100 border border-slate-200 p-3 flex flex-col justify-between select-none"
+                              className="rounded-2xl bg-rose-50/70 border border-rose-200/80 p-3 flex flex-col justify-between select-none"
                             >
-                              <span className="inline-flex self-start rounded-full bg-slate-200 text-slate-500 px-2 py-0.5 text-[10px] font-bold">
+                              <span className="inline-flex self-start rounded-full bg-rose-100 text-rose-700 px-2 py-0.5 text-[10px] font-extrabold">
                                 Dolu
                               </span>
-                              <div className="text-xs sm:text-sm font-bold text-slate-400 line-through mt-2">
+                              <div className="text-xs sm:text-sm font-extrabold text-slate-700 tabular-nums mt-2">
                                 {slot.time}
                               </div>
                             </div>
@@ -5201,6 +5208,22 @@ export default function App() {
 
                 {adminTab === 'takvim' && (
                   <div className="space-y-4">
+                    <div className="rounded-2xl bg-indigo-50/80 border border-indigo-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="text-xs text-slate-700">
+                        <strong className="text-slate-900">Güncel Haftalık Program Şablonu:</strong>{' '}
+                        9 dolu özel ders + 17 müsait saat dilimini tek dokunuşla canlı takvime aktarabilirsiniz.
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await persistSchedule(DEFAULT_SCHEDULE);
+                          notify('Güncel haftalık takvim canlıya kaydedildi!');
+                        }}
+                        className="shrink-0 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-4 py-2 text-xs shadow-sm active:scale-[0.97] transition"
+                      >
+                        📅 Güncel Programı Canlıya Uygula
+                      </button>
+                    </div>
                     <form onSubmit={handleAddSlot} className="flex flex-wrap gap-2 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
                       <select
                         value={newSlotDay}
