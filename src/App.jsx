@@ -2769,7 +2769,34 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 pwa-safe-bottom">
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-24">
+      <nav
+        aria-label="Hızlı menü"
+        className="fixed bottom-0 inset-x-0 z-40 border-t border-indigo-400/20 bg-[#0b1230]/95 backdrop-blur pwa-safe-bottom"
+      >
+        <div className="mx-auto flex max-w-3xl items-center justify-around px-2 py-2">
+          {[
+            { label: 'Ana Sayfa', icon: '🏠', onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }) },
+            { label: 'Takvim', icon: '📅', onClick: () => document.getElementById('takvim')?.scrollIntoView({ behavior: 'smooth' }) },
+            { label: 'Kaynaklar', icon: '📄', onClick: () => document.getElementById('kaynaklar')?.scrollIntoView({ behavior: 'smooth' }) },
+            { label: 'Veli/Öğrenci', icon: '🎓', onClick: () => navigateView('portal') },
+            { label: 'Öğretmen', icon: '🔐', onClick: () => setShowAdminModal(true), badge: pendingRequestCount },
+          ].map((t) => (
+            <button
+              key={t.label}
+              type="button"
+              onClick={t.onClick}
+              className="relative flex flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-bold text-slate-300"
+            >
+              <span className="text-lg leading-none">{t.icon}</span>
+              <span>{t.label}</span>
+              {t.badge > 0 && (
+                <span className="absolute top-0 right-2 min-w-[16px] rounded-full bg-emerald-400 px-1 text-[9px] font-black text-slate-950">{t.badge}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      </nav>
       {toast && (
         <div
           className={`fixed top-5 right-5 z-50 rounded-2xl px-5 py-3 text-sm font-bold shadow-xl border ${
