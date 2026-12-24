@@ -257,3 +257,19 @@ html.dark input::placeholder,
 html.dark textarea::placeholder {
   color: #64748b !important;
 }
+
+/* ---- Mobilde yanlışlıkla yakınlaştırmayı (pinch, double-tap, iOS input auto-zoom) kapat ---- */
+html,
+body {
+  touch-action: pan-x pan-y;
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
+@media (max-width: 768px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
