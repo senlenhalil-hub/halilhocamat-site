@@ -1,16 +1,16 @@
 {
   "id": "/",
-  "name": "Halilhocamat",
-  "short_name": "Halilhocamat",
-  "description": "Halilhocamat_01 Dijital Eğitim Merkezi — Ödev takibi, canlı ders programı, ücretsiz yazılı PDF kaynakları ve anlık bildirimler.",
+  "name": "Halil Hoca Matematik",
+  "short_name": "Halil Hoca",
+  "description": "Halil Hoca Matematik (Halilhocamat_01) — Ödev takibi, işlenen konular, canlı ders programı, ücretsiz yazılı PDF kaynakları ve anlık bildirimler.",
   "lang": "tr",
   "dir": "ltr",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "theme_color": "#0f172a",
-  "background_color": "#0f172a",
+  "theme_color": "#0b1230",
+  "background_color": "#0b1230",
   "categories": ["education", "productivity"],
   "icons": [
     {

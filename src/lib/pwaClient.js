@@ -9,7 +9,11 @@ const INSTALL_DISMISSED_KEY = 'halilhocamat_install_dismissed_at_v1';
 
 let swRegistrationPromise = null;
 
-export function registerPwaServiceWorker({ onPushReceived, onNotificationClick } = {}) {
+export function registerPwaServiceWorker({
+  onPushReceived,
+  onNotificationClick,
+  onUpdateAvailable,
+} = {}) {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
     return Promise.resolve(null);
   }
@@ -26,11 +30,28 @@ export function registerPwaServiceWorker({ onPushReceived, onNotificationClick }
     ) {
       onNotificationClick(data);
     }
+    if (data.type === 'HALILHOCAMAT_SW_UPDATED' && typeof onUpdateAvailable === 'function') {
+      onUpdateAvailable(data);
+    }
   });
 
   if (!swRegistrationPromise) {
     swRegistrationPromise = navigator.serviceWorker
       .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+      .then((reg) => {
+        if (reg && typeof onUpdateAvailable === 'function') {
+          reg.addEventListener('updatefound', () => {
+            const installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                onUpdateAvailable({ version: 'new' });
+              }
+            });
+          });
+        }
+        return reg;
+      })
       .catch((err) => {
         console.warn('Service Worker kaydı yapılamadı:', err);
         return null;
@@ -56,7 +77,12 @@ export function detectDeviceAndPwaState() {
       isIOS: false,
       iosMajorMinor: null,
       isAndroid: false,
+      isDesktop: true,
+      isSafari: false,
+      isChrome: false,
+      isWhatsAppBrowser: false,
       isInAppBrowser: false,
+      inAppName: '',
       pushSupported: false,
       permission: 'default',
       deviceLabel: 'Bilinmeyen Cihaz',
@@ -70,12 +96,24 @@ export function detectDeviceAndPwaState() {
   const isIOS =
     /iPad|iPhone|iPod/i.test(ua) || (platform === 'MacIntel' && maxTouch > 1);
   const isAndroid = /Android/i.test(ua);
+  const isDesktop = !isIOS && !isAndroid;
   const isStandalone =
     Boolean(window.matchMedia?.('(display-mode: standalone)').matches) ||
     window.navigator.standalone === true;
 
-  // Instagram, Facebook vb. uygulama içi tarayıcı tespiti (iOS'ta Ana Ekrana Ekle için Safari gerekir)
-  const isInAppBrowser = /Instagram|FBAN|FBAV|Line\/|TikTok/i.test(ua);
+  // WhatsApp, Instagram, Facebook vb. uygulama içi tarayıcı tespiti
+  const isWhatsAppBrowser = /WhatsApp/i.test(ua);
+  let inAppName = '';
+  if (isWhatsAppBrowser) inAppName = 'WhatsApp';
+  else if (/Instagram/i.test(ua)) inAppName = 'Instagram';
+  else if (/FBAN|FBAV/i.test(ua)) inAppName = 'Facebook';
+  else if (/TikTok/i.test(ua)) inAppName = 'TikTok';
+  else if (/Line\//i.test(ua)) inAppName = 'Line';
+  const isInAppBrowser = Boolean(inAppName);
+
+  const isChrome = /Chrome|CriOS/i.test(ua) && !/Edg|OPR|SamsungBrowser/i.test(ua);
+  const isSafari =
+    /Safari/i.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua) && !isInAppBrowser;
 
   let iosMajorMinor = null;
   const iosMatch = ua.match(/OS (\d+)[_.](\d+)/);
@@ -105,7 +143,12 @@ export function detectDeviceAndPwaState() {
     isIOS,
     iosMajorMinor,
     isAndroid,
+    isDesktop,
+    isSafari,
+    isChrome,
+    isWhatsAppBrowser,
     isInAppBrowser,
+    inAppName,
     pushSupported,
     permission,
     deviceLabel,

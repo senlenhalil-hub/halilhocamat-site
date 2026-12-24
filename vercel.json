@@ -45,6 +45,8 @@
     { "source": "/veli/", "destination": "/index.html" },
     { "source": "/yonetim", "destination": "/index.html" },
     { "source": "/yonetim/", "destination": "/index.html" },
+    { "source": "/kurulum", "destination": "/index.html" },
+    { "source": "/kurulum/", "destination": "/index.html" },
     {
       "source": "/((?!api/|data/|assets/|icons/|sw\\.js|manifest\\.webmanifest|apple-touch-icon\\.png|favicon\\.svg).*)",
       "destination": "/index.html"

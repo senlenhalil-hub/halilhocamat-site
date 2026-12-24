@@ -65,6 +65,8 @@ import {
   triggerAutomaticNotificationFromAdmin,
 } from './lib/pwaClient';
 import InstallAppPrompt from './components/pwa/InstallAppPrompt';
+import InstallGuidePage from './components/pwa/InstallGuidePage';
+import PwaStatusBanners from './components/pwa/PwaStatusBanners';
 import NotificationSettingsAndInbox from './components/pwa/NotificationSettingsAndInbox';
 import AdminNotificationCenter from './components/pwa/AdminNotificationCenter';
 import CurriculumProgressMap from './components/CurriculumProgressMap';
@@ -565,15 +567,21 @@ export default function App() {
       .toLowerCase()
       .replace(/\/+$/, '') || '/';
 
-  const detectInitialView = () => {
+  const detectInitialView = (isPop = false) => {
     const path = normalizeRoutePath(window.location.pathname);
     const hash = window.location.hash.toLowerCase();
+    if (path === '/kurulum' || hash === '#kurulum') return 'install';
     if (path === '/link' || path === '/bio' || hash === '#link' || hash === '#bio') return 'bio';
     if (path === '/veli' || hash === '#veli') return 'portal';
+    // Kurulu uygulamadan (standalone) ilk kez ana adresten girildiyse doğrudan giriş ekranını aç
+    if (!isPop && path === '/' && detectDeviceAndPwaState().isStandalone) {
+      return 'portal';
+    }
     return 'home';
   };
 
-  const [view, setView] = useState(detectInitialView);
+  const [view, setView] = useState(() => detectInitialView(false));
+  const [swUpdateAvailable, setSwUpdateAvailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [hasScheduleSnapshot, setHasScheduleSnapshot] = useState(
     () => !isSupabaseConfigured || hasLocalCache('schedule')
@@ -907,10 +915,13 @@ export default function App() {
           handleActionUrlNavigation(data.url);
         }
       },
+      onUpdateAvailable: () => {
+        setSwUpdateAvailable(true);
+      },
     });
 
     const onHashOrPop = (ev) => {
-      setView(detectInitialView());
+      setView(detectInitialView(true));
       setPortalNavTab(ev?.state?.portalTab || 'summary');
     };
     window.addEventListener('hashchange', onHashOrPop);
@@ -948,7 +959,9 @@ export default function App() {
 
   const navigateView = (nextView) => {
     setView(nextView);
-    if (nextView === 'bio') {
+    if (nextView === 'install') {
+      window.history.pushState({}, '', '/kurulum');
+    } else if (nextView === 'bio') {
       window.history.pushState({}, '', '/link');
     } else if (nextView === 'portal') {
       window.history.pushState({}, '', '/veli');
@@ -1383,6 +1396,33 @@ export default function App() {
   );
 
   // =========================================================================
+  // VIEW 0: UYGULAMA KURULUM REHBERİ (/kurulum)
+  // =========================================================================
+  if (view === 'install') {
+    return (
+      <>
+        <PwaStatusBanners updateAvailable={swUpdateAvailable} />
+        {toast && (
+          <div
+            className={`fixed top-5 right-5 z-[85] rounded-2xl px-5 py-3 text-sm font-bold shadow-xl border ${
+              toast.tone === 'error'
+                ? 'bg-rose-600 text-white border-rose-500'
+                : 'bg-slate-900 text-white border-slate-700'
+            }`}
+          >
+            {toast.text}
+          </div>
+        )}
+        <InstallGuidePage
+          onNavigateHome={() => navigateView('home')}
+          onNavigatePortal={() => navigateView('portal')}
+          onNotify={notify}
+        />
+      </>
+    );
+  }
+
+  // =========================================================================
   // VIEW 1: INSTAGRAM BIO (/link)
   // =========================================================================
   if (view === 'bio') {
@@ -1597,9 +1637,13 @@ export default function App() {
             </button>
           </div>
         </div>
+        <PwaStatusBanners updateAvailable={swUpdateAvailable} />
         <InstallAppPrompt
           externalOpenModal={openInstallModal}
           onCloseExternalModal={() => setOpenInstallModal(false)}
+          onOpenPortal={() => navigateView('portal')}
+          onOpenInstallPage={() => navigateView('install')}
+          onCopyToast={notify}
         />
       </div>
     );
@@ -1694,9 +1738,13 @@ export default function App() {
           </div>
         )}
 
+        <PwaStatusBanners updateAvailable={swUpdateAvailable} />
         <InstallAppPrompt
           externalOpenModal={openInstallModal}
           onCloseExternalModal={() => setOpenInstallModal(false)}
+          onOpenPortal={() => navigateView('portal')}
+          onOpenInstallPage={() => navigateView('install')}
+          onCopyToast={notify}
         />
 
         <header className="shrink-0 relative z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 pwa-safe-top">
@@ -1921,20 +1969,61 @@ export default function App() {
                       <div className="text-[11px] font-bold text-slate-500">Son Deneme</div>
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                     {[
-                      ['assignments', '📝 Ödevlerim'],
-                      ['lessons', '📅 Derslerim'],
-                      ['progress', '📈 Gelişimim'],
-                      ['profile', '🔔 Profil & Bildirim'],
-                    ].map(([id, label]) => (
+                      {
+                        label: portalRole === 'student' ? 'Ödevlerim' : 'Ödevler',
+                        sub: `${activeHomeworks.length} aktif ödev`,
+                        icon: '📝',
+                        onClick: () => handlePortalTabChange('assignments'),
+                      },
+                      {
+                        label: 'İşlenen Konular',
+                        sub: `${completedTopics.length} konu tamamlandı`,
+                        icon: '📚',
+                        onClick: () => handlePortalTabChange('lessons'),
+                      },
+                      {
+                        label: 'Yaklaşan Dersler',
+                        sub: `${plannedLessons.length} planlı ders`,
+                        icon: '📅',
+                        onClick: () => handlePortalTabChange('lessons'),
+                      },
+                      {
+                        label: 'Özel Ders Talebi',
+                        sub: 'Müsait saat seç',
+                        icon: '✨',
+                        onClick: () => {
+                          navigateView('home');
+                          setTimeout(() => {
+                            document.getElementById('takvim')?.scrollIntoView({ behavior: 'smooth' });
+                          }, 220);
+                        },
+                      },
+                      {
+                        label: 'Gelişim Takibi',
+                        sub: 'Müfredat & deneme',
+                        icon: '📈',
+                        onClick: () => handlePortalTabChange('progress'),
+                      },
+                      {
+                        label: 'Bildirimler',
+                        sub: 'Uyarılar & ayarlar',
+                        icon: '🔔',
+                        onClick: () => handlePortalTabChange('profile'),
+                      },
+                    ].map((card) => (
                       <button
-                        key={id}
+                        key={card.label}
                         type="button"
-                        onClick={() => handlePortalTabChange(id)}
-                        className="rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-extrabold text-sm py-3.5 shadow-md active:scale-[0.98] transition"
+                        onClick={card.onClick}
+                        className="rounded-2xl bg-white hover:bg-indigo-50/70 border border-slate-200/90 p-3.5 text-left shadow-sm active:scale-[0.98] transition flex flex-col gap-1"
                       >
-                        {label}
+                        <span className="text-xl leading-none">{card.icon}</span>
+                        <span className="text-xs sm:text-sm font-black text-slate-900 mt-1">
+                          {card.label}
+                        </span>
+                        <span className="text-[11px] font-semibold text-slate-500">{card.sub}</span>
                       </button>
                     ))}
                   </div>
@@ -2806,9 +2895,13 @@ export default function App() {
         </div>
       )}
 
+      <PwaStatusBanners updateAvailable={swUpdateAvailable} />
       <InstallAppPrompt
         externalOpenModal={openInstallModal}
         onCloseExternalModal={() => setOpenInstallModal(false)}
+        onOpenPortal={() => navigateView('portal')}
+        onOpenInstallPage={() => navigateView('install')}
+        onCopyToast={notify}
       />
 
       <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 pwa-safe-top">
@@ -2837,7 +2930,7 @@ export default function App() {
             {!isStandaloneApp && (
               <button
                 type="button"
-                onClick={() => setOpenInstallModal(true)}
+                onClick={() => navigateView('install')}
                 className="hidden md:inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-2 text-xs font-extrabold transition"
               >
                 <Smartphone className="w-3.5 h-3.5" />
@@ -2902,6 +2995,54 @@ export default function App() {
               açısıyla, teknolojiden faydalanarak ve yayınevlerinin mobil kütüphaneleriyle her soru tipine eksiksiz
               hazırlık.
             </p>
+
+            {/* İLK EKRAN: HALİL HOCA MATEMATİK UYGULAMASINI YÜKLE ALANI (standalone modda gizli) */}
+            {!isStandaloneApp && (
+              <div className="rounded-3xl bg-gradient-to-br from-indigo-600/35 via-violet-600/25 to-sky-500/25 border border-sky-300/35 p-4 sm:p-5 shadow-2xl space-y-3.5 backdrop-blur-sm">
+                <div className="flex items-start gap-3">
+                  <img
+                    src="/apple-touch-icon.png"
+                    alt="Halil Hoca Matematik"
+                    className="w-12 h-12 rounded-2xl border border-white/25 shadow-md shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <h2 className="text-sm sm:text-base font-black text-white leading-snug">
+                      📲 Halil Hoca Matematik Uygulamasını Yükle
+                    </h2>
+                    <p className="text-xs text-blue-100/90 mt-1 leading-relaxed">
+                      Ödevlerini, derslerini, işlenen konuları ve özel ders taleplerini telefonundan
+                      kolayca takip et.
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setOpenInstallModal('ios')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white hover:bg-blue-50 text-slate-950 font-extrabold px-3.5 py-2.5 text-xs shadow-md transition"
+                  >
+                    <Smartphone className="w-4 h-4 shrink-0" />
+                    <span>iPhone’a Yükle</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpenInstallModal('android')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold px-3.5 py-2.5 text-xs shadow-md transition"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>Android’e Yükle</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateView('install')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-extrabold px-3.5 py-2.5 text-xs transition"
+                  >
+                    <BookOpen className="w-4 h-4 shrink-0" />
+                    <span>Kurulum Rehberi</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap gap-3 pt-1">
               <a

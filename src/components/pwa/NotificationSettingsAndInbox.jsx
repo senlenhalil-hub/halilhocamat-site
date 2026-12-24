@@ -216,7 +216,7 @@ export default function NotificationSettingsAndInbox({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-extrabold text-base sm:text-lg text-slate-900">
-                  Bildirim Ayarları
+                  {isSubscribed ? 'Bildirim Ayarları' : 'Bildirimleri Etkinleştir'}
                 </h3>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
@@ -235,9 +235,7 @@ export default function NotificationSettingsAndInbox({
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                {userRole === 'student'
-                  ? 'Yeni ödev, ders hatırlatması, işlenen konu ve deneme sonuçları telefonuna anında bildirim olarak gelsin.'
-                  : 'Öğrencinize yeni ödev verildiğinde, ders planlandığında ve sınav sonuçları açıklandığında anında telefonunuza bildirim alın.'}
+                Yeni ödevlerden, ders hatırlatmalarından ve duyurulardan haberdar ol.
               </p>
             </div>
           </div>
@@ -252,7 +250,7 @@ export default function NotificationSettingsAndInbox({
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-extrabold px-5 py-3.5 text-sm shadow-md transition"
               >
                 <Bell className="w-4 h-4" />
-                <span>{pushBusy ? 'Etkinleştiriliyor...' : 'Bildirimleri Etkinleştir'}</span>
+                <span>{pushBusy ? 'Etkinleştiriliyor...' : 'Bildirimleri Aç'}</span>
               </button>
             ) : (
               <button
@@ -274,7 +272,7 @@ export default function NotificationSettingsAndInbox({
             <div className="flex items-start gap-3">
               <Smartphone className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
               <div className="text-xs text-blue-950 leading-relaxed">
-                <strong>iPhone Bildirim Kurulumu:</strong> Apple kuralları gereği iPhone kilit ekranı bildirimlerini açmak için önce uygulamayı Safari’den <strong>“Ana Ekrana Ekle”</strong> ile telefonunuza eklemeli ve ana ekrandaki <strong>Halilhocamat</strong> simgesinden açmalısınız.
+                <strong>iPhone Bildirim Kurulumu:</strong> Apple kuralları gereği iPhone kilit ekranı bildirimlerini açmak için önce uygulamayı Safari’den <strong>“Ana Ekrana Ekle”</strong> ile telefonunuza eklemeli ve ana ekrandaki <strong>Halil Hoca Matematik</strong> simgesinden açmalısınız.
               </div>
             </div>
             {typeof onOpenInstallGuide === 'function' && (

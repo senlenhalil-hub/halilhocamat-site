@@ -7,7 +7,7 @@
  *   öğrenci/veli kişisel verileri KESİNLİKLE cache içine kaydedilmez.
  * ============================================================================ */
 
-const STATIC_CACHE = 'halilhocamat-static-v20';
+const STATIC_CACHE = 'halilhocamat-static-v21';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
@@ -28,18 +28,36 @@ self.addEventListener('install', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) =>
-        Promise.all(
+      .then((keys) => {
+        const hadOlderCache = keys.some((k) => k.startsWith('halilhocamat-') && k !== STATIC_CACHE);
+        return Promise.all(
           keys
             .filter((key) => key.startsWith('halilhocamat-') && key !== STATIC_CACHE)
             .map((key) => caches.delete(key))
-        )
-      )
-      .then(() => self.clients.claim())
+        ).then(() => hadOlderCache);
+      })
+      .then(async (hadOlderCache) => {
+        await self.clients.claim();
+        if (hadOlderCache) {
+          const windowClients = await self.clients.matchAll({
+            type: 'window',
+            includeUncontrolled: true,
+          });
+          for (const client of windowClients) {
+            client.postMessage({ type: 'HALILHOCAMAT_SW_UPDATED', version: STATIC_CACHE });
+          }
+        }
+      })
   );
 });
 
@@ -96,7 +114,7 @@ self.addEventListener('fetch', (event) => {
             (await caches.match('/index.html')) || (await caches.match('/'));
           if (cached) return cached;
           return new Response(
-            '<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Halilhocamat — Çevrimdışı</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}.card{max-width:380px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:24px;padding:28px}button{margin-top:16px;background:#10b981;color:#020617;border:0;border-radius:14px;padding:12px 20px;font-weight:800;cursor:pointer}</style></head><body><div class="card"><h2>İnternet Bağlantısı Yok</h2><p>Halilhocamat verilerinize ulaşmak için lütfen internet bağlantınızı kontrol edip tekrar deneyin.</p><button onclick="location.reload()">Tekrar Dene</button></div></body></html>',
+            '<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Halil Hoca Matematik — Çevrimdışı</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#0b1230;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}.card{max-width:380px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:24px;padding:28px}button{margin-top:16px;background:#10b981;color:#020617;border:0;border-radius:14px;padding:12px 20px;font-weight:800;cursor:pointer}</style></head><body><div class="card"><h2>İnternet Bağlantısı Yok</h2><p>Halil Hoca Matematik verilerinize ulaşmak için lütfen internet bağlantınızı kontrol edip tekrar deneyin.</p><button onclick="location.reload()">Tekrar Dene</button></div></body></html>',
             { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
           );
         })
