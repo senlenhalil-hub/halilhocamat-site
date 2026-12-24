@@ -684,6 +684,7 @@ export default function App() {
   const [newStudentForm, setNewStudentForm] = useState({ code: '', name: '', grade: '', target: '' });
   const [newTopicTitle, setNewTopicTitle] = useState('');
   const [studentModule, setStudentModule] = useState(null);
+  const [xpRefreshKey, setXpRefreshKey] = useState(0);
   const [newTopicDate, setNewTopicDate] = useState('');
   const [newHwTitle, setNewHwTitle] = useState('');
 
@@ -939,8 +940,15 @@ export default function App() {
   );
 
   const activeStudent = useMemo(
-    () => students.find((s) => s.code.toUpperCase() === activeStudentCode.toUpperCase()) || null,
-    [students, activeStudentCode]
+    () => {
+      // Doğrulanmış portal oturumu yoksa öğrenci verisi gösterilmez.
+      const sessionCode = String(portalSession?.user?.studentCode || '').toUpperCase();
+      if (!portalSession?.token || !sessionCode || sessionCode !== String(activeStudentCode || '').toUpperCase()) {
+        return null;
+      }
+      return students.find((s) => s.code.toUpperCase() === sessionCode) || null;
+    },
+    [students, activeStudentCode, portalSession]
   );
 
   const editingStudent = useMemo(
@@ -1030,6 +1038,8 @@ export default function App() {
       setPushRefreshTick((t) => t + 1);
     } catch {
       setPortalSession(null);
+      setActiveStudentCode('');
+      setPortalError('Giriş doğrulanamadı. Kodu kontrol edip tekrar deneyin.');
     } finally {
       setPortalAuthLoading(false);
     }
@@ -2556,7 +2566,13 @@ export default function App() {
 
               {portalNavTab === 'progress' && (
               <>
-              <LevelProgressCard token={portalSession?.token} studentName={activeStudent?.name} />
+              {portalSession?.token && activeStudent && (
+                <LevelProgressCard
+                  token={portalSession.token}
+                  studentName={activeStudent.name}
+                  variant={portalRole === 'parent' ? 'parent' : 'student'}
+                />
+              )}
               {/* 4. SINAV & DENEME GELİŞİM ANALİZİ VE FİLTRELİ KONU TAKİBİ */}
               <div id="portal-gelisim" className="scroll-mt-20 grid lg:grid-cols-12 gap-5">
                 <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
@@ -5398,7 +5414,24 @@ export default function App() {
 </>
                               )}
 {studentModule === 'xp' && (
-<TeacherXpAwardForm adminToken={adminSession?.token} studentCode={editingStudent.code} />
+{adminSession?.token ? (
+<div className="space-y-3">
+<LevelProgressCard
+  token={adminSession.token}
+  studentCode={editingStudent.code}
+  studentName={editingStudent.name}
+  variant="teacher"
+  refreshKey={xpRefreshKey}
+/>
+<TeacherXpAwardForm
+  adminToken={adminSession.token}
+  studentCode={editingStudent.code}
+  onSaved={() => setXpRefreshKey((k) => k + 1)}
+/>
+</div>
+) : (
+<p className="text-xs text-rose-600 font-bold">XP vermek için doğrulanmış yönetici oturumu gerekli.</p>
+)}
 )}
 </div>
 </div>

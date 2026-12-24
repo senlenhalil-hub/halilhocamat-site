@@ -14,6 +14,7 @@ import {
 } from '../server/dataStore.js';
 import { extractSessionFromReq } from '../server/authToken.js';
 import { dispatchNotification } from '../server/pushEngine.js';
+import { awardXpOnce } from '../server/xpAwards.js';
 import {
   checkRateLimit,
   getClientIp,
@@ -540,7 +541,18 @@ export default async function handler(req, res) {
           clientHints,
         });
 
-        return sendJson(res, 200, { ok: true, parentRes });
+        const xpRes = isDone
+          ? await awardXpOnce({
+              teacherId: session.teacherId,
+              studentCode,
+              kind: 'homework',
+              sourceId: hwId,
+              reason: `Ödev tamamlandı: ${hwTitle}`,
+              createdBy: session.userId,
+            })
+          : null;
+
+        return sendJson(res, 200, { ok: true, parentRes, xpRes });
       }
 
       if (eventType === 'new_topic') {
@@ -586,7 +598,18 @@ export default async function handler(req, res) {
           clientHints,
         });
 
-        return sendJson(res, 200, { ok: true, parentRes, studentRes });
+        const xpRes = isTaught
+          ? await awardXpOnce({
+              teacherId: session.teacherId,
+              studentCode,
+              kind: 'topic',
+              sourceId: topicId,
+              reason: `Konu işlendi: ${topicTitle}`,
+              createdBy: session.userId,
+            })
+          : null;
+
+        return sendJson(res, 200, { ok: true, parentRes, studentRes, xpRes });
       }
 
       if (eventType === 'parent_lesson_summary') {
