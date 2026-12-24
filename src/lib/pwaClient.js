@@ -111,6 +111,7 @@ export function detectDeviceAndPwaState() {
   else if (/Line\//i.test(ua)) inAppName = 'Line';
   const isInAppBrowser = Boolean(inAppName);
 
+  const isCriOS = /CriOS/i.test(ua);
   const isChrome = /Chrome|CriOS/i.test(ua) && !/Edg|OPR|SamsungBrowser/i.test(ua);
   const isSafari =
     /Safari/i.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua) && !isInAppBrowser;
@@ -144,6 +145,7 @@ export function detectDeviceAndPwaState() {
     iosMajorMinor,
     isAndroid,
     isDesktop,
+    isCriOS,
     isSafari,
     isChrome,
     isWhatsAppBrowser,

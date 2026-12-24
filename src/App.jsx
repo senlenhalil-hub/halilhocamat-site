@@ -745,6 +745,59 @@ export default function App() {
   const [isStandaloneApp, setIsStandaloneApp] = useState(
     () => detectDeviceAndPwaState().isStandalone
   );
+  const [deviceInfo, setDeviceInfo] = useState(() => detectDeviceAndPwaState());
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+
+  useEffect(() => {
+    setDeviceInfo(detectDeviceAndPwaState());
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    const onInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setIsStandaloneApp(true);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const triggerNativeInstallPrompt = async () => {
+    if (!deferredInstallPrompt) return false;
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice.catch(() => ({ outcome: 'dismissed' }));
+    if (choice?.outcome === 'accepted') {
+      setDeferredInstallPrompt(null);
+      return true;
+    }
+    return false;
+  };
+
+  const handleSmartInstallClick = async () => {
+    const d = detectDeviceAndPwaState();
+    setDeviceInfo(d);
+    if (d.isAndroid) {
+      if (deferredInstallPrompt) {
+        await triggerNativeInstallPrompt();
+        return;
+      }
+      setOpenInstallModal('android');
+      return;
+    }
+    if (d.isIOS) {
+      setOpenInstallModal('ios');
+      return;
+    }
+    if (deferredInstallPrompt) {
+      await triggerNativeInstallPrompt();
+      return;
+    }
+    setOpenInstallModal('ios');
+  };
 
   // Weekly Calendar UI states
   const todayTurkishDay = useMemo(() => getTodayTurkishDayName(), []);
@@ -3414,6 +3467,8 @@ export default function App() {
         onOpenPortal={() => navigateView('portal')}
         onOpenInstallPage={() => navigateView('install')}
         onCopyToast={notify}
+        deferredPromptExternal={deferredInstallPrompt}
+        onTriggerNativeInstallExternal={triggerNativeInstallPrompt}
       />
 
       {/* SABİT ÜST BAR (HEADER) */}
@@ -3624,7 +3679,7 @@ export default function App() {
                 </button>
               </div>
 
-              {/* Tek Sade Kurulum Şeridi (Kurulu uygulamada gizli) */}
+              {/* Tek Sade Kurulum Kartı (Cihaza göre otomatik buton; standalone modda tamamen gizli) */}
               {!isStandaloneApp && (
                 <div className="rounded-2xl bg-gradient-to-r from-[#0b1230] via-indigo-950 to-slate-900 text-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md border border-indigo-400/20">
                   <div className="flex items-center gap-3 min-w-0">
@@ -3638,22 +3693,43 @@ export default function App() {
                         📲 Halil Hoca Matematik Uygulamasını Yükle
                       </div>
                       <div className="text-[11px] text-blue-200 truncate">
-                        iPhone ve Android’e ekle, bildirimleri kaçırma
+                        {deviceInfo.isAndroid
+                          ? 'Android telefonuna tek dokunuşla ekle, bildirimleri kaçırma'
+                          : deviceInfo.isIOS
+                            ? 'iPhone ana ekranına ekle, uygulama gibi kullan'
+                            : 'iPhone ve Android’e ekle, bildirimleri kaçırma'}
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setOpenInstallModal(true)}
-                      className="rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold px-3.5 py-2 text-xs active:scale-[0.97] transition"
+                      onClick={handleSmartInstallClick}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold px-3.5 py-2 text-xs shadow-sm active:scale-[0.97] transition"
                     >
-                      Hemen Yükle
+                      {deviceInfo.isAndroid ? (
+                        <>
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          <span>Android’e Ekle</span>
+                        </>
+                      ) : deviceInfo.isIOS ? (
+                        <>
+                          <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                          <span>iPhone’a Ekle</span>
+                        </>
+                      ) : (
+                        <>
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          <span>Uygulamayı Yükle</span>
+                        </>
+                      )}
                     </button>
                     <button
                       type="button"
-                      onClick={() => navigateView('install')}
-                      className="rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold px-3 py-2 text-xs active:scale-[0.97] transition"
+                      onClick={() =>
+                        setOpenInstallModal(deviceInfo.isAndroid ? 'android' : 'ios')
+                      }
+                      className="rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold px-3 py-2 text-xs active:scale-[0.97] transition"
                     >
                       Rehber
                     </button>
