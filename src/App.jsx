@@ -1728,7 +1728,7 @@ export default function App() {
         </header>
 
         <main id="portal-scroll" className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
-          <div className="max-w-4xl mx-auto px-3.5 sm:px-4 py-5 space-y-5 sm:space-y-6">
+          <div key={activeStudent ? portalNavTab : 'login'} className="hh-tab-anim max-w-4xl mx-auto px-3.5 sm:px-4 py-5 space-y-5 sm:space-y-6">
           {!activeStudent ? (
             <div className="rounded-3xl bg-white border border-slate-200/90 shadow-lg overflow-hidden">
               <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 text-white p-6 sm:p-8">
@@ -4595,8 +4595,8 @@ export default function App() {
                               </div>
 
 {studentModule && (
-<div className="fixed inset-0 z-[70] bg-slate-950/60 flex items-end sm:items-center justify-center" onClick={() => setStudentModule(null)}>
-<div className="w-full sm:max-w-3xl max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl sm:rounded-3xl bg-white p-4 space-y-3 pwa-safe-bottom" onClick={(e) => e.stopPropagation()}>
+<div className="hh-fade-anim fixed inset-0 z-[70] bg-slate-950/60 flex items-end sm:items-center justify-center" onClick={() => setStudentModule(null)}>
+<div className="hh-sheet-anim w-full sm:max-w-3xl max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl sm:rounded-3xl bg-white p-4 space-y-3 pwa-safe-bottom" onClick={(e) => e.stopPropagation()}>
 <div className="sticky -top-4 -mx-4 -mt-4 px-4 py-3 bg-white/95 backdrop-blur border-b border-slate-200 flex items-center justify-between z-10">
 <div className="text-sm font-black text-slate-900">{editingStudent.name} · {({odev: 'Ödev Ver',konu: 'İşlenen Konu',ders: 'Yapılan Ders',mufredat: 'Müfredat',planla: 'Ders Planla',deneme: 'Deneme / Grafik',xp: 'XP Ver'})[studentModule]}</div>
 <button type="button" onClick={() => setStudentModule(null)} className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-extrabold text-slate-700">Kapat ✕</button>
