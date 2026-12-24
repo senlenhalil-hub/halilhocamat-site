@@ -3576,180 +3576,278 @@ export default function App() {
         <div key={homeTab} className="hh-tab-anim">
           {/* SEKME 1: ANA SAYFA (KEŞFET) */}
           {homeTab === 'kesfet' && (
-            <div className="max-w-5xl mx-auto px-4 py-5 sm:py-8 space-y-5">
-              {/* Kompakt Hero Karşılama Kartı */}
-              <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0b1230] via-[#131c47] to-[#1e1b4b] text-white p-5 sm:p-7 shadow-xl border border-white/10">
+            <div className="max-w-5xl mx-auto px-4 py-4 sm:py-7 space-y-4 sm:space-y-5">
+              {/* 1. VİTRİN HERO: AÇILIR AÇILMAZ MATEMATİK ÖZEL DERSİ KİMLİĞİ */}
+              <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#070d26] via-[#101942] to-[#1e1b4b] text-white p-5 sm:p-7 shadow-2xl border border-indigo-400/20">
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 overflow-hidden select-none"
                 >
-                  <div className="absolute -top-12 -right-12 w-48 h-48 rounded-full bg-blue-500/20 blur-2xl" />
-                  <div className="absolute -bottom-16 -left-10 w-52 h-52 rounded-full bg-violet-500/20 blur-2xl" />
-                  <span className="absolute top-3 right-6 font-serif font-black text-5xl text-white/[0.08]">π</span>
-                  <span className="absolute bottom-2 right-28 font-serif font-black text-4xl text-sky-300/[0.09]">∑</span>
-                  <span className="absolute top-12 right-1/3 font-serif font-black text-3xl text-emerald-300/[0.08]">√x</span>
-                  <span className="absolute -bottom-2 left-1/3 font-serif font-black text-5xl text-violet-300/[0.07]">∫</span>
-                  <span className="absolute top-4 left-1/2 font-mono font-bold text-[11px] text-sky-200/[0.12] hidden sm:inline">
-                    a² + b² = c²
-                  </span>
+                  <div className="hh-hero-grid absolute inset-0 opacity-75" />
+                  <div className="absolute -top-16 -right-14 w-56 h-56 rounded-full bg-blue-500/25 blur-3xl" />
+                  <div className="absolute -bottom-16 -left-12 w-56 h-56 rounded-full bg-violet-500/25 blur-3xl" />
+                  <span className="absolute bottom-2 left-1/3 font-serif font-black text-5xl text-violet-300/[0.08]">∫</span>
+                  <span className="absolute top-3 left-1/2 font-serif font-black text-3xl text-emerald-300/[0.09]">√x</span>
                 </div>
-                <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
-                  <div className="space-y-3.5 max-w-xl">
-                    <button
-                      type="button"
-                      onClick={() => selectHomeTab('takvim')}
-                      className="inline-flex items-center gap-2 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 px-3.5 py-1.5 text-xs font-extrabold text-emerald-300 active:scale-[0.97] transition"
-                    >
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                      <span>
-                        {hasScheduleSnapshot
-                          ? `Bu Hafta ${availableSlotCount} Müsait Saat — İncele`
-                          : 'Canlı Müsait Saatleri İncele'}
-                      </span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
 
-                    <h1 className="text-2xl sm:text-4xl font-black tracking-tight leading-[1.15]">
+                <div className="relative z-10 grid md:grid-cols-12 gap-5 items-center">
+                  {/* Sol: Net Mesaj + Doğrudan Aksiyonlar */}
+                  <div className="md:col-span-7 space-y-3.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/25 border border-indigo-300/35 px-3 py-1 text-[11px] font-black tracking-wide text-indigo-100">
+                        <span>📐</span>
+                        <span>BİREBİR MATEMATİK & GEOMETRİ ÖZEL DERSİ</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => selectHomeTab('takvim')}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 px-3 py-1 text-[11px] font-extrabold text-emerald-300 active:scale-[0.97] transition"
+                      >
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                        <span>
+                          {hasScheduleSnapshot
+                            ? `${availableSlotCount} Müsait Saat`
+                            : 'Canlı Takvim'}
+                        </span>
+                      </button>
+                    </div>
+
+                    <h1 className="text-2xl sm:text-4xl font-black tracking-tight leading-[1.12]">
                       Benimle tanış,{' '}
-                      <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-300 to-emerald-300">
+                      <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-cyan-200 to-emerald-300">
                         matematikle yeniden tanış!
                       </span>
                     </h1>
-                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                      3–12. Sınıflar için tablet & mobil kütüphane destekli birebir{' '}
-                      <strong>Matematik & Geometri</strong> özel dersleri.
+
+                    <p className="text-xs sm:text-sm text-slate-200/90 leading-relaxed max-w-xl">
+                      <strong>3–12. Sınıflar (LGS · TYT · AYT)</strong> için tablet & mobil kütüphane destekli,
+                      ezberletmeyen birebir özel dersler ve anlık veli gelişim takibi.
                     </p>
+
+                    <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => selectHomeTab('takvim')}
+                        className="inline-flex items-center gap-2 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black px-4 py-2.5 text-xs sm:text-sm shadow-lg shadow-emerald-500/20 active:scale-[0.97] transition"
+                      >
+                        <Calendar className="w-4 h-4" />
+                        <span>Müsait Saatleri Gör</span>
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectHomeTab('analiz')}
+                        className="inline-flex items-center gap-2 rounded-2xl bg-white/12 hover:bg-white/20 border border-white/20 text-white font-extrabold px-4 py-2.5 text-xs sm:text-sm active:scale-[0.97] transition"
+                      >
+                        <Compass className="w-4 h-4 text-sky-300" />
+                        <span>Program Analizi</span>
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-3 rounded-2xl bg-white/10 border border-white/15 p-3.5 shrink-0">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-500 to-emerald-400 p-0.5 shrink-0">
-                      {settings.profilePhotoUrl ? (
-                        <img
-                          src={settings.profilePhotoUrl}
-                          alt={displayTeacherName}
-                          className="w-full h-full rounded-[14px] object-cover bg-slate-900"
+                  {/* Sağ: Matematiksel Koordinat Grafiği + Eğitmen Kartı */}
+                  <div className="md:col-span-5 space-y-2.5">
+                    <div className="relative overflow-hidden rounded-2xl bg-slate-950/60 border border-sky-400/25 p-3.5 backdrop-blur-md">
+                      <div className="flex items-center justify-between text-[10.5px] font-bold text-sky-200 mb-2">
+                        <span className="font-mono text-emerald-300">f(x) = x² · a²+b²=c²</span>
+                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-white">
+                          LGS · TYT · AYT
+                        </span>
+                      </div>
+
+                      <svg
+                        viewBox="0 0 280 110"
+                        className="w-full h-24 sm:h-28 overflow-visible"
+                        aria-hidden="true"
+                      >
+                        {/* Koordinat eksenleri */}
+                        <line x1="16" y1="88" x2="264" y2="88" stroke="rgba(148,163,184,0.35)" strokeWidth="1.2" />
+                        <line x1="78" y1="10" x2="78" y2="100" stroke="rgba(148,163,184,0.35)" strokeWidth="1.2" />
+                        {/* Parabol eğrisi */}
+                        <path
+                          d="M24 22 Q78 130 132 22"
+                          fill="none"
+                          stroke="#38bdf8"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
                         />
-                      ) : (
-                        <div className="w-full h-full rounded-[14px] bg-slate-900 flex items-center justify-center text-base font-black">
-                          HŞ
+                        <circle cx="78" cy="76" r="4" fill="#34d399" />
+                        {/* Dik üçgen */}
+                        <path
+                          d="M168 88 L168 30 L246 88 Z"
+                          fill="rgba(139,92,246,0.18)"
+                          stroke="#a78bfa"
+                          strokeWidth="2"
+                          strokeLinejoin="round"
+                        />
+                        <rect x="168" y="76" width="12" height="12" fill="none" stroke="#a78bfa" strokeWidth="1.5" />
+                        {/* Formül etiketleri */}
+                        <text x="114" y="20" fill="#7dd3fc" fontSize="11" fontFamily="monospace" fontWeight="700">y = x²</text>
+                        <text x="208" y="54" fill="#ddd6fe" fontSize="11" fontFamily="monospace" fontWeight="700">c</text>
+                        <text x="155" y="62" fill="#ddd6fe" fontSize="10" fontFamily="monospace" fontWeight="700">a</text>
+                        <text x="202" y="102" fill="#ddd6fe" fontSize="10" fontFamily="monospace" fontWeight="700">b</text>
+                      </svg>
+
+                      {/* Eğitmen Kimlik Şeridi */}
+                      <div className="mt-2 pt-2.5 border-t border-white/10 flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-500 to-emerald-400 p-0.5 shrink-0 hh-float-slow">
+                          {settings.profilePhotoUrl ? (
+                            <img
+                              src={settings.profilePhotoUrl}
+                              alt={displayTeacherName}
+                              className="w-full h-full rounded-[10px] object-cover bg-slate-900"
+                            />
+                          ) : (
+                            <div className="w-full h-full rounded-[10px] bg-slate-900 flex items-center justify-center text-xs font-black">
+                              HŞ
+                            </div>
+                          )}
                         </div>
-                      )}
+                        <div className="min-w-0 text-xs">
+                          <div className="font-extrabold text-white truncate">{displayTeacherName}</div>
+                          <div className="text-[11px] text-sky-200 truncate">{displayCity}</div>
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-xs">
-                      <div className="font-extrabold text-white text-sm">{displayTeacherName}</div>
-                      <div className="text-blue-200">{displaySubtitle}</div>
-                      <div className="text-slate-300 mt-0.5">{displayCity}</div>
-                    </div>
+                  </div>
+                </div>
+
+                {/* Alt Güven / Özellik Şeridi */}
+                <div className="relative z-10 mt-4 pt-3.5 border-t border-white/10 grid grid-cols-3 gap-2 text-[10.5px] sm:text-xs font-bold text-slate-200">
+                  <div className="flex items-center gap-1.5 truncate">
+                    <Tablet className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                    <span className="truncate">Tablet Kütüphane</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 truncate">
+                    <TrendingUp className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                    <span className="truncate">Ödev & Gelişim Takibi</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 truncate">
+                    <ShieldCheck className="w-3.5 h-3.5 text-violet-300 shrink-0" />
+                    <span className="truncate">Birebir İlgili Anlatım</span>
                   </div>
                 </div>
               </section>
 
-              {/* Hızlı Aksiyon Kartları: Program Analizi + Veli/Öğrenci Girişi */}
-              <div className="grid sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => selectHomeTab('analiz')}
-                  className="rounded-3xl bg-white hover:border-blue-300 border border-slate-200 p-4 sm:p-5 text-left shadow-sm flex items-center justify-between gap-3 active:scale-[0.98] transition"
-                >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-11 h-11 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
-                      <Compass className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-extrabold text-sm sm:text-base text-slate-900">
-                        Hangi Program Uygun?
-                      </div>
-                      <div className="text-xs text-slate-500 mt-0.5">
-                        4 adımda kişiye özel çalışma planı çıkar
-                      </div>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
-                </button>
-
+              {/* 2. 4'LÜ HIZLI ERİŞİM KARTLARI (BENTO GRID) */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => navigateView('portal')}
-                  className="rounded-3xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white p-4 sm:p-5 text-left shadow-md flex items-center justify-between gap-3 active:scale-[0.98] transition"
+                  className="rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-600 text-white p-3.5 sm:p-4 text-left shadow-md flex flex-col justify-between gap-2 active:scale-[0.97] transition"
                 >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
-                      <UserCheck className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-extrabold text-sm sm:text-base">
-                        Veli / Öğrenci Girişi
-                      </div>
-                      <div className="text-xs text-blue-100 mt-0.5">
-                        Ödev, ders geçmişi, hata defteri & sınav takibi
-                      </div>
-                    </div>
+                  <div className="flex items-center justify-between">
+                    <span className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
+                      <UserCheck className="w-4 h-4" />
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-white/75" />
                   </div>
-                  <ChevronRight className="w-5 h-5 text-white/80 shrink-0" />
+                  <div>
+                    <div className="font-black text-xs sm:text-sm">Veli / Öğrenci</div>
+                    <div className="text-[11px] text-blue-100 mt-0.5">Ödev, hata defteri & XP</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => selectHomeTab('takvim')}
+                  className="rounded-2xl bg-white hover:border-emerald-300 border border-slate-200 p-3.5 sm:p-4 text-left shadow-sm flex flex-col justify-between gap-2 active:scale-[0.97] transition"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                      <Calendar className="w-4 h-4" />
+                    </span>
+                    <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-black text-emerald-700">
+                      {hasScheduleSnapshot ? `${availableSlotCount} Açık` : 'Canlı'}
+                    </span>
+                  </div>
+                  <div>
+                    <div className="font-black text-xs sm:text-sm text-slate-900">Müsait Takvim</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">Saat seç, hızlı talep gönder</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => selectHomeTab('analiz')}
+                  className="rounded-2xl bg-white hover:border-indigo-300 border border-slate-200 p-3.5 sm:p-4 text-left shadow-sm flex flex-col justify-between gap-2 active:scale-[0.97] transition"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center">
+                      <Compass className="w-4 h-4" />
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  </div>
+                  <div>
+                    <div className="font-black text-xs sm:text-sm text-slate-900">Program Analizi</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">4 adımda çalışma planı</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => selectHomeTab('kaynaklar')}
+                  className="rounded-2xl bg-white hover:border-amber-300 border border-slate-200 p-3.5 sm:p-4 text-left shadow-sm flex flex-col justify-between gap-2 active:scale-[0.97] transition"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+                      <BookOpen className="w-4 h-4" />
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  </div>
+                  <div>
+                    <div className="font-black text-xs sm:text-sm text-slate-900">PDF & Kesitler</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">Çözüm videoları & notlar</div>
+                  </div>
                 </button>
               </div>
 
-              {/* Tek Sade Kurulum Kartı (Cihaza göre otomatik buton; standalone modda tamamen gizli) */}
-              {!isStandaloneApp && (
-                <div className="rounded-2xl bg-gradient-to-r from-[#0b1230] via-indigo-950 to-slate-900 text-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md border border-indigo-400/20">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <img
-                      src="/apple-touch-icon.png"
-                      alt="Halil Hoca Matematik"
-                      className="w-10 h-10 rounded-xl border border-white/20 shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-extrabold">
-                        📲 Halil Hoca Matematik Uygulamasını Yükle
-                      </div>
-                      <div className="text-[11px] text-blue-200 truncate">
-                        {deviceInfo.isAndroid
-                          ? 'Android telefonuna tek dokunuşla ekle, bildirimleri kaçırma'
-                          : deviceInfo.isIOS
-                            ? 'iPhone ana ekranına ekle, uygulama gibi kullan'
-                            : 'iPhone ve Android’e ekle, bildirimleri kaçırma'}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={handleSmartInstallClick}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold px-3.5 py-2 text-xs shadow-sm active:scale-[0.97] transition"
-                    >
-                      {deviceInfo.isAndroid ? (
-                        <>
-                          <Download className="w-3.5 h-3.5 shrink-0" />
-                          <span>Android’e Ekle</span>
-                        </>
-                      ) : deviceInfo.isIOS ? (
-                        <>
-                          <Smartphone className="w-3.5 h-3.5 shrink-0" />
-                          <span>iPhone’a Ekle</span>
-                        </>
-                      ) : (
-                        <>
-                          <Download className="w-3.5 h-3.5 shrink-0" />
-                          <span>Uygulamayı Yükle</span>
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenInstallModal(deviceInfo.isAndroid ? 'android' : 'ios')
-                      }
-                      className="rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold px-3 py-2 text-xs active:scale-[0.97] transition"
-                    >
-                      Rehber
-                    </button>
-                  </div>
-                </div>
-              )}
+              {/* 3. GÜNÜN MATEMATİK SORUSU — HEMEN ÜST BÖLÜMDE ETKİLEŞİM */}
+              <DailyMathChallenge />
 
-              {/* Günün Motivasyon Sözü (+ Söz Yaz) */}
+              {/* 4. HIZLI DERS KESİTLERİ */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+                    🎬 Derslerden Hızlı Kesitler
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => selectHomeTab('kaynaklar', { resourcesSubTab: 'kesitler' })}
+                    className="text-xs font-extrabold text-blue-600 hover:underline"
+                  >
+                    Tümünü Gör →
+                  </button>
+                </div>
+                <div className="flex gap-3 overflow-x-auto pb-2 snap-x md:grid md:grid-cols-2 md:overflow-visible md:pb-0">
+                  {videos.map((v) => (
+                    <a
+                      key={v.id}
+                      href={v.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="snap-start shrink-0 w-64 md:w-auto relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-[#111936] to-indigo-950 text-white p-4 border border-indigo-400/20 hover:border-sky-400/60 shadow-sm flex flex-col justify-between gap-3 active:scale-[0.98] transition"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="rounded-full bg-pink-500/20 border border-pink-400/30 text-pink-200 px-2.5 py-0.5 text-[10px] font-extrabold">
+                          {v.tag || 'Reels'}
+                        </span>
+                        <span className="w-7 h-7 rounded-full bg-emerald-400/20 border border-emerald-400/40 flex items-center justify-center">
+                          <Play className="w-3.5 h-3.5 text-emerald-300 fill-emerald-300" />
+                        </span>
+                      </div>
+                      <div>
+                        <div className="font-extrabold text-sm leading-snug line-clamp-2">{v.title}</div>
+                        <div className="text-[11px] text-slate-300 mt-1 line-clamp-1">{v.subtitle}</div>
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              </div>
+
+              {/* 5. GÜNÜN MOTİVASYON SÖZÜ (+ Söz Yaz) */}
               {quotes.length > 0 && (
-                <div className="rounded-3xl bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900 text-white p-5 shadow-md space-y-3">
+                <div className="rounded-3xl bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900 text-white p-4 sm:p-5 shadow-md space-y-3 border border-white/10">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div className="space-y-1.5 min-w-0">
                       <div className="inline-flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-blue-200">
@@ -3806,46 +3904,63 @@ export default function App() {
                 </div>
               )}
 
-              {/* Günün Matematik Sorusu (İnteraktif Mini Meydan Okuma) */}
-              <DailyMathChallenge />
-
-              {/* Hızlı Ders Kesitleri Yatay Kaydırmalı Önizleme */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
-                    🎬 Hızlı Ders Kesitleri
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => selectHomeTab('kaynaklar', { resourcesSubTab: 'kesitler' })}
-                    className="text-xs font-extrabold text-blue-600 hover:underline"
-                  >
-                    Tümünü Gör →
-                  </button>
-                </div>
-                <div className="flex gap-3 overflow-x-auto pb-2 snap-x md:grid md:grid-cols-2 md:overflow-visible md:pb-0">
-                  {videos.map((v) => (
-                    <a
-                      key={v.id}
-                      href={v.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="snap-start shrink-0 w-64 md:w-auto rounded-2xl bg-slate-900 text-white p-4 border border-slate-800 hover:border-blue-500 shadow-sm flex flex-col justify-between gap-3 active:scale-[0.98] transition"
+              {/* 6. AKILLI UYGULAMA YÜKLEME KARTI (Standalone modda otomatik gizli) */}
+              {!isStandaloneApp && (
+                <div className="rounded-2xl bg-gradient-to-r from-[#0b1230] via-indigo-950 to-slate-900 text-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md border border-indigo-400/20">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src="/apple-touch-icon.png"
+                      alt="Halil Hoca Matematik"
+                      className="w-10 h-10 rounded-xl border border-white/20 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-extrabold">
+                        📲 Halil Hoca Matematik Uygulamasını Yükle
+                      </div>
+                      <div className="text-[11px] text-blue-200 truncate">
+                        {deviceInfo.isAndroid
+                          ? 'Android telefonuna tek dokunuşla ekle, bildirimleri kaçırma'
+                          : deviceInfo.isIOS
+                            ? 'iPhone ana ekranına ekle, uygulama gibi kullan'
+                            : 'iPhone ve Android’e ekle, bildirimleri kaçırma'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleSmartInstallClick}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold px-3.5 py-2 text-xs shadow-sm active:scale-[0.97] transition"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-full bg-pink-500/20 text-pink-300 px-2.5 py-0.5 text-[10px] font-extrabold">
-                          {v.tag || 'Reels'}
-                        </span>
-                        <Play className="w-4 h-4 text-emerald-400" />
-                      </div>
-                      <div>
-                        <div className="font-extrabold text-sm leading-snug line-clamp-2">{v.title}</div>
-                        <div className="text-[11px] text-slate-400 mt-1 line-clamp-1">{v.subtitle}</div>
-                      </div>
-                    </a>
-                  ))}
+                      {deviceInfo.isAndroid ? (
+                        <>
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          <span>Android’e Ekle</span>
+                        </>
+                      ) : deviceInfo.isIOS ? (
+                        <>
+                          <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                          <span>iPhone’a Ekle</span>
+                        </>
+                      ) : (
+                        <>
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          <span>Uygulamayı Yükle</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenInstallModal(deviceInfo.isAndroid ? 'android' : 'ios')
+                      }
+                      className="rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold px-3 py-2 text-xs active:scale-[0.97] transition"
+                    >
+                      Rehber
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
 

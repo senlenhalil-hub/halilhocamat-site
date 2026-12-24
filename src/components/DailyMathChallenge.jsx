@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Flame, Lightbulb, RefreshCw, Sparkles, XCircle } from 'lucide-react';
+import { CheckCircle2, Flame, Lightbulb, RefreshCw, Trophy, XCircle } from 'lucide-react';
 
 const MATH_CHALLENGES = [
   {
@@ -74,6 +74,24 @@ const MATH_CHALLENGES = [
     correctIndex: 0,
     hint: 'x yerine 4 yazılır: f(4) = 3 · 4 - 5 = 12 - 5 = 7.',
   },
+  {
+    id: 'q9',
+    level: 'Geometri',
+    topic: 'Üçgende Açılar',
+    question: 'Bir ikizkenar üçgenin tepe açısı 40° ise taban açılarından biri kaç derecedir?',
+    options: ['50°', '60°', '70°', '80°'],
+    correctIndex: 2,
+    hint: '(180° - 40°) ÷ 2 = 140° ÷ 2 = 70°.',
+  },
+  {
+    id: 'q10',
+    level: 'AYT Tarzı',
+    topic: 'Logaritma',
+    question: 'log₂(32) ifadesinin değeri kaçtır?',
+    options: ['4', '5', '6', '16'],
+    correctIndex: 1,
+    hint: '32 = 2⁵ olduğundan log₂(2⁵) = 5 bulunur.',
+  },
 ];
 
 const STORAGE_KEY = 'hh_daily_quiz_v1';
@@ -137,26 +155,44 @@ export default function DailyMathChallenge() {
   };
 
   return (
-    <section className="rounded-3xl bg-white border border-slate-200/90 p-5 shadow-sm space-y-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white flex items-center justify-center shadow-sm">
-            <Sparkles className="w-4 h-4" />
+    <section className="relative overflow-hidden rounded-3xl bg-white border-2 border-indigo-200/80 p-4 sm:p-5 shadow-md space-y-3.5">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-6 -right-4 font-serif font-black text-7xl hh-watermark-symbols select-none"
+      >
+        ∑
+      </div>
+
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#0b1230] via-indigo-700 to-blue-600 text-white flex items-center justify-center font-serif font-black text-base shadow-sm">
+            π
           </span>
           <div>
-            <div className="text-xs sm:text-sm font-black text-slate-900">
-              Günün Matematik Sorusu
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs sm:text-sm font-black text-slate-900">
+                Günün Matematik Sorusu
+              </span>
+              <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-extrabold text-indigo-700">
+                {current.level}
+              </span>
             </div>
             <div className="text-[11px] font-semibold text-slate-500">
-              {current.level} · {current.topic}
+              Konu: {current.topic}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          {stats.solvedIds.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-1 text-[10.5px] font-extrabold text-emerald-700">
+              <Trophy className="w-3 h-3" />
+              {stats.solvedIds.length}
+            </span>
+          )}
           {stats.streak > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-extrabold text-amber-700">
-              <Flame className="w-3.5 h-3.5 text-amber-500" />
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-1 text-[10.5px] font-extrabold text-amber-700">
+              <Flame className="w-3 h-3 text-amber-500" />
               {stats.streak} Seri
             </span>
           )}
@@ -171,11 +207,13 @@ export default function DailyMathChallenge() {
         </div>
       </div>
 
-      <p className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
-        {current.question}
-      </p>
+      <div className="relative z-10 rounded-2xl bg-slate-50 border border-slate-200/80 px-3.5 py-3">
+        <p className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
+          {current.question}
+        </p>
+      </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-2">
         {current.options.map((opt, idx) => {
           const letter = ['A', 'B', 'C', 'D'][idx];
           const isThisCorrect = idx === current.correctIndex;
@@ -214,7 +252,7 @@ export default function DailyMathChallenge() {
 
       {answered && (
         <div
-          className={`hh-accordion-anim rounded-2xl border p-3 text-xs flex items-start gap-2.5 ${
+          className={`relative z-10 hh-accordion-anim rounded-2xl border p-3 text-xs flex items-start gap-2.5 ${
             isCorrect
               ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
               : 'bg-amber-50 border-amber-200 text-amber-900'

@@ -450,8 +450,26 @@ html.dark .text-indigo-800 {
 }
 
 html.dark .text-emerald-700,
-html.dark .text-emerald-800 {
+html.dark .text-emerald-800,
+html.dark .text-emerald-900 {
   color: #6ee7b7 !important;
+}
+
+html.dark .text-amber-700,
+html.dark .text-amber-800,
+html.dark .text-amber-900 {
+  color: #fcd34d !important;
+}
+
+html.dark .text-rose-700,
+html.dark .text-rose-800,
+html.dark .text-rose-900 {
+  color: #fda4af !important;
+}
+
+html.dark .text-sky-700,
+html.dark .text-sky-800 {
+  color: #7dd3fc !important;
 }
 
 html.dark .bg-slate-900 {
@@ -470,4 +488,31 @@ html[data-theme='chalkboard'] .hh-watermark-symbols {
 }
 html[data-theme='nebula'] .hh-watermark-symbols {
   color: rgba(216, 180, 254, 0.08);
+}
+
+/* Hero mini koordinat düzlemi ve zarif süzülme animasyonu */
+.hh-hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(125, 211, 252, 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(125, 211, 252, 0.09) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@keyframes hhFloatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.hh-float-slow {
+  animation: hhFloatSlow 4.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hh-float-slow {
+    animation: none;
+  }
 }
