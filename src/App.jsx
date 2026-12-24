@@ -1649,7 +1649,7 @@ export default function App() {
       : '#';
 
     return (
-      <div className="h-[100dvh] flex flex-col overflow-hidden bg-slate-100/80 text-slate-900 relative">
+      <div className="hh-shell hh-math-bg flex flex-col overflow-hidden text-slate-900 relative">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden select-none text-indigo-900/[0.05] font-black text-6xl leading-none">
           <span className="absolute top-24 left-4">∑</span><span className="absolute top-1/3 right-6">π</span><span className="absolute top-1/2 left-10">√x</span><span className="absolute bottom-40 right-10">∫</span><span className="absolute bottom-24 left-1/3">Δ</span>
         </div>
@@ -2932,7 +2932,7 @@ export default function App() {
         </div>
       </section>
 
-      <section id="takvim" className="bg-white border-b border-slate-200 py-10 sm:py-14">
+      <section id="takvim" className="hh-math-bg hh-premium-section border-b border-slate-200 py-10 sm:py-14">
         <div className="max-w-6xl mx-auto px-3 sm:px-4">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
             <div>

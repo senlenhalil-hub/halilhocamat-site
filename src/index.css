@@ -37,3 +37,37 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+/* ---- Halilhocamat marka teması: lacivert / mor / elektrik mavisi + matematik deseni ---- */
+:root {
+  --hh-navy: #0b1230;
+  --hh-purple: #5b2c9f;
+  --hh-electric: #2f7bff;
+}
+
+.hh-math-bg {
+  position: relative;
+  background-color: #f4f6ff;
+  background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220' fill='none' stroke='%232f7bff' stroke-opacity='0.10' stroke-width='1.4'><path d='M20 30l30 52H-10z'/><circle cx='160' cy='50' r='24'/><rect x='30' y='140' width='44' height='44' rx='4' transform='rotate(15 52 162)'/><path d='M140 150q20-40 40 0t40 0'/></svg>"),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><g fill='%235b2c9f' fill-opacity='0.07' font-family='Georgia,serif' font-size='34' font-weight='700'><text x='20' y='60'>π</text><text x='150' y='120'>∑</text><text x='60' y='220'>√x</text><text x='190' y='230'>∫</text><text x='110' y='30'>Δ</text></g></svg>");
+  background-attachment: scroll;
+}
+
+/* Safari/iPhone: dvh desteklemeyen eski sürümler için yedek */
+.hh-shell {
+  height: 100vh;
+  height: -webkit-fill-available;
+  height: 100dvh;
+}
+
+/* Premium takvim bölümü: lacivert-mor üst şerit */
+.hh-premium-section {
+  background-image: linear-gradient(180deg, rgba(11, 18, 48, 0.04), rgba(255, 255, 255, 0) 220px);
+  border-top: 3px solid transparent;
+  border-image: linear-gradient(90deg, #0b1230, #5b2c9f, #2f7bff) 1;
+}
+
+button, a {
+  touch-action: manipulation;
+}
