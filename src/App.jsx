@@ -29,8 +29,11 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Moon,
   Star,
+  Sun,
   Tablet,
+  Timer,
   Trash2,
   TrendingUp,
   UserCheck,
@@ -76,6 +79,9 @@ import { BottomNav } from './components/BottomNav';
 import CurriculumTopicPicker from './components/CurriculumTopicPicker';
 import LevelProgressCard from './components/gamification/LevelProgressCard';
 import TeacherXpAwardForm from './components/gamification/TeacherXpAwardForm';
+import ExamCountdownCard from './components/portal/ExamCountdownCard';
+import FocusPomodoroModal from './components/portal/FocusPomodoroModal';
+import MistakeNotebook from './components/portal/MistakeNotebook';
 const DEFAULT_SETTINGS = {
   teacherName: 'Halil Şenlen',
   brandSubtitle: 'Matematik & Geometri Özel Ders',
@@ -583,6 +589,25 @@ export default function App() {
 
   const [view, setView] = useState(() => detectInitialView(false));
   const [swUpdateAvailable, setSwUpdateAvailable] = useState(false);
+  const [showPomodoro, setShowPomodoro] = useState(false);
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      return localStorage.getItem('hh_theme_v1') === 'dark';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('dark', darkMode);
+    }
+    try {
+      localStorage.setItem('hh_theme_v1', darkMode ? 'dark' : 'light');
+    } catch {
+      // ignore
+    }
+  }, [darkMode]);
   const [loading, setLoading] = useState(true);
   const [hasScheduleSnapshot, setHasScheduleSnapshot] = useState(
     () => !isSupabaseConfigured || hasLocalCache('schedule')
@@ -1837,6 +1862,26 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => setDarkMode((d) => !d)}
+                aria-label={darkMode ? 'Açık temaya geç' : 'Koyu temaya geç'}
+                title={darkMode ? 'Açık Tema' : 'Koyu Tema'}
+                className="inline-flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 text-xs font-bold active:scale-[0.96] transition"
+              >
+                {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-700" />}
+              </button>
+              {activeStudent && (
+                <button
+                  type="button"
+                  onClick={() => setShowPomodoro(true)}
+                  className="inline-flex items-center gap-1 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-1.5 text-xs font-extrabold active:scale-[0.96] transition"
+                  title="Odak Modu (25/5 Pomodoro)"
+                >
+                  <Timer className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Odak</span>
+                </button>
+              )}
               {activeStudent && (
                 <button
                   type="button"
@@ -2060,6 +2105,105 @@ export default function App() {
                         {portalUnreadCount}
                       </div>
                       <div className="text-[10px] font-bold text-slate-200 mt-1">Okunmamış</div>
+                    </button>
+                  </div>
+
+                  {/* SINAV GERİ SAYIMI (Sınıfa göre otomatik LGS / YKS / Yazılı) */}
+                  <ExamCountdownCard grade={activeStudent.grade} />
+
+                  {/* BUGÜN NE YAPTIK? — Öğretmenin girdiği son ders özeti */}
+                  {studentLogs[0] && (
+                    <div className="rounded-3xl bg-gradient-to-br from-emerald-50/90 via-white to-indigo-50/70 border-2 border-emerald-200/90 p-4 sm:p-5 shadow-sm space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-1.5 text-xs font-black text-emerald-800">
+                          <Sparkles className="w-4 h-4 text-emerald-600" />
+                          <span>Bugün Ne Yaptık?</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-full bg-white border border-slate-200 px-2.5 py-0.5 text-[10.5px] font-bold text-slate-600">
+                            {studentLogs[0].date}
+                            {studentLogs[0].time ? ` • ${studentLogs[0].time}` : ''}
+                          </span>
+                          {studentLogs[0].understandingLevel && (
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold ${
+                                studentLogs[0].understandingLevel === 'Çok İyi'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : studentLogs[0].understandingLevel === 'İyi'
+                                    ? 'bg-sky-100 text-sky-800'
+                                    : studentLogs[0].understandingLevel === 'Geliştirilmeli'
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : 'bg-rose-100 text-rose-800'
+                              }`}
+                            >
+                              Anlama: {studentLogs[0].understandingLevel}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="text-sm sm:text-base font-black text-slate-900">
+                          {studentLogs[0].subject ? `${studentLogs[0].subject} — ` : ''}
+                          {studentLogs[0].topicSummary || 'Ders Özeti'}
+                        </div>
+                        {studentLogs[0].subTopic && (
+                          <div className="text-xs font-semibold text-indigo-700 mt-0.5">
+                            Alt Konu: {studentLogs[0].subTopic}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-2 text-xs">
+                        <div className="rounded-2xl bg-white border border-slate-200 p-3">
+                          <div className="text-[10.5px] font-bold text-slate-500">📝 Verilen Ödev</div>
+                          <div className="font-bold text-slate-800 mt-0.5">
+                            {studentLogs[0].homework ||
+                              latestHomeworkItem?.title ||
+                              'Ek ödev belirtilmedi'}
+                          </div>
+                        </div>
+                        <div className="rounded-2xl bg-white border border-slate-200 p-3">
+                          <div className="text-[10.5px] font-bold text-slate-500">💬 Öğretmen Notu</div>
+                          <div className="font-medium text-slate-700 mt-0.5 line-clamp-2">
+                            {studentLogs[0].teacherNote ||
+                              studentLogs[0].note ||
+                              activeStudent.weeklyNote ||
+                              'Ders başarıyla tamamlandı.'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ODAK MODU & HATA DEFTERİM HIZLI ÇUBUĞU */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowPomodoro(true)}
+                      className="rounded-2xl bg-gradient-to-r from-[#0b1230] to-indigo-700 text-white p-3.5 text-left shadow-md active:scale-[0.98] transition flex items-center justify-between gap-2"
+                    >
+                      <div>
+                        <div className="text-xs sm:text-sm font-black">🍅 Odak Modu</div>
+                        <div className="text-[10.5px] text-sky-200 font-semibold mt-0.5">
+                          25/5 dk Pomodoro
+                        </div>
+                      </div>
+                      <Timer className="w-5 h-5 text-sky-300 shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handlePortalTabChange('mistakes')}
+                      className="rounded-2xl bg-gradient-to-r from-rose-600 to-amber-600 text-white p-3.5 text-left shadow-md active:scale-[0.98] transition flex items-center justify-between gap-2"
+                    >
+                      <div>
+                        <div className="text-xs sm:text-sm font-black">📘 Hata Defterim</div>
+                        <div className="text-[10.5px] text-amber-100 font-semibold mt-0.5">
+                          Yanlış soru takibi
+                        </div>
+                      </div>
+                      <ChevronRight className="w-5 h-5 text-white/90 shrink-0" />
                     </button>
                   </div>
 
@@ -3119,11 +3263,15 @@ export default function App() {
               </div>
               </>
               )}
+              {portalNavTab === 'mistakes' && (
+                <MistakeNotebook studentCode={activeStudent.code} onNotify={notify} />
+              )}
             </div>
           )}
           </div>
         </main>
         {activeStudent && <BottomNav activeTab={portalNavTab} onChange={handlePortalTabChange} />}
+        <FocusPomodoroModal open={showPomodoro} onClose={() => setShowPomodoro(false)} />
       </div>
     );
   }
@@ -3210,6 +3358,15 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDarkMode((d) => !d)}
+              aria-label={darkMode ? 'Açık temaya geç' : 'Koyu temaya geç'}
+              title={darkMode ? 'Açık Tema' : 'Koyu Tema'}
+              className="inline-flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 text-xs font-bold active:scale-[0.96] transition"
+            >
+              {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-700" />}
+            </button>
             {!isStandaloneApp && (
               <button
                 type="button"
@@ -4473,13 +4630,21 @@ export default function App() {
         </a>
       )}
 
-      {/* MODAL 1: SLOT BOOKING REQUEST */}
+      {/* MODAL 1: SLOT BOOKING REQUEST — AKILLI ÖN-REZERVASYON */}
       {selectedSlot && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl relative">
+        <div
+          className="hh-fade-anim fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setSelectedSlot(null)}
+        >
+          <div
+            className="hh-sheet-anim bg-white rounded-t-3xl sm:rounded-3xl max-w-md w-full max-h-[92dvh] overflow-y-auto p-6 shadow-2xl relative pwa-safe-bottom"
+            onClick={(e) => e.stopPropagation()}
+          >
             <button
+              type="button"
               onClick={() => setSelectedSlot(null)}
-              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center"
+              aria-label="Kapat"
+              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center active:scale-[0.95] transition"
             >
               <X className="w-4 h-4" />
             </button>
@@ -4488,21 +4653,79 @@ export default function App() {
               <Calendar className="w-3.5 h-3.5" />
               {selectedSlot.day} • {selectedSlot.time}
             </span>
-            <h3 className="text-xl font-extrabold text-slate-900">Ders Saati Bilgi & Ön Talep</h3>
+            <h3 className="text-xl font-extrabold text-slate-900">Akıllı Ders Ön-Rezervasyonu</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Bilgilerinizi seçin, WhatsApp’tan hazır mesajla veya doğrudan sistemden talep iletin.
+            </p>
 
             {!bookingSuccess ? (
               <form onSubmit={handleBookingSubmit} className="mt-4 space-y-3">
+                {/* Ders Şekli: Yüz Yüze / Online hızlı seçim */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Veli / Öğrenci Adı Soyadı</label>
-                  <input
-                    required
-                    value={bookingForm.parentName}
-                    onChange={(e) => setBookingForm((p) => ({ ...p, parentName: e.target.value }))}
-                    placeholder="Ad Soyad"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  <label className="block text-xs font-bold text-slate-600 mb-1.5">Ders Şekli</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { value: 'Adana Yüz Yüze', label: '🏫 Yüz Yüze (Adana)' },
+                      { value: 'Online (Tablet Ekranlı)', label: '💻 Online Ders' },
+                    ].map((opt) => {
+                      const active = bookingForm.lessonType === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setBookingForm((p) => ({ ...p, lessonType: opt.value }))}
+                          className={`rounded-xl border px-3 py-2.5 text-xs font-extrabold active:scale-[0.98] transition ${
+                            active
+                              ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
+                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Öğrenci Sınıfı</label>
+                  <select
+                    value={bookingForm.grade}
+                    onChange={(e) => setBookingForm((p) => ({ ...p, grade: e.target.value }))}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    {WIZARD_OPTIONS.grade.map((g) => (
+                      <option key={g}>{g}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    Konu / Kısa Not (İsteğe Bağlı)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={bookingForm.note}
+                    onChange={(e) => setBookingForm((p) => ({ ...p, note: e.target.value }))}
+                    placeholder="Örn: 8. sınıf LGS yeni nesil sorular / yazılı hazırlık..."
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">
+                      Ad Soyad
+                    </label>
+                    <input
+                      required
+                      value={bookingForm.parentName}
+                      onChange={(e) => setBookingForm((p) => ({ ...p, parentName: e.target.value }))}
+                      placeholder="Ad Soyad"
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-600 mb-1">Telefon</label>
                     <input
@@ -4510,48 +4733,42 @@ export default function App() {
                       value={bookingForm.phone}
                       onChange={(e) => setBookingForm((p) => ({ ...p, phone: e.target.value }))}
                       placeholder="05XX XXX XX XX"
-                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1">Sınıf Düzeyi</label>
-                    <select
-                      value={bookingForm.grade}
-                      onChange={(e) => setBookingForm((p) => ({ ...p, grade: e.target.value }))}
-                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    >
-                      {WIZARD_OPTIONS.grade.map((g) => (
-                        <option key={g}>{g}</option>
-                      ))}
-                    </select>
-                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Ders Türü</label>
-                  <select
-                    value={bookingForm.lessonType}
-                    onChange={(e) => setBookingForm((p) => ({ ...p, lessonType: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+
+                {/* Birincil Aksiyon: WhatsApp ile Formatlı Talep Gönder */}
+                {settings.whatsappNumber && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const waMsg = [
+                        `Merhaba ${displayTeacherName} Hocam, özel ders için ön rezervasyon talebi göndermek istiyorum:`,
+                        `📅 Gün & Saat: ${selectedSlot.day} • ${selectedSlot.time}`,
+                        `🎓 Öğrenci Sınıfı: ${bookingForm.grade}`,
+                        `💻 Ders Şekli: ${bookingForm.lessonType}`,
+                        bookingForm.parentName.trim() ? `👤 İsim: ${bookingForm.parentName.trim()}` : null,
+                        bookingForm.note.trim() ? `📝 Konu / Not: ${bookingForm.note.trim()}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join('\n');
+                      const url = buildWhatsAppUrl(settings.whatsappNumber, waMsg);
+                      window.open(url, '_blank', 'noopener,noreferrer');
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold py-3 text-sm shadow-md active:scale-[0.98] transition"
                   >
-                    <option>Adana Yüz Yüze</option>
-                    <option>Online (Tablet Ekranlı)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Kısa Not (İsteğe Bağlı)</label>
-                  <textarea
-                    rows={2}
-                    value={bookingForm.note}
-                    onChange={(e) => setBookingForm((p) => ({ ...p, note: e.target.value }))}
-                    placeholder="Hedef veya ders tercihinizle ilgili not..."
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
+                    <MessageCircle className="w-4 h-4" />
+                    <span>WhatsApp ile Talep Gönder</span>
+                  </button>
+                )}
+
+                {/* İkincil Aksiyon: Öğretmen Paneline Sistem Talebi Olarak Kaydet */}
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-slate-900 hover:bg-blue-700 text-white font-extrabold py-3 text-sm transition"
+                  className="w-full rounded-xl bg-slate-900 hover:bg-blue-700 text-white font-extrabold py-2.5 text-xs sm:text-sm active:scale-[0.98] transition"
                 >
-                  Talebi Kaydet & Bilgi İste
+                  Sisteme Ön Talep Olarak Kaydet
                 </button>
               </form>
             ) : (

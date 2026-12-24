@@ -170,12 +170,20 @@ const DATE_PRESETS = [
   { id: 'custom', label: 'Özel Aralık' },
 ];
 
+export const UNDERSTANDING_LEVELS = [
+  'Çok İyi',
+  'İyi',
+  'Geliştirilmeli',
+  'Tekrar Gerekli',
+];
+
 const EMPTY_FORM = () => ({
   date: getTodayIso(),
   time: getNowTimeShort(),
   subject: 'Matematik',
   topicSummary: '',
   subTopic: '',
+  understandingLevel: 'İyi',
   homework: '',
   homeworkDueDate: '',
   teacherNote: '',
@@ -387,6 +395,7 @@ export default function LessonPackageTracker({
       subject: formDraft.subject.trim() || 'Matematik',
       topicSummary: cleanTopic,
       subTopic: formDraft.subTopic.trim() || '',
+      understandingLevel: formDraft.understandingLevel || 'İyi',
       homework: formDraft.homework.trim() || '',
       homeworkDueDate: formDraft.homeworkDueDate.trim() || '',
       teacherNote: formDraft.teacherNote.trim() || '',
@@ -430,6 +439,7 @@ export default function LessonPackageTracker({
       subject: item.subject || 'Matematik',
       topicSummary: item.topicSummary || '',
       subTopic: item.subTopic || '',
+      understandingLevel: item.understandingLevel || 'İyi',
       homework: item.homework || '',
       homeworkDueDate: item.homeworkDueDate || '',
       teacherNote: item.teacherNote || item.note || '',
@@ -449,6 +459,7 @@ export default function LessonPackageTracker({
             subject: editDraft.subject.trim() || 'Matematik',
             topicSummary: editDraft.topicSummary.trim() || item.topicSummary,
             subTopic: editDraft.subTopic.trim(),
+            understandingLevel: editDraft.understandingLevel || 'İyi',
             homework: editDraft.homework.trim(),
             homeworkDueDate: editDraft.homeworkDueDate.trim(),
             teacherNote: editDraft.teacherNote.trim(),
@@ -551,7 +562,7 @@ export default function LessonPackageTracker({
             </div>
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-2.5">
+          <div className="grid sm:grid-cols-3 gap-2.5">
             <div>
               <label className="block text-[11px] font-bold text-slate-600 mb-1">
                 İşlenen Konu *
@@ -571,9 +582,27 @@ export default function LessonPackageTracker({
                 type="text"
                 value={formDraft.subTopic}
                 onChange={(e) => setFormDraft((p) => ({ ...p, subTopic: e.target.value }))}
-                placeholder="Örn: Bilimsel Gösterim & Yeni Nesil Sorular"
+                placeholder="Örn: Bilimsel Gösterim"
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold"
               />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Anlama Seviyesi
+              </label>
+              <select
+                value={formDraft.understandingLevel}
+                onChange={(e) =>
+                  setFormDraft((p) => ({ ...p, understandingLevel: e.target.value }))
+                }
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
+              >
+                {UNDERSTANDING_LEVELS.map((lvl) => (
+                  <option key={lvl} value={lvl}>
+                    {lvl}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -877,7 +906,7 @@ export default function LessonPackageTracker({
                       className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold"
                     />
                   </div>
-                  <div className="grid sm:grid-cols-2 gap-2">
+                  <div className="grid sm:grid-cols-3 gap-2">
                     <input
                       type="text"
                       value={editDraft.topicSummary}
@@ -894,6 +923,19 @@ export default function LessonPackageTracker({
                       placeholder="Alt Konu"
                       className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold"
                     />
+                    <select
+                      value={editDraft.understandingLevel}
+                      onChange={(e) =>
+                        setEditDraft((p) => ({ ...p, understandingLevel: e.target.value }))
+                      }
+                      className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-bold"
+                    >
+                      {UNDERSTANDING_LEVELS.map((lvl) => (
+                        <option key={lvl} value={lvl}>
+                          Anlama: {lvl}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="grid sm:grid-cols-3 gap-2">
                     <input
@@ -967,6 +1009,21 @@ export default function LessonPackageTracker({
                           {item.subject}
                         </span>
                       )}
+                      {item.understandingLevel && (
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold ${
+                            item.understandingLevel === 'Çok İyi'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : item.understandingLevel === 'İyi'
+                                ? 'bg-sky-100 text-sky-800'
+                                : item.understandingLevel === 'Geliştirilmeli'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-rose-100 text-rose-800'
+                          }`}
+                        >
+                          {item.understandingLevel}
+                        </span>
+                      )}
                       {hasMultipleStudents && studentFilter === 'all' && item._studentName && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 text-sky-800 px-2.5 py-0.5 text-[10.5px] font-extrabold">
                           <User className="w-3 h-3" />
@@ -1013,7 +1070,7 @@ export default function LessonPackageTracker({
 
                 {/* DOKUNUNCA AÇILAN AYRINTILAR */}
                 {isExpanded && (
-                  <div className="px-4 pb-4 pt-2 border-t border-slate-100 bg-slate-50/70 space-y-2.5 text-xs">
+                  <div className="hh-accordion-anim px-4 pb-4 pt-2 border-t border-slate-100 bg-slate-50/70 space-y-2.5 text-xs">
                     <div className="grid sm:grid-cols-2 gap-2.5">
                       <div className="rounded-xl bg-white border border-slate-200 p-3">
                         <div className="text-[10.5px] font-bold text-slate-500">

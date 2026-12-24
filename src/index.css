@@ -155,3 +155,105 @@ a[role='button']:active,
     animation: none;
   }
 }
+
+/* ---- Akordeon yumuşak açılış animasyonu ---- */
+@keyframes hhAccordionOpen {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hh-accordion-anim {
+  animation: hhAccordionOpen 0.2s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hh-accordion-anim {
+    animation: none;
+  }
+}
+
+/* ---- Açık / Koyu Tema (Dark Mode — yüksek kontrast) ---- */
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body {
+  background-color: #070d1f;
+  color: #f1f5f9;
+}
+
+html.dark .hh-math-bg {
+  background-color: #070d1f;
+  background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220' fill='none' stroke='%2360a5fa' stroke-opacity='0.10' stroke-width='1.4'><path d='M20 30l30 52H-10z'/><circle cx='160' cy='50' r='24'/><rect x='30' y='140' width='44' height='44' rx='4' transform='rotate(15 52 162)'/><path d='M140 150q20-40 40 0t40 0'/></svg>"),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><g fill='%23a78bfa' fill-opacity='0.08' font-family='Georgia,serif' font-size='34' font-weight='700'><text x='20' y='60'>π</text><text x='150' y='120'>∑</text><text x='60' y='220'>√x</text><text x='190' y='230'>∫</text><text x='110' y='30'>Δ</text></g></svg>");
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90 {
+  background-color: #0f172a !important;
+  color: #f1f5f9;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/90,
+html.dark .bg-slate-100\/80 {
+  background-color: #131d36 !important;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-200\/90,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-100,
+html.dark .border-slate-300 {
+  border-color: #24324d !important;
+}
+
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+  color: #f8fafc !important;
+}
+
+html.dark .text-slate-700,
+html.dark .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/70,
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/60,
+html.dark .bg-indigo-50\/40,
+html.dark .bg-blue-50,
+html.dark .bg-blue-50\/90,
+html.dark .bg-emerald-50,
+html.dark .bg-rose-50 {
+  background-color: #16203a !important;
+}
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  background-color: #0b1224 !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b !important;
+}
