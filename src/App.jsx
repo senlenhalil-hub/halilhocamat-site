@@ -2769,7 +2769,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 pb-24">
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-28">
       <nav
         aria-label="Hızlı menü"
         className="fixed bottom-0 inset-x-0 z-40 border-t border-indigo-400/20 bg-[#0b1230]/95 backdrop-blur pwa-safe-bottom"
@@ -2779,20 +2779,17 @@ export default function App() {
             { label: 'Ana Sayfa', icon: '🏠', onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }) },
             { label: 'Takvim', icon: '📅', onClick: () => document.getElementById('takvim')?.scrollIntoView({ behavior: 'smooth' }) },
             { label: 'Kaynaklar', icon: '📄', onClick: () => document.getElementById('kaynaklar')?.scrollIntoView({ behavior: 'smooth' }) },
-            { label: 'Veli/Öğrenci', icon: '🎓', onClick: () => navigateView('portal') },
-            { label: 'Öğretmen', icon: '🔐', onClick: () => setShowAdminModal(true), badge: pendingRequestCount },
+            { label: 'Kesitler', icon: '🎬', onClick: () => document.getElementById('kesitler')?.scrollIntoView({ behavior: 'smooth' }) },
+            { label: 'Özel Analiz', icon: '🎯', onClick: () => document.getElementById('sihirbaz')?.scrollIntoView({ behavior: 'smooth' }) },
           ].map((t) => (
             <button
               key={t.label}
               type="button"
               onClick={t.onClick}
-              className="relative flex flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-bold text-slate-300"
+              className="relative flex flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-bold text-slate-300 hover:text-white transition"
             >
               <span className="text-lg leading-none">{t.icon}</span>
-              <span>{t.label}</span>
-              {t.badge > 0 && (
-                <span className="absolute top-0 right-2 min-w-[16px] rounded-full bg-emerald-400 px-1 text-[9px] font-black text-slate-950">{t.badge}</span>
-              )}
+              <span className="truncate">{t.label}</span>
             </button>
           ))}
         </div>
@@ -3935,9 +3932,9 @@ export default function App() {
           href={generalWaUrl}
           target="_blank"
           rel="noreferrer"
-          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold px-5 py-3.5 text-sm shadow-xl shadow-emerald-900/30 transition"
+          className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] right-4 z-30 inline-flex items-center gap-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold px-4 py-2.5 sm:px-5 sm:py-3 text-xs sm:text-sm shadow-xl shadow-emerald-900/30 transition"
         >
-          <MessageCircle className="w-5 h-5" />
+          <MessageCircle className="w-4 h-4 sm:w-5 sm:h-5" />
           <span>Hızlı Bilgi Al</span>
         </a>
       )}
