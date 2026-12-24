@@ -70,6 +70,7 @@ import AdminNotificationCenter from './components/pwa/AdminNotificationCenter';
 import CurriculumProgressMap from './components/CurriculumProgressMap';
 import LessonPackageTracker from './components/LessonPackageTracker';
 import { BottomNav } from './components/BottomNav';
+import CurriculumTopicPicker from './components/CurriculumTopicPicker';
 import LevelProgressCard from './components/gamification/LevelProgressCard';
 import TeacherXpAwardForm from './components/gamification/TeacherXpAwardForm';
 const DEFAULT_SETTINGS = {
@@ -682,6 +683,7 @@ export default function App() {
   const [editingStudentCode, setEditingStudentCode] = useState('');
   const [newStudentForm, setNewStudentForm] = useState({ code: '', name: '', grade: '', target: '' });
   const [newTopicTitle, setNewTopicTitle] = useState('');
+  const [studentModule, setStudentModule] = useState(null);
   const [newTopicDate, setNewTopicDate] = useState('');
   const [newHwTitle, setNewHwTitle] = useState('');
 
@@ -754,19 +756,69 @@ export default function App() {
     }
   };
 
-  const handlePortalTabChange = (tab) => {
-    setPortalNavTab(tab);
-    const targetMap = {
-      summary: 'portal-top',
-      assignments: 'portal-odevler',
-      lessons: 'portal-dersler',
-      progress: 'portal-gelisim',
-      profile: 'portal-bildirimler',
-    };
-    const id = targetMap[tab];
-    if (id) {
-      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const handlePickCurriculumTopic = async ({ theme, outcome, title }) => {
+    const target = students.find((s) => s.code === editingStudentCode);
+    if (!target) return;
+    const topicId = String(Date.now());
+    const topicDate = new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', timeZone: 'Europe/Istanbul' });
+    const nextStudents = await updateCurrentStudent(
+      (s) => {
+        const prev = s.curriculumProgress || { themes: {}, outcomes: {} };
+        const outcomes = { ...(prev.outcomes || {}) };
+        const themes = { ...(prev.themes || {}) };
+        if (outcome) {
+          outcomes[outcome.outcomeKey] = true;
+          if (themes[theme.themeKey] !== 'completed') themes[theme.themeKey] = 'in_progress';
+        } else {
+          for (const oc of theme.outcomes) outcomes[oc.outcomeKey] = true;
+          themes[theme.themeKey] = 'completed';
+        }
+        return {
+          ...s,
+          curriculumProgress: { themes, outcomes },
+          topics: [
+            {
+              id: topicId,
+              date: topicDate,
+              title,
+              status: 'Tamamlandı',
+              curriculumThemeKey: theme.themeKey,
+              curriculumOutcomeKey: outcome?.outcomeKey || null,
+            },
+            ...(s.topics || []),
+          ],
+        };
+      },
+      { silent: true }
+    );
+    if (adminSession?.token) {
+      const res = await triggerAutomaticNotificationFromAdmin(adminSession.token, {
+        eventType: 'new_topic',
+        studentCode: target.code,
+        studentName: target.name,
+        topicId,
+        topicTitle: title,
+        topicDate,
+        topicStatus: 'Tamamlandı',
+        clientHints: { students: nextStudents },
+      });
+      if (res?.ok) notifyParentPushResult('İşlenen konu eklendi', res.parentRes, target.name);
+      else notify('Konu kaydedildi.');
+    } else {
+      notify('Konu kaydedildi.');
     }
+  };
+
+  const handlePortalTabChange = (tab) => {
+    if (tab !== portalNavTab) {
+      try {
+        window.history.pushState({ portalTab: tab }, '', window.location.pathname + window.location.search);
+      } catch {
+        // history API kullanılamıyorsa sekme yine de değişir
+      }
+    }
+    setPortalNavTab(tab);
+    document.getElementById('portal-scroll')?.scrollTo({ top: 0 });
   };
 
   const fetchLatest = async () => {
@@ -827,7 +879,10 @@ export default function App() {
       },
     });
 
-    const onHashOrPop = () => setView(detectInitialView());
+    const onHashOrPop = (ev) => {
+      setView(detectInitialView());
+      setPortalNavTab(ev?.state?.portalTab || 'summary');
+    };
     window.addEventListener('hashchange', onHashOrPop);
     window.addEventListener('popstate', onHashOrPop);
 
@@ -1584,7 +1639,10 @@ export default function App() {
       : '#';
 
     return (
-      <div className="min-h-screen bg-slate-100/80 text-slate-900 pwa-safe-bottom pb-24 md:pb-10">
+      <div className="h-[100dvh] flex flex-col overflow-hidden bg-slate-100/80 text-slate-900 relative">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden select-none text-indigo-900/[0.05] font-black text-6xl leading-none">
+          <span className="absolute top-24 left-4">∑</span><span className="absolute top-1/3 right-6">π</span><span className="absolute top-1/2 left-10">√x</span><span className="absolute bottom-40 right-10">∫</span><span className="absolute bottom-24 left-1/3">Δ</span>
+        </div>
         {toast && (
           <div
             className={`fixed top-5 right-5 z-50 rounded-2xl px-5 py-3 text-sm font-bold shadow-xl border ${
@@ -1602,7 +1660,7 @@ export default function App() {
           onCloseExternalModal={() => setOpenInstallModal(false)}
         />
 
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 pwa-safe-top">
+        <header className="shrink-0 relative z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 pwa-safe-top">
           <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
             <button
               onClick={() => navigateView('home')}
@@ -1659,7 +1717,8 @@ export default function App() {
           </div>
         </header>
 
-        <main className="max-w-4xl mx-auto px-3.5 sm:px-4 py-6 sm:py-9 space-y-6">
+        <main id="portal-scroll" className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
+          <div className="max-w-4xl mx-auto px-3.5 sm:px-4 py-5 space-y-5 sm:space-y-6">
           {!activeStudent ? (
             <div className="rounded-3xl bg-white border border-slate-200/90 shadow-lg overflow-hidden">
               <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 text-white p-6 sm:p-8">
@@ -1800,8 +1859,51 @@ export default function App() {
             </div>
           ) : (
             <div id="portal-top" className="space-y-5 sm:space-y-6 scroll-mt-20">
-              <BottomNav activeTab={portalNavTab} onChange={handlePortalTabChange} />
+              {portalNavTab === 'summary' && (
+                <div className="space-y-4">
+                  <div className="rounded-3xl bg-gradient-to-br from-[#0b1230] via-indigo-950 to-violet-900 text-white p-5 shadow-xl">
+                    <div className="text-xs font-bold text-sky-300">
+                      {portalRole === 'student' ? '🎓 Öğrenci Paneli' : '👨‍👩‍👧 Veli Paneli'}
+                    </div>
+                    <div className="text-xl font-black mt-1">Merhaba, {activeStudent.name?.split(' ')[0]} 👋</div>
+                    <div className="text-xs text-slate-300 mt-1">Bugünkü özetin hazır.</div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
+                      <div className="text-2xl font-black text-indigo-700">{activeHomeworks.length}</div>
+                      <div className="text-[11px] font-bold text-slate-500">Aktif Ödev</div>
+                    </div>
+                    <div className="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
+                      <div className="text-2xl font-black text-emerald-600">%{computedHomeworkRate}</div>
+                      <div className="text-[11px] font-bold text-slate-500">Ödev Başarısı</div>
+                    </div>
+                    <div className="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
+                      <div className="text-2xl font-black text-sky-600">{latestScore ? latestScore.value : '—'}</div>
+                      <div className="text-[11px] font-bold text-slate-500">Son Deneme</div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {[
+                      ['assignments', '📝 Ödevlerim'],
+                      ['lessons', '📅 Derslerim'],
+                      ['progress', '📈 Gelişimim'],
+                      ['profile', '🔔 Profil & Bildirim'],
+                    ].map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => handlePortalTabChange(id)}
+                        className="rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-extrabold text-sm py-3.5 shadow-md active:scale-[0.98] transition"
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
+              {portalNavTab === 'profile' && (
+              <>
               {/* 1. ÜST ÖĞRENCİ KİMLİK & ÖZET DASHBOARD KARTI */}
               <div className="rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 text-white p-5 sm:p-7 shadow-xl">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1967,7 +2069,11 @@ export default function App() {
                   </div>
                 </div>
               </div>
-<LevelProgressCard token={portalSession?.token} studentName={activeStudent?.name} />
+              </>
+              )}
+
+              {portalNavTab === 'assignments' && (
+              <>
               {/* 2. ÖDEV & GÖREV TAKİP MERKEZİ */}
               <section id="portal-odevler" className="scroll-mt-20 rounded-3xl bg-white border border-slate-200/90 shadow-sm overflow-hidden">
                 <div className="p-5 sm:p-6 border-b border-slate-100 space-y-4">
@@ -2347,6 +2453,11 @@ export default function App() {
                 </div>
               </section>
 
+              </>
+              )}
+
+              {portalNavTab === 'lessons' && (
+              <>
               {/* 2B. YAPILAN DERS & PAKET / SEANS DURUMU */}
               <div id="portal-dersler" className="scroll-mt-20 space-y-5">
                 <LessonPackageTracker mode="portal" student={activeStudent} />
@@ -2440,6 +2551,12 @@ export default function App() {
               {/* 3B. MEB 2026-2027 GÖRSEL MÜFREDAT İLERLEME HARİTASI */}
               <CurriculumProgressMap mode="portal" student={activeStudent} />
 
+              </>
+              )}
+
+              {portalNavTab === 'progress' && (
+              <>
+              <LevelProgressCard token={portalSession?.token} studentName={activeStudent?.name} />
               {/* 4. SINAV & DENEME GELİŞİM ANALİZİ VE FİLTRELİ KONU TAKİBİ */}
               <div id="portal-gelisim" className="scroll-mt-20 grid lg:grid-cols-12 gap-5">
                 <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
@@ -2569,6 +2686,11 @@ export default function App() {
                 </div>
               </div>
 
+              </>
+              )}
+
+              {portalNavTab === 'profile' && (
+              <>
               {/* 5. BİLDİRİM AYARLARI VE UYGULAMA İÇİ BİLDİRİM GEÇMİŞİ */}
               <div id="portal-bildirimler" className="scroll-mt-20">
                 <NotificationSettingsAndInbox
@@ -2578,9 +2700,13 @@ export default function App() {
                   refreshSignal={pushRefreshTick}
                 />
               </div>
+              </>
+              )}
             </div>
           )}
+          </div>
         </main>
+        {activeStudent && <BottomNav activeTab={portalNavTab} onChange={handlePortalTabChange} />}
       </div>
     );
   }
@@ -4287,12 +4413,6 @@ export default function App() {
                             );
                           })}
                         </div>
-{editingStudent && (
-  <TeacherXpAwardForm
-    adminToken={adminSession?.token}
-    studentCode={editingStudent.code}
-  />
-)}
                         {editingStudent && (() => {
                           const normCode = String(editingStudent.code || '').toUpperCase();
                           const pushCounts = studentPushMap[normCode] || {
@@ -4328,6 +4448,26 @@ export default function App() {
                                   />
                                 </div>
                               </div>
+<div className="grid grid-cols-3 gap-2">
+{[
+  ['odev', '📝 Ödev Ver'],
+  ['konu', '📚 İşlenen Konu'],
+  ['ders', '🎓 Yapılan Ders'],
+  ['mufredat', '🧭 Müfredat'],
+  ['planla', '📅 Ders Planla'],
+  ['deneme', '📈 Deneme/Grafik'],
+  ['xp', '⭐ XP Ver'],
+].map(([id, label]) => (
+  <button
+    key={id}
+    type="button"
+    onClick={() => setStudentModule(id)}
+    className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs font-extrabold py-3 shadow active:scale-[0.98]"
+  >
+    {label}
+  </button>
+))}
+</div>
 
                               <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50/90 via-white to-blue-50/60 p-4 space-y-3">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -4438,6 +4578,25 @@ export default function App() {
                                 />
                               </div>
 
+{studentModule && (
+<div className="fixed inset-0 z-[70] bg-slate-950/60 flex items-end sm:items-center justify-center" onClick={() => setStudentModule(null)}>
+<div className="w-full sm:max-w-3xl max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl sm:rounded-3xl bg-white p-4 space-y-3 pwa-safe-bottom" onClick={(e) => e.stopPropagation()}>
+<div className="sticky -top-4 -mx-4 -mt-4 px-4 py-3 bg-white/95 backdrop-blur border-b border-slate-200 flex items-center justify-between z-10">
+<div className="text-sm font-black text-slate-900">{editingStudent.name} · {({odev: 'Ödev Ver',konu: 'İşlenen Konu',ders: 'Yapılan Ders',mufredat: 'Müfredat',planla: 'Ders Planla',deneme: 'Deneme / Grafik',xp: 'XP Ver'})[studentModule]}</div>
+<button type="button" onClick={() => setStudentModule(null)} className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-extrabold text-slate-700">Kapat ✕</button>
+</div>
+                              {studentModule === 'konu' && (
+<>
+<div className="rounded-2xl bg-indigo-50/60 border border-indigo-200 p-4 space-y-2">
+<div className="text-xs font-extrabold text-slate-900">📚 Müfredattan Konu / Kazanım Seç (tek tıkla ekle)</div>
+<CurriculumTopicPicker
+  student={editingStudent}
+  onUpdateStudentCurriculum={({ curriculumTrack, curriculumProgress }) =>
+    updateCurrentStudent((s) => ({ ...s, curriculumTrack, curriculumProgress }))
+  }
+  onPick={handlePickCurriculumTopic}
+/>
+</div>
                               <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-3">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div className="text-xs font-extrabold text-slate-800">
@@ -4650,7 +4809,10 @@ export default function App() {
                                   )}
                                 </div>
                               </div>
-
+</>
+                              )}
+                              {studentModule === 'odev' && (
+<>
                               <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-3">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div className="text-xs font-extrabold text-slate-800">
@@ -4974,7 +5136,10 @@ export default function App() {
                                   )}
                                 </div>
                               </div>
-
+</>
+                              )}
+                              {studentModule === 'ders' && (
+<>
                               <LessonPackageTracker
                                 mode="admin"
                                 student={editingStudent}
@@ -5022,7 +5187,10 @@ export default function App() {
                                   }
                                 }}
                               />
-
+</>
+                              )}
+                              {studentModule === 'mufredat' && (
+<>
                               <CurriculumProgressMap
                                 mode="admin"
                                 student={editingStudent}
@@ -5064,7 +5232,10 @@ export default function App() {
                                   }
                                 }}
                               />
-
+</>
+                              )}
+                              {studentModule === 'planla' && (
+<>
                               <div className="bg-blue-50/60 rounded-2xl border border-blue-200 p-4 space-y-3">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
@@ -5168,7 +5339,10 @@ export default function App() {
                                   </div>
                                 )}
                               </div>
-
+</>
+                              )}
+                              {studentModule === 'deneme' && (
+<>
                               <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-2">
                                 <div className="text-xs font-extrabold text-slate-800">Grafiğe Puan / Net Ekle</div>
                                 <div className="grid sm:grid-cols-3 gap-2">
@@ -5221,6 +5395,14 @@ export default function App() {
                                   </button>
                                 </div>
                               </div>
+</>
+                              )}
+{studentModule === 'xp' && (
+<TeacherXpAwardForm adminToken={adminSession?.token} studentCode={editingStudent.code} />
+)}
+</div>
+</div>
+)}
                             </div>
                           );
                         })()}
