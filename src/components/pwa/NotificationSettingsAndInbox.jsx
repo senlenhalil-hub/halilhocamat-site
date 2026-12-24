@@ -69,6 +69,7 @@ export default function NotificationSettingsAndInbox({
   onOpenInstallGuide,
   onNavigateActionUrl,
   refreshSignal = 0,
+  onUnreadCountChange,
 }) {
   const token = portalSession?.token || null;
   const userRole = portalSession?.user?.role || 'parent';
@@ -81,6 +82,12 @@ export default function NotificationSettingsAndInbox({
   const [unreadCount, setUnreadCount] = useState(0);
   const [inboxLoading, setInboxLoading] = useState(false);
   const [inboxFilter, setInboxFilter] = useState('all');
+
+  useEffect(() => {
+    if (typeof onUnreadCountChange === 'function') {
+      onUnreadCountChange(unreadCount);
+    }
+  }, [unreadCount, onUnreadCountChange]);
 
   const refreshAll = useCallback(async () => {
     if (!token) return;

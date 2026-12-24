@@ -771,7 +771,9 @@ export default function App() {
       return;
     }
     const lower = raw.toLowerCase();
-    if (lower.startsWith('/veli') || lower === '#veli') {
+    if (lower.startsWith('/kurulum') || lower === '#kurulum') {
+      navigateView('install');
+    } else if (lower.startsWith('/veli') || lower === '#veli') {
       navigateView('portal');
     } else if (lower.startsWith('/link') || lower === '#link') {
       navigateView('bio');
@@ -792,6 +794,7 @@ export default function App() {
 
   const goAdminTab = (id) => {
     setAdminMoreOpen(false);
+    setStudentModule(null);
     if (id !== adminTab) {
       try {
         window.history.pushState({ adminOpen: true, adminTab: id }, '', window.location.pathname + window.location.search);
@@ -804,7 +807,11 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!showAdminModal) return undefined;
+    if (!showAdminModal) {
+      setAdminMoreOpen(false);
+      setStudentModule(null);
+      return undefined;
+    }
     try {
       window.history.pushState({ adminOpen: true, adminTab: 'talepler' }, '', window.location.pathname + window.location.search);
     } catch {
@@ -818,7 +825,7 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, [showAdminModal]);
 
-  const handlePickCurriculumTopic = async ({ theme, outcome, title }) => {
+  const handlePickCurriculumTopic = async ({ track, theme, outcome, title }) => {
     const target = students.find((s) => s.code === editingStudentCode);
     if (!target) return;
     const topicId = String(Date.now());
@@ -837,6 +844,7 @@ export default function App() {
         }
         return {
           ...s,
+          curriculumTrack: track?.trackKey || s.curriculumTrack,
           curriculumProgress: { themes, outcomes },
           topics: [
             {
@@ -1117,8 +1125,6 @@ export default function App() {
 
     setPortalError('');
     setStudentCodeInput(found.code);
-    setActiveStudentCode(found.code);
-    setPortalNavTab('summary');
     setPortalAuthLoading(true);
 
     try {
@@ -1128,6 +1134,8 @@ export default function App() {
         studentsHint: students,
       });
       setPortalSession(sessionObj);
+      setActiveStudentCode(found.code);
+      setPortalNavTab('summary');
       setParentKnownCodes((prev) => {
         const up = String(found.code || '').toUpperCase();
         if (!up || prev.includes(up)) return prev;
@@ -1359,6 +1367,8 @@ export default function App() {
     setAdminSession(null);
     setAdminServerError('');
     setAdminAuthenticated(false);
+    setStudentModule(null);
+    setAdminMoreOpen(false);
   };
 
   const updateCurrentStudent = async (updater, options = {}) => {
@@ -3104,6 +3114,7 @@ export default function App() {
                   onOpenInstallGuide={() => setOpenInstallModal(true)}
                   onNavigateActionUrl={handleActionUrlNavigation}
                   refreshSignal={pushRefreshTick}
+                  onUnreadCountChange={setPortalUnreadCount}
                 />
               </div>
               </>
@@ -4959,6 +4970,7 @@ export default function App() {
                                   setEditingStudentCode(s.code);
                                   setEditingTopicId(null);
                                   setEditingHwId(null);
+                                  setStudentModule(null);
                                 }}
                                 className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold border ${
                                   editingStudent?.code === s.code
@@ -5716,15 +5728,11 @@ export default function App() {
                                 onNotifyParentLessonLog={async ({
                                   logId,
                                   lessonDate,
-                                  lessonCount,
                                   topicSummary,
-                                  packageSize,
-                                  usedInPackage,
-                                  totalCompleted,
                                   nextStudents,
                                 }) => {
                                   if (!adminSession?.token) {
-                                    notify('Ders sayaca işlendi.');
+                                    notify('Ders kaydı işlendi.');
                                     return;
                                   }
                                   const res = await triggerAutomaticNotificationFromAdmin(
@@ -5735,11 +5743,7 @@ export default function App() {
                                       studentName: editingStudent.name,
                                       logId,
                                       lessonDate,
-                                      lessonCount,
                                       topicSummary,
-                                      packageSize,
-                                      usedInPackage,
-                                      totalCompleted,
                                       clientHints: { students: nextStudents },
                                     }
                                   );
@@ -6409,11 +6413,16 @@ export default function App() {
                 )}
                 <div className="mx-auto flex max-w-3xl items-center justify-around px-2 py-2">
                   {[
-                    { id: 'talepler', label: 'Talepler', icon: '📥', badge: requests.length },
+                    { id: 'talepler', label: 'Talepler', icon: '📥', badge: pendingRequestCount },
                     { id: 'ogrenciler', label: 'Öğrenciler', icon: '🎓', badge: 0 },
                     { id: 'takvim', label: 'Takvim', icon: '📅', badge: 0 },
                     { id: 'bildirimler', label: 'Bildirim', icon: '🔔', badge: 0 },
-                    { id: 'more', label: 'Daha', icon: '⋯', badge: 0 },
+                    {
+                      id: 'more',
+                      label: 'Daha',
+                      icon: '⋯',
+                      badge: reviews.filter((r) => r.status === 'pending').length,
+                    },
                   ].map((t) => {
                     const active = t.id === 'more' ? ['pdf', 'icerik', 'ayarlar'].includes(adminTab) || adminMoreOpen : adminTab === t.id;
                     return (

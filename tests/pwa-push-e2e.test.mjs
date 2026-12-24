@@ -839,6 +839,72 @@ test('Halilhocamat PWA & Gerçek Web Push Uçtan Uca Kalite Kontrol Testleri', a
   assert.equal(
     parentPushesAfterPkgAndCurr,
     parentPushesBeforePkg + 2,
-    'Veli cihazına hem ders paketi hem de müfredat ilerlemesi push bildirimi gitmeli'
+    'Veli cihazına hem ders kaydı hem de müfredat ilerlemesi push bildirimi gitmeli'
   );
+
+  // =========================================================================
+  // 13) TOPLU BİLDİRİM SİLME, TÜMÜNÜ TEMİZLEME VE KALAN DERS YASAĞI TESTİ
+  // =========================================================================
+  const lessonLogPush = receivedPushes.find((p) => String(p.payload?.title || '').includes('Yapılan Ders Kaydı'));
+  if (lessonLogPush) {
+    assert.equal(
+      /kalan/i.test(String(lessonLogPush.payload?.body || '')),
+      false,
+      'Ders kaydı bildiriminde kalan ders sayısı kesinlikle geçmemeli'
+    );
+  }
+
+  const histBeforeBulk = await callApi(notificationsHandler, {
+    method: 'GET',
+    url: '/api/notifications?scope=admin',
+    token: adminToken,
+  });
+  assert.equal(histBeforeBulk.status, 200);
+  const allHistIds = (histBeforeBulk.json.history || []).map((n) => n.id);
+  assert.ok(allHistIds.length >= 2, 'Toplu silme testi için en az 2 bildirim kaydı olmalı');
+
+  // Yetkisiz (veli) toplu silme reddedilmeli
+  const unauthBulk = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: keremParentToken,
+    body: { action: 'delete_notifications_bulk', notificationIds: [allHistIds[0]] },
+  });
+  assert.equal(unauthBulk.status, 403);
+
+  // Yönetici seçili 2 bildirimi toplu silebilmeli
+  const bulkDelRes = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: adminToken,
+    body: { action: 'delete_notifications_bulk', notificationIds: allHistIds.slice(0, 2) },
+  });
+  assert.equal(bulkDelRes.status, 200);
+  assert.equal(bulkDelRes.json.deletedCount, 2);
+
+  // Yetkisiz tümünü temizleme reddedilmeli
+  const unauthClearAll = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: keremParentToken,
+    body: { action: 'clear_all_notifications' },
+  });
+  assert.equal(unauthClearAll.status, 403);
+
+  // Yönetici tüm bildirimleri temizleyebilmeli
+  const clearAllRes = await callApi(notificationsHandler, {
+    method: 'POST',
+    url: '/api/notifications',
+    token: adminToken,
+    body: { action: 'clear_all_notifications' },
+  });
+  assert.equal(clearAllRes.status, 200);
+
+  const histAfterClear = await callApi(notificationsHandler, {
+    method: 'GET',
+    url: '/api/notifications?scope=admin',
+    token: adminToken,
+  });
+  assert.equal(histAfterClear.json.history.length, 0, 'Tüm bildirimler temizlendikten sonra geçmiş boş olmalı');
 });
+
