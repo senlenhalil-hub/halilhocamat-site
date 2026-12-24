@@ -83,6 +83,8 @@ import ExamCountdownCard from './components/portal/ExamCountdownCard';
 import FocusPomodoroModal from './components/portal/FocusPomodoroModal';
 import MistakeNotebook from './components/portal/MistakeNotebook';
 import ThemeSwitcher, { applyAppTheme, readStoredTheme } from './components/ThemeSwitcher';
+import DailyMathChallenge from './components/DailyMathChallenge';
+import FormulaSheetModal from './components/portal/FormulaSheetModal';
 const DEFAULT_SETTINGS = {
   teacherName: 'Halil Şenlen',
   brandSubtitle: 'Matematik & Geometri Özel Ders',
@@ -2276,9 +2278,7 @@ export default function App() {
                         icon: '✨',
                         onClick: () => {
                           navigateView('home');
-                          setTimeout(() => {
-                            document.getElementById('takvim')?.scrollIntoView({ behavior: 'smooth' });
-                          }, 220);
+                          selectHomeTab('takvim');
                         },
                       },
                       {
@@ -2377,8 +2377,8 @@ export default function App() {
                     </div>
                   )}
 
-                  {/* ODAK MODU & HATA DEFTERİM HIZLI ÇUBUĞU */}
-                  <div className="grid grid-cols-2 gap-2.5">
+                  {/* ODAK MODU, HATA DEFTERİM & FORMÜL KUTUSU HIZLI ÇUBUĞU */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                     <button
                       type="button"
                       onClick={() => setShowPomodoro(true)}
@@ -2405,6 +2405,20 @@ export default function App() {
                         </div>
                       </div>
                       <ChevronRight className="w-5 h-5 text-white/90 shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowFormulaSheet(true)}
+                      className="col-span-2 sm:col-span-1 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white p-3.5 text-left shadow-md active:scale-[0.98] transition flex items-center justify-between gap-2"
+                    >
+                      <div>
+                        <div className="text-xs sm:text-sm font-black">📐 Formül Kutusu</div>
+                        <div className="text-[10.5px] text-emerald-100 font-semibold mt-0.5">
+                          LGS & TYT-AYT özeti
+                        </div>
+                      </div>
+                      <BookOpen className="w-5 h-5 text-emerald-100 shrink-0" />
                     </button>
                   </div>
 
@@ -3791,6 +3805,9 @@ export default function App() {
                   )}
                 </div>
               )}
+
+              {/* Günün Matematik Sorusu (İnteraktif Mini Meydan Okuma) */}
+              <DailyMathChallenge />
 
               {/* Hızlı Ders Kesitleri Yatay Kaydırmalı Önizleme */}
               <div className="space-y-2.5">
