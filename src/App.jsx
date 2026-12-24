@@ -82,6 +82,7 @@ import TeacherXpAwardForm from './components/gamification/TeacherXpAwardForm';
 import ExamCountdownCard from './components/portal/ExamCountdownCard';
 import FocusPomodoroModal from './components/portal/FocusPomodoroModal';
 import MistakeNotebook from './components/portal/MistakeNotebook';
+import ThemeSwitcher, { applyAppTheme, readStoredTheme } from './components/ThemeSwitcher';
 const DEFAULT_SETTINGS = {
   teacherName: 'Halil Şenlen',
   brandSubtitle: 'Matematik & Geometri Özel Ders',
@@ -621,24 +622,11 @@ export default function App() {
   );
   const [swUpdateAvailable, setSwUpdateAvailable] = useState(false);
   const [showPomodoro, setShowPomodoro] = useState(false);
-  const [darkMode, setDarkMode] = useState(() => {
-    try {
-      return localStorage.getItem('hh_theme_v1') === 'dark';
-    } catch {
-      return false;
-    }
-  });
+  const [appTheme, setAppTheme] = useState(() => readStoredTheme());
 
   useEffect(() => {
-    if (typeof document !== 'undefined') {
-      document.documentElement.classList.toggle('dark', darkMode);
-    }
-    try {
-      localStorage.setItem('hh_theme_v1', darkMode ? 'dark' : 'light');
-    } catch {
-      // ignore
-    }
-  }, [darkMode]);
+    applyAppTheme(appTheme);
+  }, [appTheme]);
   const [loading, setLoading] = useState(true);
   const [hasScheduleSnapshot, setHasScheduleSnapshot] = useState(
     () => !isSupabaseConfigured || hasLocalCache('schedule')
@@ -1688,7 +1676,7 @@ export default function App() {
     );
 
     return (
-      <div className="min-h-screen bg-gradient-to-b from-slate-950 via-slate-900 to-blue-950 text-white px-4 py-10 flex flex-col items-center">
+      <div className="min-h-screen hh-bio-math-bg text-white px-4 py-10 flex flex-col items-center">
         <div className="w-full max-w-md space-y-5">
           <div className="text-center space-y-3">
             <div className="mx-auto w-24 h-24 rounded-full bg-gradient-to-tr from-blue-500 to-emerald-400 p-1 shadow-xl">
@@ -1979,7 +1967,7 @@ export default function App() {
 
     return (
       <div className="hh-shell hh-math-bg flex flex-col overflow-hidden text-slate-900 relative">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden select-none text-indigo-900/[0.05] font-black text-6xl leading-none">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden select-none hh-watermark-symbols font-serif font-black text-6xl leading-none">
           <span className="absolute top-24 left-4">∑</span><span className="absolute top-1/3 right-6">π</span><span className="absolute top-1/2 left-10">√x</span><span className="absolute bottom-40 right-10">∫</span><span className="absolute bottom-24 left-1/3">Δ</span>
         </div>
         {toast && (
@@ -2023,15 +2011,7 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2">
-              <button
-                type="button"
-                onClick={() => setDarkMode((d) => !d)}
-                aria-label={darkMode ? 'Açık temaya geç' : 'Koyu temaya geç'}
-                title={darkMode ? 'Açık Tema' : 'Koyu Tema'}
-                className="inline-flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 text-xs font-bold active:scale-[0.96] transition"
-              >
-                {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-700" />}
-              </button>
+              <ThemeSwitcher theme={appTheme} onChange={setAppTheme} />
               {activeStudent && (
                 <button
                   type="button"
@@ -3446,7 +3426,17 @@ export default function App() {
   );
 
   return (
-    <div className="hh-shell flex flex-col overflow-hidden bg-slate-50 text-slate-900 relative">
+    <div className="hh-shell hh-math-bg flex flex-col overflow-hidden text-slate-900 relative">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden select-none hh-watermark-symbols font-serif font-black text-6xl leading-none"
+      >
+        <span className="absolute top-24 left-4">π</span>
+        <span className="absolute top-1/3 right-6">∑</span>
+        <span className="absolute top-1/2 left-8 text-5xl">√x</span>
+        <span className="absolute bottom-36 right-10">∫</span>
+        <span className="absolute bottom-24 left-1/3 text-5xl">Δ</span>
+      </div>
       {toast && (
         <div
           className={`fixed top-5 right-5 z-[85] rounded-2xl px-5 py-3 text-sm font-bold shadow-xl border ${
@@ -3541,15 +3531,7 @@ export default function App() {
                 <MessageCircle className="w-4 h-4" />
               </a>
             )}
-            <button
-              type="button"
-              onClick={() => setDarkMode((d) => !d)}
-              aria-label={darkMode ? 'Açık temaya geç' : 'Koyu temaya geç'}
-              title={darkMode ? 'Açık Tema' : 'Koyu Tema'}
-              className="inline-flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 active:scale-[0.96] transition"
-            >
-              {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-700" />}
-            </button>
+            <ThemeSwitcher theme={appTheme} onChange={setAppTheme} />
             <button
               type="button"
               onClick={() => navigateView('portal')}
@@ -3576,14 +3558,28 @@ export default function App() {
       </header>
 
       {/* KAYDIRILABİLİR AKTİF SEKME EKRANI */}
-      <main id="home-scroll" className="flex-1 min-h-0 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
+      <main id="home-scroll" className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
         <div key={homeTab} className="hh-tab-anim">
           {/* SEKME 1: ANA SAYFA (KEŞFET) */}
           {homeTab === 'kesfet' && (
             <div className="max-w-5xl mx-auto px-4 py-5 sm:py-8 space-y-5">
               {/* Kompakt Hero Karşılama Kartı */}
-              <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0b1230] via-slate-900 to-blue-950 text-white p-5 sm:p-7 shadow-xl">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+              <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0b1230] via-[#131c47] to-[#1e1b4b] text-white p-5 sm:p-7 shadow-xl border border-white/10">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 overflow-hidden select-none"
+                >
+                  <div className="absolute -top-12 -right-12 w-48 h-48 rounded-full bg-blue-500/20 blur-2xl" />
+                  <div className="absolute -bottom-16 -left-10 w-52 h-52 rounded-full bg-violet-500/20 blur-2xl" />
+                  <span className="absolute top-3 right-6 font-serif font-black text-5xl text-white/[0.08]">π</span>
+                  <span className="absolute bottom-2 right-28 font-serif font-black text-4xl text-sky-300/[0.09]">∑</span>
+                  <span className="absolute top-12 right-1/3 font-serif font-black text-3xl text-emerald-300/[0.08]">√x</span>
+                  <span className="absolute -bottom-2 left-1/3 font-serif font-black text-5xl text-violet-300/[0.07]">∫</span>
+                  <span className="absolute top-4 left-1/2 font-mono font-bold text-[11px] text-sky-200/[0.12] hidden sm:inline">
+                    a² + b² = c²
+                  </span>
+                </div>
+                <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
                   <div className="space-y-3.5 max-w-xl">
                     <button
                       type="button"
@@ -5197,13 +5193,16 @@ export default function App() {
                     </div>
                     </div>
                   </div>
-                  <button
-                    onClick={handleAdminLogout}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 px-3 py-2 text-xs font-bold text-slate-700"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    Kilitle
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <ThemeSwitcher theme={appTheme} onChange={setAppTheme} />
+                    <button
+                      onClick={handleAdminLogout}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 px-3 py-2 text-xs font-bold text-slate-700"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      Kilitle
+                    </button>
+                  </div>
                 </div>
 
                 {adminTab === 'bildirimler' && (
