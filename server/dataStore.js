@@ -1274,6 +1274,62 @@ export async function deleteNotificationRecord({
   return { deleted: true };
 }
 
+export async function deleteNotificationsBulk({
+  teacherId = DEFAULT_TEACHER_ID,
+  notificationIds = [],
+  clearAll = false,
+}) {
+  const backend = requireConfiguredStore();
+  const cleanIds = Array.isArray(notificationIds)
+    ? notificationIds.map((id) => String(id || '').trim()).filter(Boolean)
+    : [];
+
+  if (!clearAll && cleanIds.length === 0) {
+    return { deletedCount: 0 };
+  }
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    const idSet = new Set(cleanIds);
+    const toDeleteIds = new Set();
+
+    store.notifications = store.notifications.filter((n) => {
+      const match =
+        n.teacher_id === teacherId && (clearAll || idSet.has(n.id));
+      if (match) {
+        toDeleteIds.add(n.id);
+        return false;
+      }
+      return true;
+    });
+
+    if (toDeleteIds.size > 0) {
+      store.notification_recipients = store.notification_recipients.filter(
+        (r) => !toDeleteIds.has(r.notification_id)
+      );
+      writeLocalDevStore(store);
+    }
+
+    return { deletedCount: toDeleteIds.size };
+  }
+
+  let query = backend.sb
+    .from('notifications')
+    .delete({ count: 'exact' })
+    .eq('teacher_id', teacherId);
+
+  if (!clearAll) {
+    query = query.in('id', cleanIds);
+  }
+
+  const { error, count } = await query;
+  if (error) {
+    throw new Error(`Bildirimler silinemedi: ${error.message}`);
+  }
+
+  return { deletedCount: typeof count === 'number' ? count : cleanIds.length };
+}
+
 export async function getSubscriberStats({ teacherId = DEFAULT_TEACHER_ID } = {}) {
   const backend = requireConfiguredStore();
 

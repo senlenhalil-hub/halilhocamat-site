@@ -582,6 +582,27 @@ export async function deleteNotificationFromAdmin(token, notificationId) {
   });
 }
 
+export async function deleteNotificationsBulkFromAdmin(token, notificationIds) {
+  return apiJson('/api/notifications', {
+    method: 'POST',
+    token,
+    body: {
+      action: 'delete_notifications_bulk',
+      notificationIds,
+    },
+  });
+}
+
+export async function clearAllNotificationsFromAdmin(token) {
+  return apiJson('/api/notifications', {
+    method: 'POST',
+    token,
+    body: {
+      action: 'clear_all_notifications',
+    },
+  });
+}
+
 export async function triggerAutomaticNotificationFromAdmin(token, payload) {
   if (!token) return { ok: false, skipped: true };
   try {

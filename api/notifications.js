@@ -2,6 +2,7 @@ import {
   claimDueScheduledReminders,
   createScheduledLessonReminder,
   deleteNotificationRecord,
+  deleteNotificationsBulk,
   getBackendConfigStatus,
   getSubscriberStats,
   listAdminNotificationHistory,
@@ -464,6 +465,31 @@ export default async function handler(req, res) {
       return sendJson(res, 200, { ok: true, deletedId: notificationId });
     }
 
+    // A4) Birden Fazla Bildirimi Seçerek Silme
+    if (action === 'delete_notifications_bulk') {
+      const ids = Array.isArray(body?.notificationIds)
+        ? body.notificationIds.map((id) => String(id || '').trim()).filter(Boolean)
+        : [];
+      if (ids.length === 0) {
+        return sendJson(res, 400, { ok: false, error: 'Silinecek bildirim seçilmedi.' });
+      }
+      const delRes = await deleteNotificationsBulk({
+        teacherId: session.teacherId,
+        notificationIds: ids,
+        clearAll: false,
+      });
+      return sendJson(res, 200, { ok: true, deletedCount: delRes.deletedCount });
+    }
+
+    // A5) Tüm Bildirim Geçmişini Temizleme
+    if (action === 'clear_all_notifications') {
+      const delRes = await deleteNotificationsBulk({
+        teacherId: session.teacherId,
+        clearAll: true,
+      });
+      return sendJson(res, 200, { ok: true, deletedCount: delRes.deletedCount });
+    }
+
     // B) Uygulama İçi Gerçek İşlemlere Bağlı Otomatik Bildirimler (Tekilleştirmeli)
     if (action === 'trigger_auto') {
       const eventType = String(body?.eventType || '').trim();
@@ -747,35 +773,16 @@ export default async function handler(req, res) {
       if (eventType === 'lesson_completed_log') {
         const logId = String(body?.logId || Date.now()).trim();
         const lessonDate = String(body?.lessonDate || 'Bugün').trim();
-        const lessonCount = Number(body?.lessonCount || 1);
         const topicSummary = String(body?.topicSummary || '').trim();
-        const packageSize = Math.max(0, Number(body?.packageSize || 0));
-        const usedInPackage = Math.max(0, Number(body?.usedInPackage || 0));
-        const totalCompleted = Math.max(0, Number(body?.totalCompleted || usedInPackage));
 
         if (!studentCode) {
           return sendJson(res, 400, { ok: false, error: 'Öğrenci kodu eksik.' });
         }
 
-        const remaining = packageSize > 0 ? Math.max(0, packageSize - usedInPackage) : null;
-        let packageText = `Toplam yapılan ders: ${totalCompleted}.`;
-        if (packageSize > 0) {
-          if (usedInPackage >= packageSize) {
-            packageText = `Mevcut ${packageSize} derslik paketimiz tamamlanmıştır (${usedInPackage}/${packageSize}).`;
-          } else if (remaining === 1) {
-            packageText = `Paket durumu: ${usedInPackage}/${packageSize} ders yapıldı (Paketin bitmesine son 1 ders kaldı).`;
-          } else {
-            packageText = `Paket durumu: ${usedInPackage}/${packageSize} ders yapıldı (Kalan: ${remaining} ders).`;
-          }
-        }
-
-        const title =
-          packageSize > 0
-            ? `${studentName} — Ders İşlendi (${usedInPackage}/${packageSize})`
-            : `${studentName} — Yapılan Ders Kaydı`;
-        const bodyText = `${lessonDate} tarihli ${lessonCount} derslik çalışmamız tamamlandı${
+        const title = `${studentName} — Yapılan Ders Kaydı`;
+        const bodyText = `${lessonDate} tarihli dersimiz tamamlandı${
           topicSummary ? `: "${topicSummary}"` : ''
-        }. ${packageText}`;
+        }. Ayrıntıları Veli Takip Panelinden inceleyebilirsiniz.`;
 
         const parentRes = await dispatchNotification({
           teacherId: session.teacherId,

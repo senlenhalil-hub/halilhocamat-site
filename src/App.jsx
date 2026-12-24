@@ -53,6 +53,7 @@ import {
 import {
   detectDeviceAndPwaState,
   fetchAdminNotificationCenterData,
+  fetchUserNotifications,
   getSavedAdminSession,
   getSavedPortalSession,
   loginAdminOnServer,
@@ -70,7 +71,7 @@ import PwaStatusBanners from './components/pwa/PwaStatusBanners';
 import NotificationSettingsAndInbox from './components/pwa/NotificationSettingsAndInbox';
 import AdminNotificationCenter from './components/pwa/AdminNotificationCenter';
 import CurriculumProgressMap from './components/CurriculumProgressMap';
-import LessonPackageTracker from './components/LessonPackageTracker';
+import LessonPackageTracker, { parseLessonDateObj } from './components/LessonPackageTracker';
 import { BottomNav } from './components/BottomNav';
 import CurriculumTopicPicker from './components/CurriculumTopicPicker';
 import LevelProgressCard from './components/gamification/LevelProgressCard';
@@ -648,6 +649,26 @@ export default function App() {
   const [portalHomeworkFilter, setPortalHomeworkFilter] = useState('active');
   const [portalTopicFilter, setPortalTopicFilter] = useState('all');
   const [portalNavTab, setPortalNavTab] = useState('summary');
+  const [portalUnreadCount, setPortalUnreadCount] = useState(0);
+  const [parentKnownCodes, setParentKnownCodes] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('hh_parent_known_codes_v1') || '[]');
+      const current = getSavedPortalSession()?.user?.studentCode;
+      const merged = Array.isArray(saved) ? [...saved] : [];
+      if (current && !merged.includes(current.toUpperCase())) merged.push(current.toUpperCase());
+      return merged;
+    } catch {
+      return [];
+    }
+  });
+  const [mySubmittedRequestIds, setMySubmittedRequestIds] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('hh_my_lesson_req_ids_v1') || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
   const [showPortalCodeSwitcher, setShowPortalCodeSwitcher] = useState(false);
   const [submittingHwId, setSubmittingHwId] = useState(null);
   const [studentHwNoteDraft, setStudentHwNoteDraft] = useState('');
@@ -680,6 +701,9 @@ export default function App() {
   const [newSlotTime, setNewSlotTime] = useState('');
   const [newVideo, setNewVideo] = useState({ title: '', subtitle: '', url: '' });
   const [newReview, setNewReview] = useState({ author: '', role: '', text: '' });
+  const [showPublicReviewForm, setShowPublicReviewForm] = useState(false);
+  const [publicReviewForm, setPublicReviewForm] = useState({ author: '', role: '', rating: 5, text: '' });
+  const [publicReviewSent, setPublicReviewSent] = useState(false);
   const [newResource, setNewResource] = useState({
     grade: '8. Sınıf',
     category: 'Yazılıya Hazırlık',
@@ -1009,6 +1033,24 @@ export default function App() {
     [resources, resourceFilter]
   );
 
+  useEffect(() => {
+    if (!portalSession?.token) {
+      setPortalUnreadCount(0);
+      return;
+    }
+    let alive = true;
+    fetchUserNotifications(portalSession.token)
+      .then((res) => {
+        if (alive && typeof res?.unreadCount === 'number') {
+          setPortalUnreadCount(res.unreadCount);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [portalSession?.token, pushRefreshTick]);
+
   const handleBookingSubmit = async (e) => {
     e.preventDefault();
     if (!selectedSlot) return;
@@ -1022,6 +1064,15 @@ export default function App() {
     const res = await createLessonRequest(payload);
     if (res.item) {
       setRequests((prev) => [res.item, ...prev]);
+      setMySubmittedRequestIds((prev) => {
+        const next = [res.item.id, ...prev.filter((id) => id !== res.item.id)].slice(0, 30);
+        try {
+          localStorage.setItem('hh_my_lesson_req_ids_v1', JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
     }
     setBookingSuccess(payload);
     notify('Talebiniz kaydedildi! WhatsApp üzerinden hemen bilgi alabilirsiniz.');
@@ -1077,6 +1128,17 @@ export default function App() {
         studentsHint: students,
       });
       setPortalSession(sessionObj);
+      setParentKnownCodes((prev) => {
+        const up = String(found.code || '').toUpperCase();
+        if (!up || prev.includes(up)) return prev;
+        const next = [...prev, up];
+        try {
+          localStorage.setItem('hh_parent_known_codes_v1', JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
       setPushRefreshTick((t) => t + 1);
     } catch {
       setPortalSession(null);
@@ -1946,29 +2008,228 @@ export default function App() {
             </div>
           ) : (
             <div id="portal-top" className="space-y-5 sm:space-y-6 scroll-mt-20">
-              {portalNavTab === 'summary' && (
+              {portalNavTab === 'summary' && (() => {
+                const nowDate = new Date();
+                const studentLogs = Array.isArray(activeStudent.lessonLogs) ? activeStudent.lessonLogs : [];
+                const monthlyLogs = studentLogs.filter((lg) => {
+                  const dt = parseLessonDateObj(lg);
+                  return dt && dt.getMonth() === nowDate.getMonth() && dt.getFullYear() === nowDate.getFullYear();
+                });
+                const monthlyTopics = Array.from(
+                  new Set(monthlyLogs.map((lg) => String(lg.topicSummary || '').trim()).filter(Boolean))
+                );
+                const latestTopicItem = (activeStudent.topics || [])[0] || (studentLogs[0] ? { title: studentLogs[0].topicSummary, date: studentLogs[0].date } : null);
+                const latestHomeworkItem = (activeStudent.homeworks || [])[0] || null;
+                const nextPlannedLesson = plannedLessons[0] || null;
+                const latestTeacherEval =
+                  (studentLogs.find((lg) => (lg.teacherNote || lg.note)?.trim())?.teacherNote) ||
+                  (studentLogs.find((lg) => (lg.teacherNote || lg.note)?.trim())?.note) ||
+                  '';
+                const myRequests = requests.filter((req) => mySubmittedRequestIds.includes(req.id));
+
+                return (
                 <div className="space-y-4">
-                  <div className="rounded-3xl bg-gradient-to-br from-[#0b1230] via-indigo-950 to-violet-900 text-white p-5 shadow-xl">
-                    <div className="text-xs font-bold text-sky-300">
-                      {portalRole === 'student' ? '🎓 Öğrenci Paneli' : '👨‍👩‍👧 Veli Paneli'}
+                  <div className="rounded-3xl bg-gradient-to-br from-[#0b1230] via-indigo-950 to-violet-900 text-white p-5 shadow-xl flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-sky-300">
+                        {portalRole === 'student' ? '🎓 Öğrenci Paneli' : '👨‍👩‍👧 Veli Paneli'}
+                      </div>
+                      <div className="text-xl font-black mt-1 truncate">
+                        Merhaba, {activeStudent.name?.split(' ')[0]} 👋
+                      </div>
+                      <div className="text-xs text-slate-300 mt-1">
+                        Bugünkü özet ve ders durumunuz hazır.
+                      </div>
                     </div>
-                    <div className="text-xl font-black mt-1">Merhaba, {activeStudent.name?.split(' ')[0]} 👋</div>
-                    <div className="text-xs text-slate-300 mt-1">Bugünkü özetin hazır.</div>
+                    <button
+                      type="button"
+                      onClick={() => handlePortalTabChange('profile')}
+                      className="shrink-0 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-2 text-center transition"
+                    >
+                      <div className="text-lg font-black text-amber-300 leading-none">
+                        {portalUnreadCount}
+                      </div>
+                      <div className="text-[10px] font-bold text-slate-200 mt-1">Okunmamış</div>
+                    </button>
                   </div>
+
+                  {/* 3 TEMEL ÖZET KARTI (Kalan ders hakkı gösterilmez) */}
                   <div className="grid grid-cols-3 gap-2.5">
                     <div className="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
                       <div className="text-2xl font-black text-indigo-700">{activeHomeworks.length}</div>
                       <div className="text-[11px] font-bold text-slate-500">Aktif Ödev</div>
                     </div>
                     <div className="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
-                      <div className="text-2xl font-black text-emerald-600">%{computedHomeworkRate}</div>
-                      <div className="text-[11px] font-bold text-slate-500">Ödev Başarısı</div>
+                      <div className="text-2xl font-black text-emerald-600">{monthlyLogs.length}</div>
+                      <div className="text-[11px] font-bold text-slate-500">Bu Ayki Ders</div>
                     </div>
                     <div className="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
                       <div className="text-2xl font-black text-sky-600">{latestScore ? latestScore.value : '—'}</div>
                       <div className="text-[11px] font-bold text-slate-500">Son Deneme</div>
                     </div>
                   </div>
+
+                  {/* YAKLAŞAN DERS KARTI */}
+                  {nextPlannedLesson && (
+                    <div className="rounded-2xl bg-gradient-to-r from-blue-50 via-white to-indigo-50 border border-blue-200 p-4 flex items-center justify-between gap-3 shadow-sm">
+                      <div className="min-w-0">
+                        <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-100 text-blue-800 px-2.5 py-0.5 text-[10px] font-extrabold">
+                          <Calendar className="w-3 h-3" />
+                          Yaklaşan Ders
+                        </div>
+                        <div className="font-extrabold text-sm text-slate-900 mt-1 truncate">
+                          {nextPlannedLesson.topic || 'Planlı Matematik Dersi'}
+                        </div>
+                        <div className="text-xs text-slate-600 mt-0.5">
+                          {nextPlannedLesson.date} • {nextPlannedLesson.time}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handlePortalTabChange('lessons')}
+                        className="shrink-0 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 text-xs font-extrabold"
+                      >
+                        Detay
+                      </button>
+                    </div>
+                  )}
+
+                  {/* SON İŞLENEN KONU & SON VERİLEN ÖDEV */}
+                  <div className="grid sm:grid-cols-2 gap-2.5">
+                    <div className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm">
+                      <div className="text-[11px] font-extrabold text-indigo-700">📚 Son İşlenen Konu</div>
+                      <div className="text-sm font-extrabold text-slate-900 mt-1">
+                        {latestTopicItem?.title || 'Henüz konu kaydı girilmedi'}
+                      </div>
+                      {latestTopicItem?.date && (
+                        <div className="text-[11px] text-slate-500 mt-0.5">{latestTopicItem.date}</div>
+                      )}
+                    </div>
+
+                    <div className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm">
+                      <div className="text-[11px] font-extrabold text-emerald-700">📝 Son Verilen Ödev</div>
+                      <div className="text-sm font-extrabold text-slate-900 mt-1">
+                        {latestHomeworkItem?.title || 'Henüz ödev kaydı yok'}
+                      </div>
+                      {latestHomeworkItem && (
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          Durum: <strong>{latestHomeworkItem.status || 'Devam Ediyor'}</strong>
+                          {latestHomeworkItem.due ? ` • Teslim: ${latestHomeworkItem.due}` : ''}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* AYLIK DERS VE KONU ÖZETİ */}
+                  <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-extrabold text-slate-900">
+                        📊 Aylık Ders ve Konu Özeti
+                      </div>
+                      <span className="rounded-full bg-indigo-50 text-indigo-700 px-2.5 py-0.5 text-[11px] font-extrabold">
+                        Bu ay {monthlyLogs.length} ders
+                      </span>
+                    </div>
+                    {monthlyTopics.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {monthlyTopics.slice(0, 8).map((t) => (
+                          <span
+                            key={t}
+                            className="rounded-xl bg-slate-100 text-slate-700 px-2.5 py-1 text-[11px] font-bold"
+                          >
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-500">
+                        Bu aya ait işlenen ders konuları eklendikçe burada özetlenecektir.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* ÖĞRETMEN DEĞERLENDİRMELERİ */}
+                  {(activeStudent.weeklyNote || latestTeacherEval) && (
+                    <div className="rounded-2xl bg-amber-50/70 border border-amber-200 p-4 space-y-1.5 shadow-sm">
+                      <div className="text-xs font-extrabold text-amber-900">
+                        💬 Öğretmen Değerlendirmesi
+                      </div>
+                      {activeStudent.weeklyNote && (
+                        <p className="text-xs text-slate-700 leading-relaxed">
+                          {activeStudent.weeklyNote}
+                        </p>
+                      )}
+                      {latestTeacherEval && latestTeacherEval !== activeStudent.weeklyNote && (
+                        <p className="text-xs text-slate-600 leading-relaxed pt-1 border-t border-amber-200/70">
+                          <strong>Son Ders Notu:</strong> {latestTeacherEval}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* ÖZEL DERS TALEPLERİ & MÜSAİT SAATLER */}
+                  <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-extrabold text-slate-900">
+                          ✨ Özel Ders Talebi & Müsait Saatler
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {hasScheduleSnapshot
+                            ? `Bu hafta ${availableSlotCount} müsait ders saati bulunuyor.`
+                            : 'Canlı müsait ders saatlerini inceleyip talep oluşturabilirsiniz.'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigateView('home');
+                          setTimeout(() => {
+                            document.getElementById('takvim')?.scrollIntoView({ behavior: 'smooth' });
+                          }, 220);
+                        }}
+                        className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs font-extrabold transition"
+                      >
+                        Müsait Saatleri Gör / Talep Oluştur
+                      </button>
+                    </div>
+
+                    {myRequests.length > 0 && (
+                      <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                        <div className="text-[11px] font-bold text-slate-600">
+                          Gönderdiğiniz Ders Taleplerinin Durumu
+                        </div>
+                        {myRequests.map((rq) => (
+                          <div
+                            key={rq.id}
+                            className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-bold text-slate-900">
+                                {rq.day} • {rq.timeSlot}
+                              </span>
+                              {rq.lessonType && (
+                                <span className="text-slate-500 ml-1.5">({rq.lessonType})</span>
+                              )}
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold ${
+                                rq.status === 'Onaylandı'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : rq.status === 'İptal'
+                                    ? 'bg-rose-100 text-rose-700'
+                                    : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {rq.status || 'Bekliyor'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 6 HIZLI ERİŞİM KARTI */}
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                     {[
                       {
@@ -2008,7 +2269,7 @@ export default function App() {
                       },
                       {
                         label: 'Bildirimler',
-                        sub: 'Uyarılar & ayarlar',
+                        sub: portalUnreadCount > 0 ? `${portalUnreadCount} okunmamış` : 'Uyarılar & ayarlar',
                         icon: '🔔',
                         onClick: () => handlePortalTabChange('profile'),
                       },
@@ -2028,7 +2289,8 @@ export default function App() {
                     ))}
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {portalNavTab === 'profile' && (
               <>
@@ -2588,7 +2850,17 @@ export default function App() {
               <>
               {/* 2B. YAPILAN DERS & PAKET / SEANS DURUMU */}
               <div id="portal-dersler" className="scroll-mt-20 space-y-5">
-                <LessonPackageTracker mode="portal" student={activeStudent} />
+                <LessonPackageTracker
+                  mode="portal"
+                  student={activeStudent}
+                  availableStudents={
+                    portalRole === 'parent'
+                      ? students.filter((s) =>
+                          parentKnownCodes.includes(String(s.code || '').toUpperCase())
+                        )
+                      : [activeStudent]
+                  }
+                />
 
                 {/* 3. YAKLAŞAN DERS PROGRAMI & HAFTALIK ÖĞRETMEN DEĞERLENDİRMESİ */}
                 <div className="grid lg:grid-cols-12 gap-5">
@@ -3965,12 +4237,122 @@ export default function App() {
       </section>
 
       <section className="max-w-6xl mx-auto px-4 pb-16">
-        <div className="text-center max-w-2xl mx-auto mb-8">
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">Veli & Öğrenci Yorumları</h2>
-          <p className="text-sm text-slate-600 mt-1">Birlikte çalıştığımız ailelerin deneyimleri</p>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 max-w-4xl mx-auto mb-8">
+          <div className="text-center sm:text-left">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">Veli & Öğrenci Yorumları</h2>
+            <p className="text-sm text-slate-600 mt-1">Birlikte çalıştığımız ailelerin deneyimleri</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setShowPublicReviewForm((v) => !v);
+              setPublicReviewSent(false);
+            }}
+            className="self-center sm:self-auto inline-flex items-center gap-1.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-4 py-2.5 text-xs sm:text-sm shadow-sm transition"
+          >
+            <span>{showPublicReviewForm ? 'Formu Kapat' : '✍️ Yorum Ekle'}</span>
+          </button>
         </div>
+
+        {showPublicReviewForm && (
+          <div className="max-w-2xl mx-auto mb-8 rounded-3xl bg-white border-2 border-indigo-200 p-5 sm:p-6 shadow-md">
+            {publicReviewSent ? (
+              <div className="text-center py-4 space-y-2">
+                <div className="text-2xl">✅</div>
+                <div className="font-extrabold text-slate-900 text-sm sm:text-base">
+                  Yorumunuz başarıyla iletildi!
+                </div>
+                <p className="text-xs text-slate-600">
+                  Yorumunuz öğretmeniniz tarafından incelenip onaylandıktan sonra burada yayınlanacaktır.
+                </p>
+              </div>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!publicReviewForm.author.trim() || !publicReviewForm.text.trim()) return;
+                  await persistReviews([
+                    {
+                      id: `rev-${Date.now()}`,
+                      author: publicReviewForm.author.trim(),
+                      role: publicReviewForm.role.trim() || 'Veli',
+                      rating: Number(publicReviewForm.rating) || 5,
+                      text: publicReviewForm.text.trim(),
+                      status: 'pending',
+                      createdAt: new Date().toISOString(),
+                    },
+                    ...reviews,
+                  ]);
+                  setPublicReviewForm({ author: '', role: '', rating: 5, text: '' });
+                  setPublicReviewSent(true);
+                  notify('Yorumunuz alındı, öğretmen onayından sonra yayınlanacaktır.');
+                }}
+                className="space-y-3"
+              >
+                <div className="text-sm font-extrabold text-slate-900">Deneyiminizi Paylaşın</div>
+                <p className="text-xs text-slate-500">
+                  Gönderilen yorumlar öğretmen onayından sonra yayınlanır.
+                </p>
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  <input
+                    required
+                    value={publicReviewForm.author}
+                    onChange={(e) => setPublicReviewForm((p) => ({ ...p, author: e.target.value }))}
+                    placeholder="Adınız (Örn: Ayşe Hanım)"
+                    className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-sm"
+                  />
+                  <input
+                    value={publicReviewForm.role}
+                    onChange={(e) => setPublicReviewForm((p) => ({ ...p, role: e.target.value }))}
+                    placeholder="Sınıf / Unvan (Örn: 8. Sınıf Velisi)"
+                    className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-sm"
+                  />
+                </div>
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                  <span>Değerlendirme:</span>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setPublicReviewForm((p) => ({ ...p, rating: star }))}
+                      className="p-0.5"
+                      aria-label={`${star} yıldız`}
+                    >
+                      <Star
+                        className={`w-5 h-5 ${
+                          star <= publicReviewForm.rating
+                            ? 'text-amber-400 fill-amber-400'
+                            : 'text-slate-300'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  required
+                  rows={3}
+                  value={publicReviewForm.text}
+                  onChange={(e) => setPublicReviewForm((p) => ({ ...p, text: e.target.value }))}
+                  placeholder="Derslerle ilgili düşüncelerinizi yazın..."
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-sm"
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-5 py-2.5 text-xs sm:text-sm shadow transition"
+                  >
+                    Yorumu Gönder
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+
         <div className="grid md:grid-cols-3 gap-5">
-          {reviews.map((rev) => (
+          {reviews
+            .filter((rev) => rev.status !== 'pending')
+            .map((rev) => (
             <div key={rev.id} className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
               <div>
                 <div className="flex items-center gap-0.5 text-amber-400 mb-3">
@@ -5774,7 +6156,68 @@ export default function App() {
                     </div>
 
                     <div className="space-y-3 pt-4 border-t border-slate-200">
-                      <h4 className="font-extrabold text-sm text-slate-900">Veli Yorumları</h4>
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="font-extrabold text-sm text-slate-900">Veli Yorumları</h4>
+                        {reviews.some((r) => r.status === 'pending') && (
+                          <span className="rounded-full bg-amber-100 text-amber-900 px-2.5 py-0.5 text-[11px] font-extrabold">
+                            ⏳ {reviews.filter((r) => r.status === 'pending').length} Onay Bekliyor
+                          </span>
+                        )}
+                      </div>
+
+                      {reviews.some((r) => r.status === 'pending') && (
+                        <div className="rounded-2xl bg-amber-50 border-2 border-amber-300 p-3.5 space-y-2.5">
+                          <div className="text-xs font-extrabold text-amber-900">
+                            Onay Bekleyen Veli Yorumları
+                          </div>
+                          {reviews
+                            .filter((r) => r.status === 'pending')
+                            .map((rev) => (
+                              <div
+                                key={rev.id}
+                                className="rounded-xl bg-white border border-amber-200 p-3 space-y-2 text-xs"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div>
+                                    <span className="font-extrabold text-slate-900">{rev.author}</span>
+                                    <span className="text-slate-500 ml-1.5">({rev.role || 'Veli'})</span>
+                                    <span className="text-amber-500 ml-2 font-bold">
+                                      {'★'.repeat(rev.rating || 5)}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        persistReviews(
+                                          reviews.map((item) =>
+                                            item.id === rev.id ? { ...item, status: 'approved' } : item
+                                          )
+                                        );
+                                        notify('Yorum onaylandı ve sitede yayınlandı.');
+                                      }}
+                                      className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 text-[11px] font-extrabold"
+                                    >
+                                      ✓ Onayla & Yayınla
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        persistReviews(reviews.filter((item) => item.id !== rev.id));
+                                        notify('Yorum reddedildi ve silindi.');
+                                      }}
+                                      className="rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-2.5 py-1 text-[11px] font-extrabold"
+                                    >
+                                      ✕ Reddet
+                                    </button>
+                                  </div>
+                                </div>
+                                <p className="text-slate-700 leading-relaxed">“{rev.text}”</p>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+
                       <div className="grid sm:grid-cols-4 gap-2">
                         <input
                           value={newReview.author}
@@ -5798,7 +6241,7 @@ export default function App() {
                           onClick={() => {
                             if (!newReview.author.trim() || !newReview.text.trim()) return;
                             persistReviews([
-                              { id: String(Date.now()), rating: 5, ...newReview },
+                              { id: String(Date.now()), rating: 5, status: 'approved', ...newReview },
                               ...reviews,
                             ]);
                             setNewReview({ author: '', role: '', text: '' });
@@ -5808,6 +6251,31 @@ export default function App() {
                         >
                           + Yorum Ekle
                         </button>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        {reviews
+                          .filter((r) => r.status !== 'pending')
+                          .map((rev) => (
+                            <div
+                              key={rev.id}
+                              className="flex items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2 text-xs"
+                            >
+                              <span className="truncate">
+                                <strong>{rev.author}</strong> ({rev.role}): “{rev.text}”
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  persistReviews(reviews.filter((item) => item.id !== rev.id));
+                                  notify('Yorum silindi.');
+                                }}
+                                className="text-rose-600 font-bold shrink-0"
+                              >
+                                Sil
+                              </button>
+                            </div>
+                          ))}
                       </div>
                     </div>
 
