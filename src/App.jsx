@@ -93,7 +93,7 @@ const DEFAULT_SETTINGS = {
   profilePhotoUrl: '',
   adminPin: '0101',
   aboutText:
-    'Öğrencilere matematiği sevdirmek istiyorum. Öğrencilere onların bakış açısı ile yaklaşıp yeni nesil eğitim anlayışı ile verimli şekilde ders işleyip başarılı olmalarını sağlamak istiyorum. Derslerde teknolojiden faydalanıp en kısa sürede en çok verimi sağlamak istiyorum. Öğrencilerin başarısını arttırmak beni mutlu ediyor. Bu işi severek yapıyorum.',
+    'Öğrencilere matematiği sevdirmek istiyorum. Öğrencilere onların bakış açısı ile yaklaşıp yeni nesil eğitim anlayışı ile verimli şekilde ders işleyip başarılı olmalarını sağlamak istiyorum. Derslerde teknolojiden faydalanıp en kısa sürede en çok verimi sağlamak istiyorum. Öğrencilerin başarısını artırmak beni mutlu ediyor. Bu işi severek yapıyorum.',
   lessonText:
     'Derslerimi tablet aracılığı ile yayınevlerinin mobil kütüphaneleri ile işliyorum. Böylelikle ücretsiz şekilde birçok yayınevinden farklı soru tipleri ile her soruya hazırlıklı olmanızı sağlıyorum. Öğrenciye özel çalışma yapıyorum. Matematik ve geometri alanında özel ders veriyorum. Matematiğin zor olmadığını görmenizi istiyorum. Benimle tanış matematikle yeniden tanış!',
 };
@@ -1936,6 +1936,7 @@ export default function App() {
 
         <PwaStatusBanners updateAvailable={swUpdateAvailable} />
         <InstallAppPrompt
+          hideBanner
           externalOpenModal={openInstallModal}
           onCloseExternalModal={() => setOpenInstallModal(false)}
           onOpenPortal={() => navigateView('portal')}
@@ -3489,15 +3490,15 @@ export default function App() {
             <button
               type="button"
               onClick={() => navigateView('portal')}
-              className="inline-flex items-center gap-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 px-2.5 sm:px-3 py-2 text-xs font-extrabold active:scale-[0.97] transition"
+              className="inline-flex items-center gap-1 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 dark:border-blue-400/40 text-blue-700 px-2.5 sm:px-3 py-2 text-xs font-extrabold active:scale-[0.97] transition"
             >
               <UserCheck className="w-3.5 h-3.5" />
-              <span className="hidden xs:inline sm:inline">Veli / Öğrenci</span>
+              <span className="hidden sm:inline">Veli / Öğrenci</span>
             </button>
             <button
               type="button"
               onClick={() => setShowAdminModal(true)}
-              className="inline-flex items-center gap-1 rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-2.5 sm:px-3 py-2 text-xs font-extrabold active:scale-[0.97] transition"
+              className="inline-flex items-center gap-1 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 dark:border-slate-500 text-white px-2.5 sm:px-3 py-2 text-xs font-extrabold active:scale-[0.97] transition"
             >
               <Lock className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Öğretmen</span>
@@ -3652,28 +3653,62 @@ export default function App() {
                 </div>
               )}
 
-              {/* Günün Motivasyon Sözü */}
+              {/* Günün Motivasyon Sözü (+ Söz Yaz) */}
               {quotes.length > 0 && (
-                <div className="rounded-3xl bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900 text-white p-5 shadow-md flex items-start justify-between gap-3">
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="inline-flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-blue-200">
-                      <Quote className="w-3.5 h-3.5" />
-                      Günün Motivasyon Sözü
+                <div className="rounded-3xl bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900 text-white p-5 shadow-md space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="inline-flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-blue-200">
+                        <Quote className="w-3.5 h-3.5" />
+                        Günün Motivasyon Sözü
+                      </div>
+                      <p className="text-sm sm:text-base font-bold leading-snug">
+                        “{quotes[quoteIdx % quotes.length]?.text}”
+                      </p>
+                      <div className="text-xs text-blue-200 font-semibold">
+                        — {quotes[quoteIdx % quotes.length]?.author}
+                      </div>
                     </div>
-                    <p className="text-sm sm:text-base font-bold leading-snug">
-                      “{quotes[quoteIdx % quotes.length]?.text}”
-                    </p>
-                    <div className="text-xs text-blue-200 font-semibold">
-                      — {quotes[quoteIdx % quotes.length]?.author}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setQuoteIdx((i) => (i + 1) % Math.max(1, quotes.length))}
+                        className="rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white px-3 py-1.5 text-[11px] font-extrabold active:scale-[0.96] transition"
+                      >
+                        Sonraki →
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddQuote((v) => !v)}
+                        className="rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 px-3 py-1.5 text-[11px] font-extrabold active:scale-[0.96] transition"
+                      >
+                        {showAddQuote ? 'Kapat' : '+ Söz Yaz'}
+                      </button>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setQuoteIdx((i) => (i + 1) % Math.max(1, quotes.length))}
-                    className="shrink-0 rounded-xl bg-white/10 hover:bg-white/20 px-3 py-1.5 text-[11px] font-bold active:scale-[0.96] transition"
-                  >
-                    Sonraki →
-                  </button>
+                  {showAddQuote && (
+                    <form onSubmit={handleAddQuote} className="hh-accordion-anim grid sm:grid-cols-12 gap-2 pt-2 border-t border-white/15">
+                      <input
+                        required
+                        value={newQuoteText}
+                        onChange={(e) => setNewQuoteText(e.target.value)}
+                        placeholder="Motive edici sözünüzü yazın..."
+                        className="sm:col-span-6 rounded-xl bg-slate-950/50 border border-white/25 px-3 py-2 text-xs text-white placeholder:text-slate-300"
+                      />
+                      <input
+                        value={newQuoteAuthor}
+                        onChange={(e) => setNewQuoteAuthor(e.target.value)}
+                        placeholder="Adınız / Sınıfınız"
+                        className="sm:col-span-4 rounded-xl bg-slate-950/50 border border-white/25 px-3 py-2 text-xs text-white placeholder:text-slate-300"
+                      />
+                      <button
+                        type="submit"
+                        className="sm:col-span-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs py-2"
+                      >
+                        Paylaş
+                      </button>
+                    </form>
+                  )}
                 </div>
               )}
 
@@ -3691,14 +3726,14 @@ export default function App() {
                     Tümünü Gör →
                   </button>
                 </div>
-                <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
+                <div className="flex gap-3 overflow-x-auto pb-2 snap-x md:grid md:grid-cols-2 md:overflow-visible md:pb-0">
                   {videos.map((v) => (
                     <a
                       key={v.id}
                       href={v.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="snap-start shrink-0 w-60 rounded-2xl bg-slate-900 text-white p-4 border border-slate-800 hover:border-blue-500 shadow-sm flex flex-col justify-between gap-3 active:scale-[0.98] transition"
+                      className="snap-start shrink-0 w-64 md:w-auto rounded-2xl bg-slate-900 text-white p-4 border border-slate-800 hover:border-blue-500 shadow-sm flex flex-col justify-between gap-3 active:scale-[0.98] transition"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="rounded-full bg-pink-500/20 text-pink-300 px-2.5 py-0.5 text-[10px] font-extrabold">
@@ -3979,7 +4014,7 @@ export default function App() {
                         ← Haftalık Takvime Dön
                       </button>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 items-start">
                       {activeDayObj.slots.map((slot) => {
                         const isAvailable = slot.status === 'musait';
                         if (!isAvailable) {
@@ -4136,7 +4171,7 @@ export default function App() {
                     <a
                       href={buildWhatsAppUrl(
                         settings.whatsappNumber,
-                        `Merhaba ${displayTeacherName} Hocam, "${res.title}" (${res.grade}) PDF kaynağı hazır olduğunda haberdar olmak istiyorum.`
+                        `Merhaba ${displayTeacherName} Hocam, ${res.grade} ${res.category || 'Yazılıya Hazırlık'} PDF kaynağı çıktığında haber verir misiniz?`
                       )}
                       target="_blank"
                       rel="noreferrer"
@@ -4153,7 +4188,11 @@ export default function App() {
 
           <div className="mt-8 rounded-3xl bg-gradient-to-r from-slate-900 to-blue-900 text-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h3 className="font-extrabold text-base">PDF'teki sorularda takıldığın yer mi var?</h3>
+              <h3 className="font-extrabold text-base">
+                {resources.some((r) => /^https?:\/\//i.test(String(r.url || '').trim()))
+                  ? "PDF'teki sorularda takıldığın yer mi var?"
+                  : 'Matematik veya Geometri sorularında takıldığın yer mi var?'}
+              </h3>
               <p className="text-xs text-slate-300 mt-1">
                 Birebir özel derslerle eksik konuları birlikte kapatabilir, yazılı ve sınavlara eksiksiz hazırlanabilirsin.
               </p>
@@ -4381,18 +4420,26 @@ export default function App() {
                 </div>
               )}
 
-              {wizardStep === 1 && (
+              {wizardStep === 1 && (() => {
+                const g = String(wizardAnswers.grade || '');
+                const adaptedGoals = WIZARD_OPTIONS.goal.map((opt) => {
+                  if (!opt.includes('LGS / YKS')) return opt;
+                  if (g.includes('8.')) return 'LGS Yeni Nesil Hazırlık';
+                  if (g.includes('11.') || g.includes('12.')) return 'YKS (TYT - AYT) Yeni Nesil Hazırlık';
+                  return 'Sınavlara & Yeni Nesil Sorulara Hazırlık';
+                });
+                return (
                 <div>
                   <h3 className="font-bold text-slate-900 mb-3">2. Öncelikli hedefimiz nedir?</h3>
                   <div className="grid sm:grid-cols-2 gap-3">
-                    {WIZARD_OPTIONS.goal.map((opt) => (
+                    {adaptedGoals.map((opt) => (
                       <button
                         key={opt}
                         onClick={() => {
                           setWizardAnswers((p) => ({ ...p, goal: opt }));
                           setWizardStep(2);
                         }}
-                        className={`rounded-2xl border p-4 text-left text-sm font-bold transition ${
+                        className={`rounded-2xl border p-4 text-left text-sm font-bold active:scale-[0.98] transition ${
                           wizardAnswers.goal === opt
                             ? 'border-blue-600 bg-blue-50 text-blue-800'
                             : 'border-slate-200 hover:border-blue-400 hover:bg-slate-50'
@@ -4403,7 +4450,8 @@ export default function App() {
                     ))}
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {wizardStep === 2 && (
                 <div>
@@ -4450,6 +4498,19 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {wizardStep > 0 && (
+                <div className="pt-2 flex justify-start">
+                  <button
+                    type="button"
+                    onClick={() => setWizardStep((st) => Math.max(0, st - 1))}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2 text-xs font-extrabold active:scale-[0.97] transition"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    <span>Geri</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -4743,71 +4804,6 @@ export default function App() {
         </div>
       </section>
 
-      <section className="max-w-6xl mx-auto px-4 py-16">
-        <div className="rounded-3xl bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900 text-white p-7 sm:p-10 shadow-xl">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-3 max-w-3xl">
-              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-200">
-                <Quote className="w-4 h-4" />
-                Eğitim & Matematik Motivasyon Köşesi
-              </div>
-              <p className="text-xl sm:text-2xl font-bold leading-snug">“{currentQuote.text}”</p>
-              <div className="text-sm text-blue-200 font-medium">— {currentQuote.author}</div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                onClick={() => setQuoteIdx((i) => (i - 1 + quotes.length) % quotes.length)}
-                className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition"
-                title="Önceki Söz"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <button
-                onClick={() => setQuoteIdx((i) => (i + 1) % quotes.length)}
-                className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition"
-                title="Sonraki Söz"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-              <button
-                onClick={() => setShowAddQuote((s) => !s)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white text-slate-900 hover:bg-blue-50 font-bold px-4 py-2.5 text-xs transition"
-              >
-                <Plus className="w-4 h-4" />
-                Motivasyon Sözü Yaz
-              </button>
-            </div>
-          </div>
-
-          {showAddQuote && (
-            <form onSubmit={handleAddQuote} className="mt-6 pt-6 border-t border-white/15 grid sm:grid-cols-12 gap-3">
-              <input
-                type="text"
-                required
-                value={newQuoteText}
-                onChange={(e) => setNewQuoteText(e.target.value)}
-                placeholder="Matematik veya başarıyla ilgili bir motivasyon sözü yazın..."
-                className="sm:col-span-7 rounded-xl bg-white/10 border border-white/20 px-4 py-2.5 text-sm text-white placeholder:text-blue-200 focus:outline-none focus:ring-2 focus:ring-white/40"
-              />
-              <input
-                type="text"
-                value={newQuoteAuthor}
-                onChange={(e) => setNewQuoteAuthor(e.target.value)}
-                placeholder="İsim / İmza (isteğe bağlı)"
-                className="sm:col-span-3 rounded-xl bg-white/10 border border-white/20 px-4 py-2.5 text-sm text-white placeholder:text-blue-200 focus:outline-none focus:ring-2 focus:ring-white/40"
-              />
-              <button
-                type="submit"
-                className="sm:col-span-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold px-4 py-2.5 text-sm transition"
-              >
-                Paylaş
-              </button>
-            </form>
-          )}
-        </div>
-      </section>
-
       <footer className="bg-slate-950 text-slate-400 py-10">
         <div className="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
           <div>
@@ -4819,7 +4815,7 @@ export default function App() {
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <button onClick={() => navigateView('bio')} className="hover:text-white transition">
-              Instagram Bio (/link)
+              Instagram Bio
             </button>
             <button onClick={() => navigateView('portal')} className="hover:text-white transition">
               Veli Girişi
@@ -4847,7 +4843,7 @@ export default function App() {
       {/* SABİT MOBİL ALT MENÜ (5 SEKME) */}
       <nav
         aria-label="Ana uygulama navigasyonu"
-        className="shrink-0 relative z-40 border-t border-indigo-400/20 bg-[#0b1230]/95 backdrop-blur pwa-safe-bottom"
+        className="lg:hidden shrink-0 relative z-40 border-t border-indigo-400/20 bg-[#0b1230]/95 backdrop-blur pwa-safe-bottom"
       >
         <div className="mx-auto flex max-w-3xl items-center justify-around px-1.5 py-1.5 gap-0.5">
           {[

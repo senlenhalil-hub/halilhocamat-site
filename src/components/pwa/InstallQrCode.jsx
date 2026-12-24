@@ -89,7 +89,7 @@ export default function InstallQrCode({
 
       <div className="space-y-1">
         <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
-          Telefon Kamerasını Okutun
+          Telefon Kamerası ile Okutun
         </h3>
         <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
           Telefonunuzun kamerasını aşağıdaki QR koda tutun. Açılan{' '}

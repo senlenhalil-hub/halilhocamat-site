@@ -273,3 +273,23 @@ body {
     font-size: 16px !important;
   }
 }
+
+/* ---- Koyu tema buton ve kenarlık kontrast iyileştirmeleri ---- */
+html.dark .text-blue-700,
+html.dark .text-blue-600 {
+  color: #93c5fd !important;
+}
+
+html.dark .text-indigo-700,
+html.dark .text-indigo-800 {
+  color: #a5b4fc !important;
+}
+
+html.dark .text-emerald-700,
+html.dark .text-emerald-800 {
+  color: #6ee7b7 !important;
+}
+
+html.dark .bg-slate-900 {
+  border-color: #475569;
+}
