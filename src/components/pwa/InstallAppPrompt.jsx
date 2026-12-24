@@ -13,6 +13,7 @@ export default function InstallAppPrompt({
   onOpenPortal,
   onOpenInstallPage,
   onCopyToast,
+  hideBanner = false,
 }) {
   const [device, setDevice] = useState(() => detectDeviceAndPwaState());
   const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -118,7 +119,7 @@ export default function InstallAppPrompt({
 
   return (
     <>
-      {showBanner && (
+      {!hideBanner && showBanner && (
         <div className="bg-gradient-to-r from-[#0b1230] via-indigo-950 to-violet-950 text-white border-b border-white/10">
           <div className="max-w-6xl mx-auto px-4 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex items-start sm:items-center justify-between gap-3">
