@@ -2209,6 +2209,66 @@ export default function App() {
                     </button>
                   </div>
 
+                  {/* 6 HIZLI ERİŞİM KARTI */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    {[
+                      {
+                        label: portalRole === 'student' ? 'Ödevlerim' : 'Ödevler',
+                        sub: `${activeHomeworks.length} aktif ödev`,
+                        icon: '📝',
+                        onClick: () => handlePortalTabChange('assignments'),
+                      },
+                      {
+                        label: 'İşlenen Konular',
+                        sub: `${completedTopics.length} konu tamamlandı`,
+                        icon: '📚',
+                        onClick: () => handlePortalTabChange('lessons'),
+                      },
+                      {
+                        label: 'Yaklaşan Dersler',
+                        sub: `${plannedLessons.length} planlı ders`,
+                        icon: '📅',
+                        onClick: () => handlePortalTabChange('lessons'),
+                      },
+                      {
+                        label: 'Özel Ders Talebi',
+                        sub: 'Müsait saat seç',
+                        icon: '✨',
+                        onClick: () => {
+                          navigateView('home');
+                          setTimeout(() => {
+                            document.getElementById('takvim')?.scrollIntoView({ behavior: 'smooth' });
+                          }, 220);
+                        },
+                      },
+                      {
+                        label: 'Gelişim Takibi',
+                        sub: 'Müfredat & deneme',
+                        icon: '📈',
+                        onClick: () => handlePortalTabChange('progress'),
+                      },
+                      {
+                        label: 'Bildirimler',
+                        sub: portalUnreadCount > 0 ? `${portalUnreadCount} okunmamış` : 'Uyarılar & ayarlar',
+                        icon: '🔔',
+                        onClick: () => handlePortalTabChange('profile'),
+                      },
+                    ].map((card) => (
+                      <button
+                        key={card.label}
+                        type="button"
+                        onClick={card.onClick}
+                        className="rounded-2xl bg-white hover:bg-indigo-50/70 border border-slate-200/90 p-3.5 text-left shadow-sm active:scale-[0.98] transition flex flex-col gap-1"
+                      >
+                        <span className="text-xl leading-none">{card.icon}</span>
+                        <span className="text-xs sm:text-sm font-black text-slate-900 mt-1">
+                          {card.label}
+                        </span>
+                        <span className="text-[11px] font-semibold text-slate-500">{card.sub}</span>
+                      </button>
+                    ))}
+                  </div>
+
                   {/* SINAV GERİ SAYIMI (Sınıfa göre otomatik LGS / YKS / Yazılı) */}
                   <ExamCountdownCard grade={activeStudent.grade} />
 
@@ -2479,65 +2539,6 @@ export default function App() {
                     )}
                   </div>
 
-                  {/* 6 HIZLI ERİŞİM KARTI */}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                    {[
-                      {
-                        label: portalRole === 'student' ? 'Ödevlerim' : 'Ödevler',
-                        sub: `${activeHomeworks.length} aktif ödev`,
-                        icon: '📝',
-                        onClick: () => handlePortalTabChange('assignments'),
-                      },
-                      {
-                        label: 'İşlenen Konular',
-                        sub: `${completedTopics.length} konu tamamlandı`,
-                        icon: '📚',
-                        onClick: () => handlePortalTabChange('lessons'),
-                      },
-                      {
-                        label: 'Yaklaşan Dersler',
-                        sub: `${plannedLessons.length} planlı ders`,
-                        icon: '📅',
-                        onClick: () => handlePortalTabChange('lessons'),
-                      },
-                      {
-                        label: 'Özel Ders Talebi',
-                        sub: 'Müsait saat seç',
-                        icon: '✨',
-                        onClick: () => {
-                          navigateView('home');
-                          setTimeout(() => {
-                            document.getElementById('takvim')?.scrollIntoView({ behavior: 'smooth' });
-                          }, 220);
-                        },
-                      },
-                      {
-                        label: 'Gelişim Takibi',
-                        sub: 'Müfredat & deneme',
-                        icon: '📈',
-                        onClick: () => handlePortalTabChange('progress'),
-                      },
-                      {
-                        label: 'Bildirimler',
-                        sub: portalUnreadCount > 0 ? `${portalUnreadCount} okunmamış` : 'Uyarılar & ayarlar',
-                        icon: '🔔',
-                        onClick: () => handlePortalTabChange('profile'),
-                      },
-                    ].map((card) => (
-                      <button
-                        key={card.label}
-                        type="button"
-                        onClick={card.onClick}
-                        className="rounded-2xl bg-white hover:bg-indigo-50/70 border border-slate-200/90 p-3.5 text-left shadow-sm active:scale-[0.98] transition flex flex-col gap-1"
-                      >
-                        <span className="text-xl leading-none">{card.icon}</span>
-                        <span className="text-xs sm:text-sm font-black text-slate-900 mt-1">
-                          {card.label}
-                        </span>
-                        <span className="text-[11px] font-semibold text-slate-500">{card.sub}</span>
-                      </button>
-                    ))}
-                  </div>
                 </div>
                 );
               })()}
