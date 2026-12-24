@@ -182,8 +182,8 @@ export default function LevelProgressCard({
               {summary.totalXp}
             </p>
             <p className="text-xs text-blue-200">Toplam XP</p>
-            )}
-        </div>
+          </div>
+          )}
         </div>
 
         {!isParent && (

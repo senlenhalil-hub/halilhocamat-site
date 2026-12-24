@@ -5414,6 +5414,7 @@ export default function App() {
 </>
                               )}
 {studentModule === 'xp' && (
+<>
 {adminSession?.token ? (
 <div className="space-y-3">
 <LevelProgressCard
@@ -5432,6 +5433,7 @@ export default function App() {
 ) : (
 <p className="text-xs text-rose-600 font-bold">XP vermek için doğrulanmış yönetici oturumu gerekli.</p>
 )}
+</>
 )}
 </div>
 </div>
