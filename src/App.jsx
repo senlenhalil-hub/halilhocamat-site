@@ -685,6 +685,7 @@ export default function App() {
   const [newTopicTitle, setNewTopicTitle] = useState('');
   const [studentModule, setStudentModule] = useState(null);
   const [xpRefreshKey, setXpRefreshKey] = useState(0);
+  const [adminMoreOpen, setAdminMoreOpen] = useState(false);
   const [newTopicDate, setNewTopicDate] = useState('');
   const [newHwTitle, setNewHwTitle] = useState('');
 
@@ -756,6 +757,34 @@ export default function App() {
       }
     }
   };
+
+  const goAdminTab = (id) => {
+    setAdminMoreOpen(false);
+    if (id !== adminTab) {
+      try {
+        window.history.pushState({ adminOpen: true, adminTab: id }, '', window.location.pathname + window.location.search);
+      } catch {
+        // geçmiş API'si yoksa sekme yine değişir
+      }
+    }
+    setAdminTab(id);
+    document.getElementById('admin-scroll')?.scrollTo({ top: 0 });
+  };
+
+  useEffect(() => {
+    if (!showAdminModal) return undefined;
+    try {
+      window.history.pushState({ adminOpen: true, adminTab: 'talepler' }, '', window.location.pathname + window.location.search);
+    } catch {
+      // yoksay
+    }
+    const onPop = (e) => {
+      if (e.state?.adminOpen) setAdminTab(e.state.adminTab || 'talepler');
+      else setShowAdminModal(false);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [showAdminModal]);
 
   const handlePickCurriculumTopic = async ({ theme, outcome, title }) => {
     const target = students.find((s) => s.code === editingStudentCode);
@@ -3995,11 +4024,11 @@ export default function App() {
 
       {/* MODAL 2: TEACHER ADMIN PANEL */}
       {showAdminModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 shadow-2xl relative">
+        <div className={adminAuthenticated ? 'fixed inset-0 z-50 hh-shell hh-math-bg flex flex-col overflow-hidden hh-fade-anim' : 'fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto'}>
+          <div className={adminAuthenticated ? 'flex flex-col flex-1 min-h-0 w-full max-w-4xl mx-auto relative pwa-safe-top' : 'bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 shadow-2xl relative'}>
             <button
               onClick={() => setShowAdminModal(false)}
-              className="absolute top-4 right-4 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center"
+              className="absolute top-[calc(env(safe-area-inset-top,0px)+0.75rem)] right-4 z-20 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center"
             >
               <X className="w-4 h-4" />
             </button>
@@ -4029,8 +4058,9 @@ export default function App() {
                 </button>
               </form>
             ) : (
-              <div className="space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-3 pr-8">
+              <>
+              <div id="admin-scroll" key={adminTab} className="hh-tab-anim flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-6 space-y-5">
+                <div className="sticky top-0 z-10 -mx-4 px-4 py-3 bg-white/95 backdrop-blur border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 pr-14">
                   <div>
                     <h3 className="text-xl font-extrabold text-slate-900">Öğretmen Yönetim Paneli</h3>
                     <div className="mt-1 flex items-center gap-2 text-xs font-bold">
@@ -4056,32 +4086,6 @@ export default function App() {
                     <LogOut className="w-3.5 h-3.5" />
                     Kilitle
                   </button>
-                </div>
-
-                <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-                  {[
-                    { id: 'talepler', label: `Talepler (${requests.length})` },
-                    { id: 'bildirimler', label: '🔔 Bildirim Merkezi' },
-                    { id: 'takvim', label: 'Takvim' },
-                    { id: 'ogrenciler', label: `Öğrenci Takibi (${students.length})` },
-                    { id: 'pdf', label: `PDF Kaynaklar (${resources.length})` },
-                    { id: 'icerik', label: 'Reels / Yorum / Sözler' },
-                    { id: 'ayarlar', label: 'Ayarlar' },
-                  ].map((tab) => (
-                    <button
-                      key={tab.id}
-                      onClick={() => setAdminTab(tab.id)}
-                      className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
-                        adminTab === tab.id
-                          ? 'bg-slate-900 text-white'
-                          : tab.id === 'bildirimler'
-                            ? 'bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
                 </div>
 
                 {adminTab === 'bildirimler' && (
@@ -5751,6 +5755,52 @@ export default function App() {
                   </div>
                 )}
               </div>
+              <nav className="shrink-0 relative z-30 border-t border-indigo-400/20 bg-[#0b1230]/95 backdrop-blur pwa-safe-bottom">
+                {adminMoreOpen && (
+                  <div className="hh-sheet-anim absolute bottom-full inset-x-0 p-3 flex gap-2 justify-end bg-gradient-to-t from-[#0b1230]/90 to-transparent">
+                    {[
+                      { id: 'pdf', label: '📄 PDF Kaynaklar' },
+                      { id: 'icerik', label: '🎬 Reels / Yorum' },
+                      { id: 'ayarlar', label: '⚙️ Ayarlar' },
+                    ].map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => goAdminTab(m.id)}
+                        className={`rounded-xl px-3 py-2 text-xs font-extrabold shadow ${adminTab === m.id ? 'bg-sky-400 text-slate-950' : 'bg-white text-slate-800'}`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="mx-auto flex max-w-3xl items-center justify-around px-2 py-2">
+                  {[
+                    { id: 'talepler', label: 'Talepler', icon: '📥', badge: requests.length },
+                    { id: 'ogrenciler', label: 'Öğrenciler', icon: '🎓', badge: 0 },
+                    { id: 'takvim', label: 'Takvim', icon: '📅', badge: 0 },
+                    { id: 'bildirimler', label: 'Bildirim', icon: '🔔', badge: 0 },
+                    { id: 'more', label: 'Daha', icon: '⋯', badge: 0 },
+                  ].map((t) => {
+                    const active = t.id === 'more' ? ['pdf', 'icerik', 'ayarlar'].includes(adminTab) || adminMoreOpen : adminTab === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => (t.id === 'more' ? setAdminMoreOpen((v) => !v) : goAdminTab(t.id))}
+                        className={`relative flex flex-1 flex-col items-center gap-0.5 rounded-xl px-2 py-1.5 text-[11px] font-bold transition ${active ? 'bg-gradient-to-b from-indigo-500/40 to-violet-500/30 text-sky-300' : 'text-slate-400'}`}
+                      >
+                        <span className="text-lg leading-none">{t.icon}</span>
+                        <span>{t.label}</span>
+                        {t.badge > 0 && (
+                          <span className="absolute top-0 right-2 min-w-[16px] rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">{t.badge}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </nav>
+              </>
             )}
           </div>
         </div>

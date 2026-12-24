@@ -7,7 +7,7 @@
  *   öğrenci/veli kişisel verileri KESİNLİKLE cache içine kaydedilmez.
  * ============================================================================ */
 
-const STATIC_CACHE = 'halilhocamat-static-v17';
+const STATIC_CACHE = 'halilhocamat-static-v18';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
