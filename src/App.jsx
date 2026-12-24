@@ -606,6 +606,9 @@ export default function App() {
 
   const [view, setView] = useState(() => detectInitialView(false));
   const [homeTab, setHomeTab] = useState(() => detectHomeTabFromUrl());
+  const [homeTabHistory, setHomeTabHistory] = useState([]);
+  const [portalTabHistory, setPortalTabHistory] = useState([]);
+  const [adminTabHistory, setAdminTabHistory] = useState([]);
   const [resourcesSubTab, setResourcesSubTab] = useState(() =>
     window.location.hash.toLowerCase() === '#kesitler' ? 'kesitler' : 'pdf'
   );
@@ -813,6 +816,9 @@ export default function App() {
     const cleanTab = ['kesfet', 'takvim', 'kaynaklar', 'analiz', 'hakkimda'].includes(tab)
       ? tab
       : 'kesfet';
+    if (!opts.skipHistory && cleanTab !== homeTab) {
+      setHomeTabHistory((prev) => [...prev.slice(-15), homeTab]);
+    }
     setView('home');
     setHomeTab(cleanTab);
     if (opts.resourcesSubTab) {
@@ -827,6 +833,18 @@ export default function App() {
     requestAnimationFrame(() => {
       document.getElementById('home-scroll')?.scrollTo({ top: 0 });
     });
+  };
+
+  const goBackHomeTab = () => {
+    if (homeTabHistory.length > 0) {
+      const prevTab = homeTabHistory[homeTabHistory.length - 1];
+      setHomeTabHistory((prev) => prev.slice(0, -1));
+      selectHomeTab(prevTab, { skipHistory: true });
+      return;
+    }
+    if (homeTab !== 'kesfet') {
+      selectHomeTab('kesfet', { skipHistory: true });
+    }
   };
 
   const handleActionUrlNavigation = (actionUrl) => {
@@ -861,10 +879,13 @@ export default function App() {
     }
   };
 
-  const goAdminTab = (id) => {
+  const goAdminTab = (id, opts = {}) => {
     setAdminMoreOpen(false);
     setStudentModule(null);
     if (id !== adminTab) {
+      if (!opts.skipHistory) {
+        setAdminTabHistory((prev) => [...prev.slice(-15), adminTab]);
+      }
       try {
         window.history.pushState({ adminOpen: true, adminTab: id }, '', window.location.pathname + window.location.search);
       } catch {
@@ -873,6 +894,22 @@ export default function App() {
     }
     setAdminTab(id);
     document.getElementById('admin-scroll')?.scrollTo({ top: 0 });
+  };
+
+  const goBackAdminTab = () => {
+    if (studentModule) {
+      setStudentModule(null);
+      return;
+    }
+    if (adminTabHistory.length > 0) {
+      const prevTab = adminTabHistory[adminTabHistory.length - 1];
+      setAdminTabHistory((prev) => prev.slice(0, -1));
+      goAdminTab(prevTab, { skipHistory: true });
+      return;
+    }
+    if (adminTab !== 'talepler') {
+      goAdminTab('talepler', { skipHistory: true });
+    }
   };
 
   useEffect(() => {
@@ -948,8 +985,11 @@ export default function App() {
     }
   };
 
-  const handlePortalTabChange = (tab) => {
+  const handlePortalTabChange = (tab, opts = {}) => {
     if (tab !== portalNavTab) {
+      if (!opts.skipHistory) {
+        setPortalTabHistory((prev) => [...prev.slice(-15), portalNavTab]);
+      }
       try {
         window.history.pushState({ portalTab: tab }, '', window.location.pathname + window.location.search);
       } catch {
@@ -958,6 +998,20 @@ export default function App() {
     }
     setPortalNavTab(tab);
     document.getElementById('portal-scroll')?.scrollTo({ top: 0 });
+  };
+
+  const goBackPortalTab = () => {
+    if (portalTabHistory.length > 0) {
+      const prevTab = portalTabHistory[portalTabHistory.length - 1];
+      setPortalTabHistory((prev) => prev.slice(0, -1));
+      handlePortalTabChange(prevTab, { skipHistory: true });
+      return;
+    }
+    if (portalNavTab !== 'summary') {
+      handlePortalTabChange('summary', { skipHistory: true });
+      return;
+    }
+    navigateView('home');
   };
 
   const fetchLatest = async () => {
@@ -1892,11 +1946,12 @@ export default function App() {
         <header className="shrink-0 relative z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 pwa-safe-top">
           <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
             <button
-              onClick={() => navigateView('home')}
-              className="inline-flex items-center gap-1.5 rounded-xl hover:bg-slate-100 px-2.5 py-1.5 text-xs sm:text-sm font-bold text-slate-700 hover:text-blue-600 transition"
+              type="button"
+              onClick={goBackPortalTab}
+              className="inline-flex items-center gap-1 rounded-xl bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 text-xs sm:text-sm font-extrabold text-slate-800 hover:text-blue-600 active:scale-[0.96] transition"
             >
               <ChevronLeft className="w-4 h-4" />
-              <span>Ana Sayfa</span>
+              <span>{activeStudent && portalNavTab !== 'summary' ? 'Geri' : 'Ana Sayfa'}</span>
             </button>
 
             <div className="flex items-center gap-2 font-extrabold text-slate-900 text-xs sm:text-sm">
@@ -3355,21 +3410,34 @@ export default function App() {
       {/* SABİT ÜST BAR (HEADER) */}
       <header className="shrink-0 relative z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 pwa-safe-top">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 h-16 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => selectHomeTab('kesfet')}
-            className="flex items-center gap-2.5 text-left active:scale-[0.97] transition shrink-0"
-          >
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-[#0b1230] to-blue-700 text-white flex items-center justify-center font-extrabold text-sm shadow-sm">
-              HŞ
-            </div>
-            <div className="leading-tight">
-              <div className="font-extrabold text-slate-900 text-xs sm:text-base">{displayTeacherName}</div>
-              {displayHandle && (
-                <div className="text-[10.5px] font-medium text-slate-500">@{displayHandle}</div>
-              )}
-            </div>
-          </button>
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+            {(homeTab !== 'kesfet' || homeTabHistory.length > 0) && (
+              <button
+                type="button"
+                onClick={goBackHomeTab}
+                aria-label="Önceki ekrana geri dön"
+                className="inline-flex items-center gap-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 px-2.5 py-2 text-xs font-extrabold active:scale-[0.96] transition shrink-0"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>Geri</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => selectHomeTab('kesfet')}
+              className="flex items-center gap-2 text-left active:scale-[0.97] transition min-w-0"
+            >
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-[#0b1230] to-blue-700 text-white flex items-center justify-center font-extrabold text-sm shadow-sm shrink-0">
+                HŞ
+              </div>
+              <div className="leading-tight min-w-0">
+                <div className="font-extrabold text-slate-900 text-xs sm:text-base truncate">{displayTeacherName}</div>
+                {displayHandle && (
+                  <div className="text-[10.5px] font-medium text-slate-500 truncate">@{displayHandle}</div>
+                )}
+              </div>
+            </button>
+          </div>
 
           {/* Masaüstü 5 Sekme Navigasyonu */}
           <nav aria-label="Ana sekmeler" className="hidden lg:flex items-center gap-1 rounded-2xl bg-slate-100 p-1 border border-slate-200">
@@ -5019,8 +5087,19 @@ export default function App() {
               <>
               <div id="admin-scroll" key={adminTab} className="hh-tab-anim flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-6 space-y-5">
                 <div className="sticky top-0 z-10 -mx-4 px-4 py-3 bg-white/95 backdrop-blur border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 pr-14">
-                  <div>
-                    <h3 className="text-xl font-extrabold text-slate-900">Öğretmen Yönetim Paneli</h3>
+                  <div className="flex items-center gap-2.5">
+                    {(adminTab !== 'talepler' || adminTabHistory.length > 0) && (
+                      <button
+                        type="button"
+                        onClick={goBackAdminTab}
+                        className="inline-flex items-center gap-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 px-2.5 py-2 text-xs font-extrabold active:scale-[0.96] transition shrink-0"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                        <span>Geri</span>
+                      </button>
+                    )}
+                    <div>
+                      <h3 className="text-lg sm:text-xl font-extrabold text-slate-900">Öğretmen Yönetim Paneli</h3>
                     <div className="mt-1 flex items-center gap-2 text-xs font-bold">
                       {cloudConnected ? (
                         <span className="inline-flex items-center gap-1.5 text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
@@ -5035,6 +5114,7 @@ export default function App() {
                             : 'Yerel Mod'}
                         </span>
                       )}
+                    </div>
                     </div>
                   </div>
                   <button
