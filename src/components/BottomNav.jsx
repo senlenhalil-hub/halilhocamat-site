@@ -2,29 +2,37 @@ import React from 'react';
 import {
   CalendarDays,
   ClipboardList,
+  Gamepad2,
   HelpCircle,
   LayoutGrid,
+  MessageSquare,
   TrendingUp,
   User,
 } from 'lucide-react';
 
-const ITEMS = [
-  { id: 'summary', label: 'Ana Sayfa', Icon: LayoutGrid },
-  { id: 'assignments', label: 'Ödevler', Icon: ClipboardList },
+export const PARENT_NAV_ITEMS = [
+  { id: 'summary', label: 'Özet', Icon: LayoutGrid },
   { id: 'lessons', label: 'Dersler', Icon: CalendarDays },
-  { id: 'questions', label: 'Sorumu Sor', Icon: HelpCircle },
   { id: 'progress', label: 'Gelişim', Icon: TrendingUp },
-  { id: 'profile', label: 'Profil', Icon: User },
+  { id: 'profile', label: 'İletişim', Icon: MessageSquare },
 ];
 
-export function BottomNav({ activeTab, onChange }) {
+export const STUDENT_NAV_ITEMS = [
+  { id: 'summary', label: 'Bugün', Icon: LayoutGrid },
+  { id: 'assignments', label: 'Görevler', Icon: ClipboardList },
+  { id: 'questions', label: 'Sorumu Sor', Icon: HelpCircle },
+  { id: 'games', label: 'Oyun', Icon: Gamepad2 },
+  { id: 'profile', label: 'Ben', Icon: User },
+];
+
+export function BottomNav({ activeTab, onChange, items = STUDENT_NAV_ITEMS }) {
   return (
     <nav
       aria-label="Panel navigasyonu"
       className="shrink-0 relative z-40 border-t border-indigo-400/20 bg-[#0b1230]/95 backdrop-blur pwa-safe-bottom"
     >
       <div className="mx-auto flex max-w-3xl items-center justify-around px-1.5 py-2 gap-0.5">
-        {ITEMS.map(({ id, label, Icon }) => {
+        {items.map(({ id, label, Icon }) => {
           const active = activeTab === id;
           return (
             <button
