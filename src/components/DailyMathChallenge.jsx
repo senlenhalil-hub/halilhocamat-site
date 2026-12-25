@@ -254,16 +254,18 @@ export default function DailyMathChallenge() {
         <div
           className={`relative z-10 hh-accordion-anim rounded-2xl border p-3 text-xs flex items-start gap-2.5 ${
             isCorrect
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              : 'bg-amber-50 border-amber-200 text-amber-900'
+              ? 'bg-emerald-50 border-emerald-200 dark:border-emerald-400/50 text-emerald-950 dark:text-emerald-200'
+              : 'bg-amber-50 border-amber-200 dark:border-amber-400/50 text-amber-950 dark:text-amber-200'
           }`}
         >
-          <Lightbulb className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
+          <Lightbulb className="w-4 h-4 shrink-0 mt-0.5 text-amber-500 dark:text-amber-300" />
           <div className="space-y-0.5">
-            <div className="font-black">
+            <div className={`font-black ${isCorrect ? 'text-emerald-900 dark:text-emerald-300' : 'text-amber-900 dark:text-amber-300'}`}>
               {isCorrect ? 'Harika! Doğru cevap 🎉' : 'Yaklaştın! Doğru çözüm:'}
             </div>
-            <div className="font-semibold leading-relaxed opacity-90">{current.hint}</div>
+            <div className={`font-semibold leading-relaxed ${isCorrect ? 'text-emerald-900 dark:text-emerald-100' : 'text-amber-900 dark:text-amber-100'}`}>
+              {current.hint}
+            </div>
           </div>
         </div>
       )}

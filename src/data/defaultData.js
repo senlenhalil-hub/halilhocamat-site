@@ -18,57 +18,57 @@ export const DEFAULT_SCHEDULE = [
   {
     day: 'Pazartesi',
     slots: [
-      { id: 'pzt-16', time: '16:00 - 17:00', status: 'musait' },
-      { id: 'pzt-1730', time: '17:30 - 18:30', status: 'dolu' },
-      { id: 'pzt-19', time: '19:00 - 20:00', status: 'musait' },
+      { id: 'pzt-16', time: '16:00 – 17:00', status: 'musait' },
+      { id: 'pzt-1730', time: '17:30 – 18:30', status: 'dolu' },
+      { id: 'pzt-19', time: '19:00 – 20:00', status: 'musait' },
     ],
   },
   {
     day: 'Salı',
     slots: [
-      { id: 'sal-16', time: '16:00 - 17:00', status: 'musait' },
-      { id: 'sal-18', time: '18:00 - 20:00', status: 'dolu' },
+      { id: 'sal-16', time: '16:00 – 17:00', status: 'musait' },
+      { id: 'sal-18', time: '18:00 – 20:00', status: 'dolu' },
     ],
   },
   {
     day: 'Çarşamba',
     slots: [
-      { id: 'car-16', time: '16:00 - 17:00', status: 'musait' },
-      { id: 'car-1730', time: '17:30 - 18:30', status: 'musait' },
-      { id: 'car-19', time: '19:00 - 20:00', status: 'dolu' },
+      { id: 'car-16', time: '16:00 – 17:00', status: 'musait' },
+      { id: 'car-1730', time: '17:30 – 18:30', status: 'musait' },
+      { id: 'car-19', time: '19:00 – 20:00', status: 'dolu' },
     ],
   },
   {
     day: 'Perşembe',
     slots: [
-      { id: 'per-1630', time: '16:30 - 17:30', status: 'musait' },
-      { id: 'per-18', time: '18:00 - 19:00', status: 'musait' },
-      { id: 'per-1930', time: '19:30 - 20:30', status: 'dolu' },
+      { id: 'per-1630', time: '16:30 – 17:30', status: 'musait' },
+      { id: 'per-18', time: '18:00 – 19:00', status: 'musait' },
+      { id: 'per-1930', time: '19:30 – 20:30', status: 'dolu' },
     ],
   },
   {
     day: 'Cuma',
     slots: [
-      { id: 'cum-15', time: '15:00 - 16:00', status: 'musait' },
-      { id: 'cum-17', time: '17:00 - 18:00', status: 'musait' },
-      { id: 'cum-19', time: '19:00 - 20:00', status: 'dolu' },
+      { id: 'cum-15', time: '15:00 – 16:00', status: 'musait' },
+      { id: 'cum-17', time: '17:00 – 18:00', status: 'musait' },
+      { id: 'cum-19', time: '19:00 – 20:00', status: 'dolu' },
     ],
   },
   {
     day: 'Cumartesi',
     slots: [
-      { id: 'cmt-10', time: '10:00 - 11:00', status: 'dolu' },
-      { id: 'cmt-1130', time: '11:30 - 12:30', status: 'musait' },
-      { id: 'cmt-14', time: '14:00 - 15:00', status: 'musait' },
-      { id: 'cmt-16', time: '16:00 - 17:00', status: 'musait' },
+      { id: 'cmt-10', time: '10:00 – 11:00', status: 'dolu' },
+      { id: 'cmt-1130', time: '11:30 – 12:30', status: 'musait' },
+      { id: 'cmt-14', time: '14:00 – 15:00', status: 'musait' },
+      { id: 'cmt-16', time: '16:00 – 17:00', status: 'musait' },
     ],
   },
   {
     day: 'Pazar',
     slots: [
-      { id: 'paz-11', time: '11:00 - 12:00', status: 'musait' },
-      { id: 'paz-1330', time: '13:30 - 14:30', status: 'dolu' },
-      { id: 'paz-1530', time: '15:30 - 16:30', status: 'musait' },
+      { id: 'paz-11', time: '11:00 – 12:00', status: 'musait' },
+      { id: 'paz-1330', time: '13:30 – 14:30', status: 'dolu' },
+      { id: 'paz-1530', time: '15:30 – 16:30', status: 'musait' },
     ],
   },
 ];

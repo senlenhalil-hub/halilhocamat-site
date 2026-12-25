@@ -98,7 +98,7 @@ const DEFAULT_SETTINGS = {
   aboutText:
     'Öğrencilere matematiği sevdirmek istiyorum. Öğrencilere onların bakış açısı ile yaklaşıp yeni nesil eğitim anlayışı ile verimli şekilde ders işleyip başarılı olmalarını sağlamak istiyorum. Derslerde teknolojiden faydalanıp en kısa sürede en çok verimi sağlamak istiyorum. Öğrencilerin başarısını artırmak beni mutlu ediyor. Bu işi severek yapıyorum.',
   lessonText:
-    'Derslerimi tablet aracılığı ile yayınevlerinin mobil kütüphaneleri ile işliyorum. Böylelikle ücretsiz şekilde birçok yayınevinden farklı soru tipleri ile her soruya hazırlıklı olmanızı sağlıyorum. Öğrenciye özel çalışma yapıyorum. Matematik ve geometri alanında özel ders veriyorum. Matematiğin zor olmadığını görmenizi istiyorum. Benimle tanış matematikle yeniden tanış!',
+    'Derslerimi tablet aracılığı ile yayınevlerinin mobil kütüphaneleri ile işliyorum. Böylelikle ücretsiz şekilde birçok yayınevinden farklı soru tipleri ile her soruya hazırlıklı olmanızı sağlıyorum. Öğrenciye özel çalışma yapıyorum. Matematik ve geometri alanında özel ders veriyorum. Matematiğin zor olmadığını görmenizi istiyorum. Benimle tanış, matematikle yeniden tanış!',
 };
 
 const DEFAULT_VIDEOS = [
@@ -213,6 +213,42 @@ function splitSlotTime(timeStr) {
     return { start: parts[0], end: parts[1], hasRange: true };
   }
   return { start: raw, end: '', hasRange: false };
+}
+
+function normalizeTimePart(part) {
+  const m = String(part || '').trim().match(/^(\d{1,2})[:.](\d{2})$/);
+  if (!m) return String(part || '').trim();
+  return `${m[1].padStart(2, '0')}:${m[2]}`;
+}
+
+function normalizeSlotTime(timeStr) {
+  const { start, end, hasRange } = splitSlotTime(timeStr);
+  if (hasRange) {
+    return `${normalizeTimePart(start)} – ${normalizeTimePart(end)}`;
+  }
+  return normalizeTimePart(start);
+}
+
+function slotStartMinutes(timeStr) {
+  const { start } = splitSlotTime(timeStr);
+  const m = String(start || '').trim().match(/^(\d{1,2})[:.](\d{2})$/);
+  if (!m) return 24 * 60;
+  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+}
+
+function normalizeAndSortSchedule(scheduleList) {
+  if (!Array.isArray(scheduleList)) return [];
+  return scheduleList.map((dayObj) => ({
+    ...dayObj,
+    slots: Array.isArray(dayObj?.slots)
+      ? [...dayObj.slots]
+          .map((slot) => ({
+            ...slot,
+            time: normalizeSlotTime(slot.time),
+          }))
+          .sort((a, b) => slotStartMinutes(a.time) - slotStartMinutes(b.time))
+      : [],
+  }));
 }
 
 const DEFAULT_QUOTES = [
@@ -624,6 +660,7 @@ export default function App() {
   );
   const [swUpdateAvailable, setSwUpdateAvailable] = useState(false);
   const [showPomodoro, setShowPomodoro] = useState(false);
+  const [showKvkkModal, setShowKvkkModal] = useState(false);
   const [appTheme, setAppTheme] = useState(() => readStoredTheme());
 
   useEffect(() => {
@@ -631,7 +668,7 @@ export default function App() {
   }, [appTheme]);
   const [loading, setLoading] = useState(true);
   const [hasScheduleSnapshot, setHasScheduleSnapshot] = useState(
-    () => !isSupabaseConfigured || hasLocalCache('schedule')
+    () => !isSupabaseConfigured
   );
   const [cloudConnected, setCloudConnected] = useState(false);
   const [toast, setToast] = useState(null);
@@ -641,7 +678,9 @@ export default function App() {
     ...DEFAULT_SETTINGS,
     ...(readLocal('settings', null) || {}),
   }));
-  const [schedule, setSchedule] = useState(() => readLocal('schedule', DEFAULT_SCHEDULE));
+  const [schedule, setSchedule] = useState(() =>
+    normalizeAndSortSchedule(readLocal('schedule', DEFAULT_SCHEDULE))
+  );
   const [students, setStudents] = useState(DEFAULT_STUDENTS);
   const [videos, setVideos] = useState(() => readLocal('videos', DEFAULT_VIDEOS));
   const [reviews, setReviews] = useState(() => readLocal('reviews', DEFAULT_REVIEWS));
@@ -2170,7 +2209,7 @@ export default function App() {
                       value={studentCodeInput}
                       onChange={(e) => setStudentCodeInput(e.target.value)}
                       placeholder="Öğretmeninizin verdiği kod (Örn: AD-8A)"
-                      className="flex-1 rounded-2xl border-2 border-slate-200 bg-slate-50 focus:bg-white px-4 py-3.5 text-sm font-extrabold uppercase tracking-wider text-slate-900 focus:outline-none focus:border-blue-600 transition"
+                      className="flex-1 rounded-2xl border-2 border-slate-200 bg-slate-50 focus:bg-white px-4 py-3.5 text-sm font-extrabold uppercase placeholder:normal-case tracking-wider text-slate-900 focus:outline-none focus:border-blue-600 transition"
                     />
                     <button
                       type="submit"
@@ -4284,14 +4323,14 @@ export default function App() {
           {homeTab === 'kaynaklar' && (
             <div className="space-y-4">
               <div className="max-w-6xl mx-auto px-4 pt-5">
-                <div className="inline-flex w-full sm:w-auto rounded-2xl bg-slate-200/80 p-1.5 border border-slate-200">
+                <div className="inline-flex w-full sm:w-auto rounded-2xl bg-slate-200/80 dark:bg-slate-900/90 p-1.5 border border-slate-200 dark:border-slate-700">
                   <button
                     type="button"
                     onClick={() => setResourcesSubTab('pdf')}
                     className={`flex-1 sm:flex-none rounded-xl px-5 py-2.5 text-xs font-extrabold active:scale-[0.98] transition ${
                       resourcesSubTab === 'pdf'
-                        ? 'bg-[#0b1230] text-white shadow-sm'
-                        : 'text-slate-700 hover:text-slate-900'
+                        ? 'bg-[#0b1230] dark:bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     📄 Ücretsiz PDF ({resources.length})
@@ -4301,8 +4340,8 @@ export default function App() {
                     onClick={() => setResourcesSubTab('kesitler')}
                     className={`flex-1 sm:flex-none rounded-xl px-5 py-2.5 text-xs font-extrabold active:scale-[0.98] transition ${
                       resourcesSubTab === 'kesitler'
-                        ? 'bg-[#0b1230] text-white shadow-sm'
-                        : 'text-slate-700 hover:text-slate-900'
+                        ? 'bg-[#0b1230] dark:bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     🎬 Ders Kesitleri & Kankanla Gel
@@ -5121,7 +5160,9 @@ export default function App() {
               <form onSubmit={handleBookingSubmit} className="mt-4 space-y-3">
                 {/* Ders Şekli: Yüz Yüze / Online hızlı seçim */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1.5">Ders Şekli</label>
+                  <label className="block text-xs font-bold text-slate-600 mb-1.5">
+                    Ders Şekli <span className="text-rose-500">*</span>
+                  </label>
                   <div className="grid grid-cols-2 gap-2">
                     {[
                       { value: 'Adana Yüz Yüze', label: '🏫 Yüz Yüze (Adana)' },
@@ -5147,7 +5188,9 @@ export default function App() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Öğrenci Sınıfı</label>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    Öğrenci Sınıfı <span className="text-rose-500">*</span>
+                  </label>
                   <select
                     value={bookingForm.grade}
                     onChange={(e) => setBookingForm((p) => ({ ...p, grade: e.target.value }))}
@@ -5175,7 +5218,7 @@ export default function App() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-xs font-bold text-slate-600 mb-1">
-                      Ad Soyad
+                      Ad Soyad <span className="text-rose-500">*</span>
                     </label>
                     <input
                       required
@@ -5186,7 +5229,9 @@ export default function App() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1">Telefon</label>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">
+                      Telefon <span className="text-rose-500">*</span>
+                    </label>
                     <input
                       required
                       value={bookingForm.phone}
@@ -5196,6 +5241,9 @@ export default function App() {
                     />
                   </div>
                 </div>
+                <p className="text-[11px] text-slate-500">
+                  <span className="text-rose-500 font-bold">*</span> Sistem üzerinden talep kaydetmek için zorunlu alanlar.
+                </p>
 
                 {/* Birincil Aksiyon: WhatsApp ile Formatlı Talep Gönder */}
                 {settings.whatsappNumber && (
@@ -5215,7 +5263,7 @@ export default function App() {
                       const url = buildWhatsAppUrl(settings.whatsappNumber, waMsg);
                       window.open(url, '_blank', 'noopener,noreferrer');
                     }}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold py-3 text-sm shadow-md active:scale-[0.98] transition"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold py-3 text-sm shadow-md active:scale-[0.98] transition"
                   >
                     <MessageCircle className="w-4 h-4" />
                     <span>WhatsApp ile Talep Gönder</span>
@@ -5225,7 +5273,7 @@ export default function App() {
                 {/* İkincil Aksiyon: Öğretmen Paneline Sistem Talebi Olarak Kaydet */}
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-slate-900 hover:bg-blue-700 text-white font-extrabold py-2.5 text-xs sm:text-sm active:scale-[0.98] transition"
+                  className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 border border-indigo-400/40 text-white font-extrabold py-2.5 text-xs sm:text-sm shadow-md active:scale-[0.98] transition"
                 >
                   Sisteme Ön Talep Olarak Kaydet
                 </button>
@@ -5252,6 +5300,61 @@ export default function App() {
                 )}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: KVKK AYDINLATMA METNİ */}
+      {showKvkkModal && (
+        <div
+          className="hh-fade-anim fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setShowKvkkModal(false)}
+        >
+          <div
+            className="hh-sheet-anim bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full max-h-[85dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200 relative pwa-safe-bottom space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setShowKvkkModal(false)}
+              aria-label="Kapat"
+              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 text-indigo-700 px-3 py-1 text-xs font-extrabold">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              6698 Sayılı KVKK Aydınlatma Metni
+            </div>
+            <h3 className="text-lg font-black text-slate-900">
+              Kişisel Verilerin Korunması Hakkında Bilgilendirme
+            </h3>
+            <div className="text-xs text-slate-600 leading-relaxed space-y-2.5">
+              <p>
+                <strong>Veri Sorumlusu:</strong> {displayTeacherName} (Halil Hoca Matematik & Geometri Özel Ders).
+              </p>
+              <p>
+                <strong>İşlenen Veriler ve Amaç:</strong> Ön rezervasyon formu ve Veli/Öğrenci portalı üzerinden
+                paylaşılan ad-soyad, telefon numarası, sınıf seviyesi, ders geçmişi, ödev ve gelişim kayıtları;
+                yalnızca özel ders planlaması, veli bilgilendirmesi ve eğitim takibi amacıyla işlenmektedir.
+              </p>
+              <p>
+                <strong>Veri Güvenliği ve Paylaşım:</strong> Kişisel veriler üçüncü kişilere veya ticari kuruluşlara
+                aktarılmaz, reklam amacıyla kullanılmaz. Öğrenci takip kayıtları yalnızca ilgili erişim koduyla
+                yetkilendirilmiş veli/öğrenci ve öğretmen tarafından görüntülenir.
+              </p>
+              <p>
+                <strong>Haklarınız:</strong> KVKK’nın 11. maddesi kapsamındaki veri erişim, düzeltme ve silme
+                taleplerinizi WhatsApp iletişim hattımız üzerinden doğrudan iletebilirsiniz.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowKvkkModal(false)}
+              className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold py-2.5 text-xs sm:text-sm transition"
+            >
+              Anladım, Kapat
+            </button>
           </div>
         </div>
       )}
