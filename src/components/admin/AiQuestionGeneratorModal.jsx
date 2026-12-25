@@ -18,6 +18,7 @@ export default function AiQuestionGeneratorModal({
   const [difficulty, setDifficulty] = useState('Yeni Nesil');
   const [count, setCount] = useState(3);
   const [outputType, setOutputType] = useState('Test');
+  const [withVisuals, setWithVisuals] = useState(true);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [savedToPool, setSavedToPool] = useState(false);
@@ -75,6 +76,7 @@ export default function AiQuestionGeneratorModal({
           difficulty,
           count,
           outputType,
+          withVisuals,
         }),
       });
       const data = await resp.json().catch(() => ({}));
@@ -108,7 +110,7 @@ export default function AiQuestionGeneratorModal({
       text: q.stem,
       options: Array.isArray(q.options) ? q.options : [],
       answer: `${q.correctAnswer}${q.solution ? ` — ${q.solution}` : ''}`,
-      imageData: '',
+      imageData: q.diagramDataUrl || '',
     }));
     const currentPool = Array.isArray(questionPool) ? questionPool : [];
     await onSavePool([...newItems, ...currentPool]);
@@ -235,6 +237,16 @@ export default function AiQuestionGeneratorModal({
               </div>
             </div>
 
+            <label className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={withVisuals}
+                onChange={(e) => setWithVisuals(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span>Görsel Diyagram / Şekil Üret (Üçgen, Grafik, Kesir, Sayı Doğrusu vb.)</span>
+            </label>
+
             <button
               type="submit"
               disabled={loading}
@@ -280,6 +292,15 @@ export default function AiQuestionGeneratorModal({
                     Soru {idx + 1} {q.outcomeCode ? `• [${q.outcomeCode}]` : ''}
                   </div>
                   <p className="font-bold text-slate-900 text-sm leading-relaxed">{q.stem}</p>
+                  {q.diagramDataUrl && (
+                    <div className="py-1">
+                      <img
+                        src={q.diagramDataUrl}
+                        alt={`Soru ${idx + 1} görsel diyagramı`}
+                        className="max-h-52 w-auto max-w-full rounded-xl border border-slate-200 bg-white p-1"
+                      />
+                    </div>
+                  )}
                   {Array.isArray(q.options) && q.options.length > 0 && (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1">
                       {q.options.map((opt, oIdx) => (
