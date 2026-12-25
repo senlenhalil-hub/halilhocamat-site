@@ -1,8 +1,11 @@
 import {
+  addStudentQuestion,
+  answerStudentQuestion,
   claimDueScheduledReminders,
   createScheduledLessonReminder,
   deleteNotificationRecord,
   deleteNotificationsBulk,
+  deleteStudentQuestion,
   getBackendConfigStatus,
   getSubscriberStats,
   listAdminNotificationHistory,
@@ -269,12 +272,159 @@ export default async function handler(req, res) {
       });
     }
 
+    // 2C. Öğrenci / Veli -> Sorumu Sor (Takıldığı Soru Fotoğrafı + Not)
+    if (action === 'student_ask_question') {
+      if (session.role !== 'student' && session.role !== 'parent') {
+        return sendJson(res, 403, {
+          ok: false,
+          error: 'Bu işlem öğrenci veya veli oturumu gerektirir.',
+        });
+      }
+
+      const askRl = checkRateLimit(`ask_q:${session.userId}`, { max: 10, windowMs: 60_000 });
+      if (!askRl.allowed) {
+        return sendJson(res, 429, {
+          ok: false,
+          error: 'Çok sık soru gönderildi. Lütfen biraz bekleyin.',
+        });
+      }
+
+      const requestedCode = String(body?.studentCode || session.studentCode || '')
+        .trim()
+        .toUpperCase();
+      const sessionCode = String(session.studentCode || '')
+        .trim()
+        .toUpperCase();
+
+      if (!sessionCode || requestedCode !== sessionCode) {
+        return sendJson(res, 403, {
+          ok: false,
+          error: 'Yetkisiz işlem: Yalnızca kendi öğrenci kaydınıza soru ekleyebilirsiniz.',
+        });
+      }
+
+      try {
+        const result = await addStudentQuestion({
+          teacherId: session.teacherId || 'halilhocamat_01',
+          studentCode: sessionCode,
+          topic: body?.topic,
+          note: body?.note,
+          imageData: body?.imageData,
+          askedByRole: session.role,
+          clientHints: body?.clientHints || {},
+        });
+
+        const pushRes = await dispatchNotification({
+          teacherId: session.teacherId || 'halilhocamat_01',
+          title: `❓ ${result.student.name} — Takıldığı Soru Gönderdi!`,
+          body: `${result.student.name} (${sessionCode}) "${result.question.topic}" konusundan soru gönderdi${
+            result.question.note ? `: "${result.question.note.slice(0, 100)}"` : '.'
+          } Sesli not veya derste çözüm için dokunun.`,
+          type: 'new_homework',
+          targetAudience: 'admin',
+          targetStudentCode: sessionCode,
+          actionUrl: '/yonetim',
+          eventKey: `ask_q:${sessionCode}:${result.question.id}`,
+          createdBy: session.userId,
+          clientHints: { students: result.students },
+        });
+
+        return sendJson(res, 200, {
+          ok: true,
+          question: result.question,
+          students: result.students,
+          teacherNotified: pushRes,
+        });
+      } catch (qErr) {
+        return sendJson(res, qErr?.code === 'NOT_FOUND' ? 404 : 400, {
+          ok: false,
+          error: qErr?.message || 'Soru kaydedilemedi.',
+        });
+      }
+    }
+
+    // 2D. Öğrenci / Veli -> Kendi sorduğu soruyu silme
+    if (action === 'student_delete_question') {
+      if (session.role !== 'student' && session.role !== 'parent') {
+        return sendJson(res, 403, { ok: false, error: 'Öğrenci veya veli oturumu gerektirir.' });
+      }
+      const sessionCode = String(session.studentCode || '').trim().toUpperCase();
+      try {
+        const result = await deleteStudentQuestion({
+          teacherId: session.teacherId || 'halilhocamat_01',
+          studentCode: sessionCode,
+          questionId: body?.questionId,
+          clientHints: body?.clientHints || {},
+        });
+        return sendJson(res, 200, { ok: true, students: result.students });
+      } catch (delErr) {
+        return sendJson(res, 400, { ok: false, error: delErr?.message || 'Soru silinemedi.' });
+      }
+    }
+
     // 3. YÖNETİCİ YETKİSİ ZORUNLU İŞLEMLER (Manuel Gönderim & Otomatik Öğretmen Tetikleyicileri)
     if (session.role !== 'admin') {
       return sendJson(res, 403, {
         ok: false,
         error: 'Yetkisiz erişim: Bildirim gönderme yetkisi yalnızca yöneticiye aittir.',
       });
+    }
+
+    // 3A. Öğretmen -> Öğrenci sorusunu sesli not / yazılı yanıt / "Derste Çözelim" ile yanıtlama
+    if (action === 'admin_answer_question') {
+      try {
+        const targetCode = String(body?.studentCode || '').trim().toUpperCase();
+        const result = await answerStudentQuestion({
+          teacherId: session.teacherId || 'halilhocamat_01',
+          studentCode: targetCode,
+          questionId: body?.questionId,
+          status: body?.status || 'answered',
+          teacherReplyText: body?.teacherReplyText || '',
+          teacherVoiceData: body?.teacherVoiceData || '',
+          clientHints: body?.clientHints || {},
+        });
+
+        const hasVoice = Boolean(result.question.teacherVoiceData);
+        const statusTitle =
+          result.question.status === 'in_lesson'
+            ? `🏫 ${result.student.name} — Sorun Derste Çözülecek!`
+            : hasVoice
+              ? `🎙️ ${result.student.name} — Halil Hoca Sesli Yanıt Gönderdi!`
+              : `✅ ${result.student.name} — Halil Hoca Sorunu Yanıtladı!`;
+        const statusBody =
+          result.question.status === 'in_lesson'
+            ? `"${result.question.topic}" sorunuz bir sonraki derste çözülmek üzere işaretlendi.${
+                result.question.teacherReplyText ? ' Not: ' + result.question.teacherReplyText : ''
+              }`
+            : `"${result.question.topic}" sorunuz yanıtlandı.${
+                hasVoice ? ' Sesli çözümü dinlemek için portala girin.' : ''
+              }`;
+
+        const pushRes = await dispatchNotification({
+          teacherId: session.teacherId || 'halilhocamat_01',
+          title: statusTitle,
+          body: statusBody,
+          type: 'general_announcement',
+          targetAudience: 'both',
+          targetStudentCode: targetCode,
+          actionUrl: '/veli',
+          eventKey: `answer_q:${targetCode}:${result.question.id}:${Date.now()}`,
+          createdBy: session.userId,
+          clientHints: { students: result.students },
+        });
+
+        return sendJson(res, 200, {
+          ok: true,
+          question: result.question,
+          students: result.students,
+          notified: pushRes,
+        });
+      } catch (ansErr) {
+        return sendJson(res, ansErr?.code === 'NOT_FOUND' ? 404 : 400, {
+          ok: false,
+          error: ansErr?.message || 'Soru yanıtlanamadı.',
+        });
+      }
     }
 
     const adminRl = checkRateLimit(`admin_notif:${session.userId}`, { max: 30, windowMs: 60_000 });

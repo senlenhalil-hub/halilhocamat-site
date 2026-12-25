@@ -647,6 +647,39 @@ export async function submitHomeworkCompletionToTeacher(token, payload) {
   });
 }
 
+export async function submitStudentQuestionFromPortal(token, payload) {
+  return apiJson('/api/notifications', {
+    method: 'POST',
+    token,
+    body: {
+      action: 'student_ask_question',
+      ...payload,
+    },
+  });
+}
+
+export async function deleteStudentQuestionFromPortal(token, payload) {
+  return apiJson('/api/notifications', {
+    method: 'POST',
+    token,
+    body: {
+      action: 'student_delete_question',
+      ...payload,
+    },
+  });
+}
+
+export async function answerStudentQuestionFromAdmin(token, payload) {
+  return apiJson('/api/notifications', {
+    method: 'POST',
+    token,
+    body: {
+      action: 'admin_answer_question',
+      ...payload,
+    },
+  });
+}
+
 export function formatTrDateTime(isoStr) {
   if (!isoStr) return '';
   try {

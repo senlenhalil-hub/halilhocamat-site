@@ -17,6 +17,7 @@ import {
   ExternalLink,
   FileText,
   GraduationCap,
+  HelpCircle,
   Instagram,
   Lock,
   LogOut,
@@ -24,6 +25,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Printer,
   Quote,
   RefreshCw,
   ShieldCheck,
@@ -85,6 +87,11 @@ import MistakeNotebook from './components/portal/MistakeNotebook';
 import ThemeSwitcher, { applyAppTheme, readStoredTheme } from './components/ThemeSwitcher';
 import DailyMathChallenge from './components/DailyMathChallenge';
 import FormulaSheetModal from './components/portal/FormulaSheetModal';
+import AskQuestionSection from './components/portal/AskQuestionSection';
+import AdminQuestionInbox from './components/admin/AdminQuestionInbox';
+import WorksheetGeneratorModal, {
+  DEFAULT_QUESTION_POOL,
+} from './components/admin/WorksheetGeneratorModal';
 const DEFAULT_SETTINGS = {
   teacherName: 'Halil Şenlen',
   brandSubtitle: 'Matematik & Geometri Özel Ders',
@@ -687,6 +694,12 @@ export default function App() {
   const [quotes, setQuotes] = useState(DEFAULT_QUOTES);
   const [resources, setResources] = useState(DEFAULT_RESOURCES);
   const [requests, setRequests] = useState([]);
+  const [questionPool, setQuestionPool] = useState(() =>
+    readLocal('question_pool', DEFAULT_QUESTION_POOL)
+  );
+  const [showWorksheetGenerator, setShowWorksheetGenerator] = useState(false);
+  const [worksheetStudentOverride, setWorksheetStudentOverride] = useState(null);
+  const [showFormulaSheet, setShowFormulaSheet] = useState(false);
 
   // Resource filter
   const [resourceFilter, setResourceFilter] = useState('Tümü');
@@ -1113,7 +1126,7 @@ export default function App() {
       quotes: DEFAULT_QUOTES,
     });
     setSettings({ ...DEFAULT_SETTINGS, ...(res.settings || {}) });
-    setSchedule(res.schedule);
+    setSchedule(normalizeAndSortSchedule(res.schedule));
     setHasScheduleSnapshot(true);
     setStudents(Array.isArray(res.students) ? res.students : []);
     setVideos(
@@ -1126,17 +1139,23 @@ export default function App() {
 
     try {
       if (supabase) {
-        const { data } = await supabase
+        const { data: rowsData } = await supabase
           .from('site_state')
-          .select('value')
-          .eq('key', 'resources')
-          .maybeSingle();
-        if (data?.value && Array.isArray(data.value)) {
-          setResources(data.value);
+          .select('key, value')
+          .in('key', ['resources', 'question_pool']);
+        for (const row of rowsData || []) {
+          if (row.key === 'resources' && Array.isArray(row.value)) {
+            setResources(row.value);
+          }
+          if (row.key === 'question_pool' && Array.isArray(row.value)) {
+            setQuestionPool(row.value);
+          }
         }
       } else {
         const saved = localStorage.getItem('halilhocamat_resources');
         if (saved) setResources(JSON.parse(saved));
+        const savedPool = readLocal('question_pool', null);
+        if (Array.isArray(savedPool)) setQuestionPool(savedPool);
       }
     } catch {
       // Fallback silently
@@ -1438,8 +1457,14 @@ export default function App() {
   };
 
   const persistSchedule = async (nextSchedule) => {
-    setSchedule(nextSchedule);
-    await saveStateKey('schedule', nextSchedule);
+    const normalized = normalizeAndSortSchedule(nextSchedule);
+    setSchedule(normalized);
+    await saveStateKey('schedule', normalized);
+  };
+
+  const persistQuestionPool = async (nextPool) => {
+    setQuestionPool(nextPool);
+    await saveStateKey('question_pool', nextPool);
   };
 
   const persistStudents = async (nextStudents) => {
@@ -2416,8 +2441,24 @@ export default function App() {
                     </div>
                   )}
 
-                  {/* ODAK MODU, HATA DEFTERİM & FORMÜL KUTUSU HIZLI ÇUBUĞU */}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {/* ODAK MODU, HATA DEFTERİM, FORMÜL KUTUSU & SORUMU SOR HIZLI ÇUBUĞU */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handlePortalTabChange('questions')}
+                      className="rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white p-3.5 text-left shadow-md active:scale-[0.98] transition flex items-center justify-between gap-2"
+                    >
+                      <div>
+                        <div className="text-xs sm:text-sm font-black">❓ Sorumu Sor</div>
+                        <div className="text-[10.5px] text-fuchsia-100 font-semibold mt-0.5">
+                          {(activeStudent.askedQuestions || []).filter((q) => q.status === 'answered').length > 0
+                            ? `${(activeStudent.askedQuestions || []).filter((q) => q.status === 'answered').length} yanıtlı soru`
+                            : 'Fotoğraf at, sesli yanıt al'}
+                        </div>
+                      </div>
+                      <HelpCircle className="w-5 h-5 text-fuchsia-100 shrink-0" />
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => setShowPomodoro(true)}
@@ -2449,7 +2490,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setShowFormulaSheet(true)}
-                      className="col-span-2 sm:col-span-1 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white p-3.5 text-left shadow-md active:scale-[0.98] transition flex items-center justify-between gap-2"
+                      className="rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white p-3.5 text-left shadow-md active:scale-[0.98] transition flex items-center justify-between gap-2"
                     >
                       <div>
                         <div className="text-xs sm:text-sm font-black">📐 Formül Kutusu</div>
@@ -3456,12 +3497,26 @@ export default function App() {
               {portalNavTab === 'mistakes' && (
                 <MistakeNotebook studentCode={activeStudent.code} onNotify={notify} />
               )}
+              {portalNavTab === 'questions' && (
+                <AskQuestionSection
+                  student={activeStudent}
+                  students={students}
+                  portalSession={portalSession}
+                  onStudentsUpdated={(nextStudents) => setStudents(nextStudents)}
+                  onNotify={notify}
+                />
+              )}
             </div>
           )}
           </div>
         </main>
         {activeStudent && <BottomNav activeTab={portalNavTab} onChange={handlePortalTabChange} />}
         <FocusPomodoroModal open={showPomodoro} onClose={() => setShowPomodoro(false)} />
+        <FormulaSheetModal
+          open={showFormulaSheet}
+          onClose={() => setShowFormulaSheet(false)}
+          grade={activeStudent?.grade}
+        />
       </div>
     );
   }
@@ -3612,6 +3667,44 @@ export default function App() {
 
       {/* KAYDIRILABİLİR AKTİF SEKME EKRANI */}
       <main id="home-scroll" className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
+        {!isStandaloneApp && (
+          <div className="max-w-5xl mx-auto px-4 pt-3 pb-0">
+            <div className="rounded-2xl bg-gradient-to-r from-[#0b1230] via-indigo-950 to-slate-900 text-white px-3.5 py-2.5 border border-indigo-400/25 shadow-md flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0 text-xs font-extrabold">
+                <img
+                  src="/apple-touch-icon.png"
+                  alt="Halil Hoca Matematik"
+                  className="w-7 h-7 rounded-lg border border-white/20 shrink-0"
+                />
+                <span className="truncate">📲 Uygulamayı Telefonuna Yükle</span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setOpenInstallModal('ios')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white text-slate-950 hover:bg-sky-50 font-extrabold px-3 py-1.5 text-[11px] sm:text-xs shadow-sm active:scale-[0.97] transition"
+                >
+                  <Smartphone className="w-3.5 h-3.5 text-indigo-700 shrink-0" />
+                  <span>iPhone’a Yükle</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (deferredInstallPrompt && !deviceInfo.isInAppBrowser) {
+                      await triggerNativeInstallPrompt();
+                      return;
+                    }
+                    setOpenInstallModal('android');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold px-3 py-1.5 text-[11px] sm:text-xs shadow-sm active:scale-[0.97] transition"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>Android’e Yükle</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         <div key={homeTab} className="hh-tab-anim">
           {/* SEKME 1: ANA SAYFA (KEŞFET) */}
           {homeTab === 'kesfet' && (
@@ -5730,6 +5823,26 @@ export default function App() {
 
                 {adminTab === 'ogrenciler' && (
                   <div className="space-y-6">
+                    <div className="rounded-2xl bg-gradient-to-r from-[#0b1230] via-indigo-950 to-slate-900 text-white p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 border border-indigo-400/25 shadow-sm">
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-sm font-black">🖨️ Ödev & Yazılı PDF Üretici</div>
+                        <div className="text-[11px] text-sky-200">
+                          MEB kazanımı seçin, kişisel soru havuzunuzdan anında yazdırılabilir PDF çıkarın.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWorksheetStudentOverride(editingStudent || null);
+                          setShowWorksheetGenerator(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black px-3.5 py-2 text-xs shadow active:scale-[0.97] transition shrink-0"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>PDF Oluştur</span>
+                      </button>
+                    </div>
+
                     <form onSubmit={handleAddStudent} className="grid sm:grid-cols-5 gap-2 bg-slate-50 p-4 rounded-2xl border border-slate-200">
                       <input
                         required
@@ -5773,6 +5886,9 @@ export default function App() {
                             const pendingApprovalCount = (s.homeworks || []).filter(
                               (hw) => hw.studentSubmitted && hw.status !== 'Tamamlandı'
                             ).length;
+                            const pendingQCount = (s.askedQuestions || []).filter(
+                              (q) => q.status === 'waiting'
+                            ).length;
                             return (
                               <button
                                 key={s.code}
@@ -5785,7 +5901,7 @@ export default function App() {
                                 className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold border ${
                                   editingStudent?.code === s.code
                                     ? 'bg-slate-900 text-white border-slate-900'
-                                    : pendingApprovalCount > 0
+                                    : pendingApprovalCount > 0 || pendingQCount > 0
                                       ? 'bg-indigo-50 border-indigo-300 text-indigo-900'
                                       : 'bg-white border-slate-200 text-slate-700'
                                 }`}
@@ -5796,6 +5912,11 @@ export default function App() {
                                 {pendingApprovalCount > 0 && (
                                   <span className="rounded-full bg-indigo-600 text-white px-1.5 py-0.5 text-[10px] font-extrabold">
                                     🔔 {pendingApprovalCount}
+                                  </span>
+                                )}
+                                {pendingQCount > 0 && (
+                                  <span className="rounded-full bg-fuchsia-600 text-white px-1.5 py-0.5 text-[10px] font-extrabold">
+                                    ❓ {pendingQCount}
                                   </span>
                                 )}
                               </button>
@@ -5816,6 +5937,9 @@ export default function App() {
                             `3) Açılan ekranda "Bildirimleri Etkinleştir" butonuna bir kez dokunun.\n\n` +
                             `Sevgiler, Halil Şenlen (Halilhocamat)`;
                           const waInviteHref = `https://wa.me/?text=${encodeURIComponent(inviteMsg)}`;
+                          const waitingQCount = (editingStudent.askedQuestions || []).filter(
+                            (q) => q.status === 'waiting'
+                          ).length;
 
                           return (
                             <div className="rounded-2xl border border-slate-200 p-5 space-y-5">
@@ -5845,17 +5969,28 @@ export default function App() {
   ['mufredat', '🧭 Müfredat'],
   ['planla', '📅 Ders Planla'],
   ['deneme', '📈 Deneme/Grafik'],
+  ['sorular', waitingQCount > 0 ? `❓ Sorular (${waitingQCount})` : '❓ Sorular'],
   ['xp', '⭐ XP Ver'],
 ].map(([id, label]) => (
   <button
     key={id}
     type="button"
     onClick={() => setStudentModule(id)}
-    className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs font-extrabold py-3 shadow active:scale-[0.98]"
+    className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs font-extrabold py-3 px-1.5 shadow active:scale-[0.98]"
   >
     {label}
   </button>
 ))}
+  <button
+    type="button"
+    onClick={() => {
+      setWorksheetStudentOverride(editingStudent);
+      setShowWorksheetGenerator(true);
+    }}
+    className="rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-extrabold py-3 px-1.5 shadow active:scale-[0.98]"
+  >
+    🖨️ Ödev/Yazılı PDF
+  </button>
 </div>
 
                               <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50/90 via-white to-blue-50/60 p-4 space-y-3">
@@ -5971,7 +6106,7 @@ export default function App() {
 <div className="hh-fade-anim fixed inset-0 z-[70] bg-slate-950/60 flex items-end sm:items-center justify-center" onClick={() => setStudentModule(null)}>
 <div className="hh-sheet-anim w-full sm:max-w-3xl max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl sm:rounded-3xl bg-white p-4 space-y-3 pwa-safe-bottom" onClick={(e) => e.stopPropagation()}>
 <div className="sticky -top-4 -mx-4 -mt-4 px-4 py-3 bg-white/95 backdrop-blur border-b border-slate-200 flex items-center justify-between z-10">
-<div className="text-sm font-black text-slate-900">{editingStudent.name} · {({odev: 'Ödev Ver',konu: 'İşlenen Konu',ders: 'Yapılan Ders',mufredat: 'Müfredat',planla: 'Ders Planla',deneme: 'Deneme / Grafik',xp: 'XP Ver'})[studentModule]}</div>
+<div className="text-sm font-black text-slate-900">{editingStudent.name} · {({odev: 'Ödev Ver',konu: 'İşlenen Konu',ders: 'Yapılan Ders',mufredat: 'Müfredat',planla: 'Ders Planla',deneme: 'Deneme / Grafik',sorular: 'Öğrenci Soruları (Sorumu Sor)',xp: 'XP Ver'})[studentModule]}</div>
 <button type="button" onClick={() => setStudentModule(null)} className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-extrabold text-slate-700">Kapat ✕</button>
 </div>
                               {studentModule === 'konu' && (
@@ -6778,6 +6913,15 @@ export default function App() {
                               </div>
 </>
                               )}
+{studentModule === 'sorular' && (
+<AdminQuestionInbox
+  student={editingStudent}
+  students={students}
+  adminSession={adminSession}
+  onStudentsUpdated={(nextStudents) => setStudents(nextStudents)}
+  onNotify={notify}
+/>
+)}
 {studentModule === 'xp' && (
 <>
 {adminSession?.token ? (
@@ -6813,6 +6957,25 @@ export default function App() {
 
                 {adminTab === 'pdf' && (
                   <div className="space-y-5">
+                    <div className="rounded-2xl bg-gradient-to-r from-[#0b1230] via-indigo-950 to-slate-900 text-white p-4 flex flex-wrap items-center justify-between gap-3 border border-indigo-400/25 shadow-sm">
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-sm font-black">🖨️ Kazanım Bazlı Ödev & Yazılı PDF Üretici</div>
+                        <div className="text-[11px] text-sky-200">
+                          Kendi soru havuzunuzdan kazanım seçip cevap anahtarlı A4 PDF çıktısı hazırlayın.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWorksheetStudentOverride(editingStudent || null);
+                          setShowWorksheetGenerator(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black px-3.5 py-2 text-xs shadow active:scale-[0.97] transition shrink-0"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Üreticiyi Aç</span>
+                      </button>
+                    </div>
                     <form onSubmit={handleAddResource} className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="text-xs font-extrabold text-slate-800">
@@ -7224,7 +7387,18 @@ export default function App() {
                 <div className="mx-auto flex max-w-3xl items-center justify-around px-2 py-2">
                   {[
                     { id: 'talepler', label: 'Talepler', icon: '📥', badge: pendingRequestCount },
-                    { id: 'ogrenciler', label: 'Öğrenciler', icon: '🎓', badge: 0 },
+                    {
+                      id: 'ogrenciler',
+                      label: 'Öğrenciler',
+                      icon: '🎓',
+                      badge: students.reduce(
+                        (acc, s) =>
+                          acc +
+                          (s.askedQuestions || []).filter((q) => q.status === 'waiting').length +
+                          (s.homeworks || []).filter((h) => h.studentSubmitted && h.status !== 'Tamamlandı').length,
+                        0
+                      ),
+                    },
                     { id: 'takvim', label: 'Takvim', icon: '📅', badge: 0 },
                     { id: 'bildirimler', label: 'Bildirim', icon: '🔔', badge: 0 },
                     {
@@ -7257,6 +7431,15 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <WorksheetGeneratorModal
+        open={showWorksheetGenerator}
+        onClose={() => setShowWorksheetGenerator(false)}
+        student={worksheetStudentOverride}
+        questionPool={questionPool}
+        onSavePool={persistQuestionPool}
+        onNotify={notify}
+      />
     </div>
   );
 }

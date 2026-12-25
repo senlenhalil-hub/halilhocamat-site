@@ -582,6 +582,216 @@ export async function markHomeworkSubmittedByStudent({
   };
 }
 
+async function writeStudentsStateToBackend(backend, nextStudents, nowIso) {
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    store.site_state.students = nextStudents;
+    writeLocalDevStore(store);
+    return;
+  }
+
+  let { error: upErr } = await backend.sb
+    .from('site_state')
+    .upsert(
+      { key: 'students', value: nextStudents, updated_at: nowIso },
+      { onConflict: 'key' }
+    );
+
+  if (upErr && String(upErr.code || '') === '42501') {
+    const { supabaseUrl, anonKey } = resolveSupabaseConnectionConfig();
+    if (supabaseUrl && anonKey) {
+      const anonSb = createClient(supabaseUrl, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const fallbackUp = await anonSb
+        .from('site_state')
+        .upsert(
+          { key: 'students', value: nextStudents, updated_at: nowIso },
+          { onConflict: 'key' }
+        );
+      upErr = fallbackUp.error || null;
+    }
+  }
+
+  if (upErr) {
+    const err = new Error(`Öğrenci verisi kaydedilemedi: ${upErr.message}`);
+    err.code = 'SITE_STATE_WRITE_ERROR';
+    throw err;
+  }
+}
+
+export async function addStudentQuestion({
+  teacherId = DEFAULT_TEACHER_ID,
+  studentCode,
+  topic = '',
+  note = '',
+  imageData = '',
+  askedByRole = 'student',
+  clientHints = {},
+}) {
+  const backend = requireConfiguredStore();
+  const normCode = String(studentCode || '').trim().toUpperCase();
+  const cleanTopic = String(topic || '').trim().slice(0, 120);
+  const cleanNote = String(note || '').trim().slice(0, 500);
+  const cleanImage = String(imageData || '').trim();
+  const nowIso = new Date().toISOString();
+
+  if (!normCode) {
+    const err = new Error('Öğrenci kodu eksik.');
+    err.code = 'BAD_INPUT';
+    throw err;
+  }
+  if (!cleanImage && !cleanNote) {
+    const err = new Error('Lütfen soru fotoğrafı veya soru açıklaması ekleyin.');
+    err.code = 'BAD_INPUT';
+    throw err;
+  }
+  if (cleanImage && (!cleanImage.startsWith('data:image/') || cleanImage.length > 750_000)) {
+    const err = new Error('Görsel boyutu çok büyük veya desteklenmiyor.');
+    err.code = 'BAD_INPUT';
+    throw err;
+  }
+
+  const { students } = await getAdminPinAndStudents(teacherId, clientHints);
+  let matchedStudent = null;
+
+  const newQuestion = {
+    id: `sq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    topic: cleanTopic || 'Genel Matematik',
+    note: cleanNote,
+    imageData: cleanImage,
+    status: 'waiting',
+    askedByRole: askedByRole === 'parent' ? 'parent' : 'student',
+    createdAt: nowIso,
+    teacherReplyText: '',
+    teacherVoiceData: '',
+    answeredAt: null,
+  };
+
+  const nextStudents = (students || []).map((st) => {
+    if (String(st?.code || '').trim().toUpperCase() !== normCode) {
+      return st;
+    }
+    const currentList = Array.isArray(st.askedQuestions) ? st.askedQuestions : [];
+    const updated = {
+      ...st,
+      askedQuestions: [newQuestion, ...currentList].slice(0, 30),
+    };
+    matchedStudent = updated;
+    return updated;
+  });
+
+  if (!matchedStudent) {
+    const err = new Error('Öğrenci kaydı bulunamadı.');
+    err.code = 'NOT_FOUND';
+    throw err;
+  }
+
+  await writeStudentsStateToBackend(backend, nextStudents, nowIso);
+  return { student: matchedStudent, question: newQuestion, students: nextStudents };
+}
+
+export async function answerStudentQuestion({
+  teacherId = DEFAULT_TEACHER_ID,
+  studentCode,
+  questionId,
+  status = 'answered',
+  teacherReplyText = '',
+  teacherVoiceData = '',
+  clientHints = {},
+}) {
+  const backend = requireConfiguredStore();
+  const normCode = String(studentCode || '').trim().toUpperCase();
+  const normQId = String(questionId || '').trim();
+  const cleanReply = String(teacherReplyText || '').trim().slice(0, 800);
+  const cleanVoice = String(teacherVoiceData || '').trim();
+  const validStatus = ['waiting', 'in_lesson', 'answered'].includes(status) ? status : 'answered';
+  const nowIso = new Date().toISOString();
+
+  if (!normCode || !normQId) {
+    const err = new Error('Öğrenci kodu veya soru kimliği eksik.');
+    err.code = 'BAD_INPUT';
+    throw err;
+  }
+  if (cleanVoice && (!cleanVoice.startsWith('data:audio/') || cleanVoice.length > 1_200_000)) {
+    const err = new Error('Ses kaydı boyutu çok büyük veya desteklenmiyor (en fazla ~45 sn).');
+    err.code = 'BAD_INPUT';
+    throw err;
+  }
+
+  const { students } = await getAdminPinAndStudents(teacherId, clientHints);
+  let matchedStudent = null;
+  let matchedQuestion = null;
+
+  const nextStudents = (students || []).map((st) => {
+    if (String(st?.code || '').trim().toUpperCase() !== normCode) {
+      return st;
+    }
+    const nextList = (Array.isArray(st.askedQuestions) ? st.askedQuestions : []).map((q) => {
+      if (String(q?.id || '') !== normQId) return q;
+      const updatedQ = {
+        ...q,
+        status: validStatus,
+        teacherReplyText: cleanReply || q.teacherReplyText || '',
+        teacherVoiceData: cleanVoice || q.teacherVoiceData || '',
+        answeredAt: nowIso,
+      };
+      matchedQuestion = updatedQ;
+      return updatedQ;
+    });
+    const updated = { ...st, askedQuestions: nextList };
+    matchedStudent = updated;
+    return updated;
+  });
+
+  if (!matchedStudent || !matchedQuestion) {
+    const err = new Error('İlgili soru veya öğrenci kaydı bulunamadı.');
+    err.code = 'NOT_FOUND';
+    throw err;
+  }
+
+  await writeStudentsStateToBackend(backend, nextStudents, nowIso);
+  return { student: matchedStudent, question: matchedQuestion, students: nextStudents };
+}
+
+export async function deleteStudentQuestion({
+  teacherId = DEFAULT_TEACHER_ID,
+  studentCode,
+  questionId,
+  clientHints = {},
+}) {
+  const backend = requireConfiguredStore();
+  const normCode = String(studentCode || '').trim().toUpperCase();
+  const normQId = String(questionId || '').trim();
+  const nowIso = new Date().toISOString();
+
+  const { students } = await getAdminPinAndStudents(teacherId, clientHints);
+  let matchedStudent = null;
+
+  const nextStudents = (students || []).map((st) => {
+    if (String(st?.code || '').trim().toUpperCase() !== normCode) {
+      return st;
+    }
+    const updated = {
+      ...st,
+      askedQuestions: (Array.isArray(st.askedQuestions) ? st.askedQuestions : []).filter(
+        (q) => String(q?.id || '') !== normQId
+      ),
+    };
+    matchedStudent = updated;
+    return updated;
+  });
+
+  if (!matchedStudent) {
+    const err = new Error('Öğrenci kaydı bulunamadı.');
+    err.code = 'NOT_FOUND';
+    throw err;
+  }
+
+  await writeStudentsStateToBackend(backend, nextStudents, nowIso);
+  return { student: matchedStudent, students: nextStudents };
+}
+
 export async function ensureAppUser({
   teacherId = DEFAULT_TEACHER_ID,
   role,

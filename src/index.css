@@ -609,3 +609,45 @@ html[data-theme='nebula'] .hh-watermark-symbols {
     animation: none;
   }
 }
+
+/* ---- Ödev & Yazılı PDF Yazdırma Düzeni (A4 Temiz Çıktı) ---- */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  #hh-printable-worksheet,
+  #hh-printable-worksheet * {
+    visibility: visible !important;
+  }
+
+  #hh-printable-worksheet {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #hh-printable-worksheet .hh-print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+}
