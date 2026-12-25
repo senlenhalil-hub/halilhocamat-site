@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
@@ -8,14 +8,47 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
-  Gamepad2,
+  Plus,
+  RotateCcw,
   Sparkles,
   Timer,
+  Trash2,
 } from 'lucide-react';
 import ExamCountdownCard from './ExamCountdownCard';
 import AskQuestionSection from './AskQuestionSection';
+import StudentGames, { GRADE_THEMES, getGradeTier } from './StudentGames';
 import LevelProgressCard from '../gamification/LevelProgressCard';
 import NotificationSettingsAndInbox from '../pwa/NotificationSettingsAndInbox';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function readReviewItems(studentCode) {
+  try {
+    const raw = localStorage.getItem(`hh_spaced_review_v1:${String(studentCode || '').toUpperCase()}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeReviewItems(studentCode, list) {
+  try {
+    localStorage.setItem(
+      `hh_spaced_review_v1:${String(studentCode || '').toUpperCase()}`,
+      JSON.stringify(list)
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function computeNextReviewLabel(item) {
+  const stageDays = item.stage === 0 ? 1 : item.stage === 1 ? 3 : 7;
+  const elapsedDays = Math.floor((Date.now() - Number(item.lastReviewedAt || item.createdAt)) / DAY_MS);
+  const due = elapsedDays >= stageDays;
+  return { stageDays, due, remainingDays: Math.max(0, stageDays - elapsedDays) };
+}
 
 export default function StudentPortal({
   activeStudent,
@@ -41,6 +74,12 @@ export default function StudentPortal({
   onNavigateActionUrl,
   notify,
 }) {
+  const tier = useMemo(() => getGradeTier(activeStudent?.grade), [activeStudent?.grade]);
+  const gradeTheme = GRADE_THEMES[tier];
+
+  const [reviewItems, setReviewItems] = useState(() => readReviewItems(activeStudent?.code));
+  const [newReviewText, setNewReviewText] = useState('');
+
   const allHomeworks = Array.isArray(activeStudent?.homeworks) ? activeStudent.homeworks : [];
   const activeHomeworks = allHomeworks
     .filter((h) => h.status !== 'Tamamlandı')
@@ -67,38 +106,77 @@ export default function StudentPortal({
     : [];
   const nextPlannedLesson = plannedLessons[0] || null;
   const dailyTasks = Array.isArray(activeStudent?.dailyTasks) && activeStudent.dailyTasks.length > 0
-    ? activeStudent.dailyTasks.slice(0, 3)
+    ? activeStudent.dailyTasks.filter(Boolean).slice(0, 3)
     : activeHomeworks.slice(0, 3).map((h) => h.title);
 
   const currentTab = ['summary', 'assignments', 'questions', 'games', 'profile'].includes(portalNavTab)
     ? portalNavTab
     : 'summary';
 
+  const handleAddReview = (e) => {
+    e.preventDefault();
+    if (!newReviewText.trim()) return;
+    const next = [
+      {
+        id: `rev-${Date.now()}`,
+        title: newReviewText.trim(),
+        stage: 0, // 0 -> 1 gün, 1 -> 3 gün, 2 -> 7 gün
+        createdAt: Date.now(),
+        lastReviewedAt: Date.now(),
+      },
+      ...reviewItems,
+    ];
+    setReviewItems(next);
+    writeReviewItems(activeStudent?.code, next);
+    setNewReviewText('');
+    notify?.('Tekrar listene eklendi (1, 3 ve 7. gün hatırlatmalı).');
+  };
+
+  const handleMarkReviewed = (id) => {
+    const next = reviewItems.map((it) =>
+      it.id === id
+        ? { ...it, stage: Math.min(2, Number(it.stage || 0) + 1), lastReviewedAt: Date.now() }
+        : it
+    );
+    setReviewItems(next);
+    writeReviewItems(activeStudent?.code, next);
+    notify?.('Harika! Bir sonraki tekrar günü güncellendi.');
+  };
+
+  const handleDeleteReview = (id) => {
+    const next = reviewItems.filter((it) => it.id !== id);
+    setReviewItems(next);
+    writeReviewItems(activeStudent?.code, next);
+  };
+
   return (
     <div className="space-y-4">
-      {/* SEKME 1: BUGÜN */}
+      {/* SEKME 1: BUGÜN (Sınıf temalı karşılama + Hocandan Sana + 3 Görev + Sıradaki Ders) */}
       {currentTab === 'summary' && (
         <div className="space-y-4">
-          <div className="rounded-3xl bg-gradient-to-br from-[#0b1230] via-indigo-950 to-violet-900 text-white p-5 shadow-xl flex items-center justify-between gap-3">
+          <div className={`rounded-3xl bg-gradient-to-br ${gradeTheme.gradient} text-white p-5 shadow-xl flex items-center justify-between gap-3`}>
             <div className="min-w-0">
-              <div className="text-xs font-bold text-sky-300">🎓 Öğrenci Paneli</div>
+              <div className="text-xs font-extrabold text-white/85">
+                {gradeTheme.badge} • {gradeTheme.title}
+              </div>
               <div className="text-xl font-black mt-1 truncate">
                 Merhaba, {activeStudent.name?.split(' ')[0]} 👋
               </div>
-              <div className="text-xs text-slate-300 mt-1">
-                {activeStudent.grade}
-                {activeStudent.target ? ` • Hedef: ${activeStudent.target}` : ''}
-              </div>
+              {(tier === '8' || tier === '11-12') && activeStudent.target && (
+                <div className="text-xs font-bold text-amber-200 mt-1">
+                  🎯 {tier === '8' ? 'Hedef Lise' : 'Hedef Bölüm'}: {activeStudent.target}
+                </div>
+              )}
             </div>
             <button
               type="button"
               onClick={() => onChangeTab('profile')}
-              className="shrink-0 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-2 text-center transition"
+              className="shrink-0 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 px-3 py-2 text-center transition"
             >
-              <div className="text-lg font-black text-amber-300 leading-none">
+              <div className="text-lg font-black text-amber-200 leading-none">
                 {portalUnreadCount}
               </div>
-              <div className="text-[10px] font-bold text-slate-200 mt-1">Bildirim</div>
+              <div className="text-[10px] font-bold text-white/90 mt-1">Bildirim</div>
             </button>
           </div>
 
@@ -118,18 +196,18 @@ export default function StudentPortal({
           {/* Günün 3 Görevi */}
           <div className="rounded-3xl bg-white border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black text-slate-900">🎯 Günün Görevleri</h3>
+              <h3 className="text-sm font-black text-slate-900">🎯 Günün 3 Görevi</h3>
               <button
                 type="button"
                 onClick={() => onChangeTab('assignments')}
                 className="text-xs font-extrabold text-indigo-600 hover:underline"
               >
-                Tüm Görevler →
+                Görevler →
               </button>
             </div>
             {dailyTasks.length === 0 ? (
               <p className="text-xs text-slate-500 py-2">
-                Şu an aktif görev bulunmuyor. Sorumu Sor veya Oyun sekmesine göz atabilirsin!
+                Şu an tanımlı görev bulunmuyor. Sorumu Sor veya Oyun sekmesine göz atabilirsin!
               </p>
             ) : (
               <div className="space-y-2">
@@ -138,7 +216,9 @@ export default function StudentPortal({
                     key={`${task}-${idx}`}
                     type="button"
                     onClick={() => onChangeTab('assignments')}
-                    className="w-full text-left rounded-2xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-slate-800 transition"
+                    className={`w-full text-left rounded-2xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 px-3.5 ${
+                      tier === '3-4' ? 'py-3.5 text-sm' : 'py-2.5 text-xs'
+                    } flex items-center justify-between gap-2 font-bold text-slate-800 transition`}
                   >
                     <span className="truncate">
                       {idx + 1}. {task}
@@ -150,9 +230,7 @@ export default function StudentPortal({
             )}
           </div>
 
-          {/* Sıradaki Ders & Sınav Sayacı */}
-          <ExamCountdownCard grade={activeStudent.grade} />
-
+          {/* Sıradaki Ders + Sınav Sayacı */}
           {nextPlannedLesson && (
             <div className="rounded-2xl bg-white border border-slate-200 p-4 flex items-center justify-between gap-3 shadow-sm">
               <div className="min-w-0">
@@ -169,156 +247,236 @@ export default function StudentPortal({
               </div>
             </div>
           )}
+
+          <ExamCountdownCard grade={activeStudent.grade} />
         </div>
       )}
 
-      {/* SEKME 2: GÖREVLER (Aktif Ödevler + Tamamladım) */}
+      {/* SEKME 2: GÖREVLER (Aktif Ödevler + Tamamladım + 1-3-7 Gün Tekrar Kutusu) */}
       {currentTab === 'assignments' && (
-        <section id="portal-odevler" className="rounded-3xl bg-white border border-slate-200/90 shadow-sm overflow-hidden">
-          <div className="p-5 border-b border-slate-100 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-extrabold text-slate-900">📝 Ödev & Görevlerin</h2>
-                <p className="text-xs text-slate-500">
-                  Bitirdiğin ödevde “Ödevi Bitirdim, Hocama Bildir” butonuna bas.
-                </p>
-              </div>
-              {allHomeworks.length > 0 && (
-                <div className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5">
-                  %{computedHomeworkRate} Tamamlandı
+        <div className="space-y-4">
+          <section id="portal-odevler" className="rounded-3xl bg-white border border-slate-200/90 shadow-sm overflow-hidden">
+            <div className="p-5 border-b border-slate-100 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-extrabold text-slate-900">📝 Aktif Ödevler</h2>
+                  <p className="text-xs text-slate-500">
+                    Bitirdiğin ödevde “Tamamladım” butonuna basarak hocana bildir.
+                  </p>
                 </div>
-              )}
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {[
-                { id: 'active', label: `Aktif (${activeHomeworks.length})` },
-                { id: 'completed', label: `Tamamlanan (${completedHomeworks.length})` },
-                ...(missingHomeworks.length > 0
-                  ? [{ id: 'missing', label: `Eksik (${missingHomeworks.length})` }]
-                  : []),
-                { id: 'all', label: `Tümü (${allHomeworks.length})` },
-              ].map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setPortalHomeworkFilter(f.id)}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-extrabold border transition ${
-                    portalHomeworkFilter === f.id
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-slate-50 text-slate-700 border-slate-200'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="p-4 sm:p-5">
-            {filteredHomeworks.length === 0 ? (
-              <div className="rounded-2xl bg-slate-50 border border-dashed border-slate-200 p-7 text-center text-xs text-slate-500">
-                Bu listede gösterilecek ödev bulunmuyor.
+                {allHomeworks.length > 0 && (
+                  <div className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5">
+                    %{computedHomeworkRate}
+                  </div>
+                )}
               </div>
-            ) : (
-              <div className="space-y-3">
-                {filteredHomeworks.map((h) => {
-                  const isDone = h.status === 'Tamamlandı';
-                  const isMissing = h.status === 'Eksik';
-                  const isPendingApproval = !isDone && Boolean(h.studentSubmitted);
-                  const isDrawerOpen = submittingHwId === h.id;
 
-                  return (
-                    <div
-                      key={h.id}
-                      className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3"
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <div className="mt-0.5 shrink-0">
-                            {isDone ? (
-                              <Check className="w-4 h-4 text-emerald-600" />
-                            ) : isPendingApproval ? (
-                              <Clock className="w-4 h-4 text-indigo-600" />
-                            ) : isMissing ? (
-                              <AlertTriangle className="w-4 h-4 text-rose-600" />
-                            ) : (
-                              <BookOpen className="w-4 h-4 text-amber-600" />
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <div
-                              className={`text-sm font-extrabold ${
-                                isDone ? 'text-slate-500 line-through' : 'text-slate-900'
-                              }`}
-                            >
-                              {h.title}
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: 'active', label: `Aktif (${activeHomeworks.length})` },
+                  { id: 'completed', label: `Tamamlanan (${completedHomeworks.length})` },
+                  ...(missingHomeworks.length > 0
+                    ? [{ id: 'missing', label: `Eksik (${missingHomeworks.length})` }]
+                    : []),
+                  { id: 'all', label: `Tümü (${allHomeworks.length})` },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setPortalHomeworkFilter(f.id)}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-extrabold border transition ${
+                      portalHomeworkFilter === f.id
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-50 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5">
+              {filteredHomeworks.length === 0 ? (
+                <div className="rounded-2xl bg-slate-50 border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
+                  Bu listede gösterilecek ödev bulunmuyor.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {filteredHomeworks.map((h) => {
+                    const isDone = h.status === 'Tamamlandı';
+                    const isMissing = h.status === 'Eksik';
+                    const isPendingApproval = !isDone && Boolean(h.studentSubmitted);
+                    const isDrawerOpen = submittingHwId === h.id;
+
+                    return (
+                      <div
+                        key={h.id}
+                        className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <div className="mt-0.5 shrink-0">
+                              {isDone ? (
+                                <Check className="w-4 h-4 text-emerald-600" />
+                              ) : isPendingApproval ? (
+                                <Clock className="w-4 h-4 text-indigo-600" />
+                              ) : isMissing ? (
+                                <AlertTriangle className="w-4 h-4 text-rose-600" />
+                              ) : (
+                                <BookOpen className="w-4 h-4 text-amber-600" />
+                              )}
                             </div>
-                            {h.studentNote && (
-                              <div className="text-[11px] text-slate-600 mt-1">
-                                💬 “{h.studentNote}”
+                            <div className="min-w-0">
+                              <div
+                                className={`text-sm font-extrabold ${
+                                  isDone ? 'text-slate-500 line-through' : 'text-slate-900'
+                                }`}
+                              >
+                                {h.title}
                               </div>
-                            )}
+                              {h.studentNote && (
+                                <div className="text-[11px] text-slate-600 mt-1">
+                                  💬 “{h.studentNote}”
+                                </div>
+                              )}
+                            </div>
                           </div>
-                        </div>
 
-                        {!isDone && !isDrawerOpen && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSubmittingHwId(h.id);
-                              setStudentHwNoteDraft(h.studentNote || '');
-                            }}
-                            className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs font-extrabold shadow-sm"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>
-                              {isPendingApproval ? 'Notu Güncelle' : 'Ödevi Bitirdim, Hocama Bildir'}
-                            </span>
-                          </button>
-                        )}
-                      </div>
-
-                      {!isDone && isDrawerOpen && (
-                        <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row gap-2">
-                          <input
-                            type="text"
-                            maxLength={240}
-                            value={studentHwNoteDraft}
-                            onChange={(e) => setStudentHwNoteDraft(e.target.value)}
-                            placeholder="Hocana kısa not (isteğe bağlı)..."
-                            className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-                          />
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={hwSubmitBusy}
-                              onClick={() => handleStudentSubmitHomework(h)}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 text-white px-3.5 py-2 text-xs font-extrabold"
-                            >
-                              <Bell className="w-3.5 h-3.5" />
-                              <span>{hwSubmitBusy ? 'Gönderiliyor...' : 'Tamamladım'}</span>
-                            </button>
+                          {!isDone && !isDrawerOpen && (
                             <button
                               type="button"
                               onClick={() => {
-                                setSubmittingHwId(null);
-                                setStudentHwNoteDraft('');
+                                setSubmittingHwId(h.id);
+                                setStudentHwNoteDraft(h.studentNote || '');
                               }}
-                              className="rounded-xl bg-slate-200 text-slate-700 px-3 py-2 text-xs font-bold"
+                              className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs font-extrabold shadow-sm"
                             >
-                              İptal
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>{isPendingApproval ? 'Notu Güncelle' : 'Tamamladım'}</span>
                             </button>
-                          </div>
+                          )}
                         </div>
-                      )}
+
+                        {!isDone && isDrawerOpen && (
+                          <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row gap-2">
+                            <input
+                              type="text"
+                              maxLength={240}
+                              value={studentHwNoteDraft}
+                              onChange={(e) => setStudentHwNoteDraft(e.target.value)}
+                              placeholder="Hocana kısa not (isteğe bağlı)..."
+                              className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                            />
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={hwSubmitBusy}
+                                onClick={() => handleStudentSubmitHomework(h)}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 text-white px-3.5 py-2 text-xs font-extrabold"
+                              >
+                                <Bell className="w-3.5 h-3.5" />
+                                <span>{hwSubmitBusy ? 'Gönderiliyor...' : 'Gönder'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSubmittingHwId(null);
+                                  setStudentHwNoteDraft('');
+                                }}
+                                className="rounded-xl bg-slate-200 text-slate-700 px-3 py-2 text-xs font-bold"
+                              >
+                                İptal
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* 1, 3, 7 Gün Sonra Tekrar Kutusu */}
+          <div className="rounded-3xl bg-white border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
+            <div>
+              <h3 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                <RotateCcw className="w-4 h-4 text-indigo-600" />
+                <span>Tekrar Defteri (1 · 3 · 7 Gün)</span>
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Zorlandığın konuyu veya soruyu ekle; 1, 3 ve 7. günlerde tekrar et.
+              </p>
+            </div>
+
+            <form onSubmit={handleAddReview} className="flex gap-2">
+              <input
+                type="text"
+                value={newReviewText}
+                onChange={(e) => setNewReviewText(e.target.value)}
+                placeholder="Örn: Üslü sayılar sayfa 42 soru 6..."
+                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+              />
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 text-xs font-extrabold shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Ekle</span>
+              </button>
+            </form>
+
+            {reviewItems.length === 0 ? (
+              <p className="text-xs text-slate-400 text-center py-2">
+                Henüz tekrar listene eklenmiş bir konu yok.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {reviewItems.map((it) => {
+                  const info = computeNextReviewLabel(it);
+                  return (
+                    <div
+                      key={it.id}
+                      className={`rounded-2xl border p-3 flex items-center justify-between gap-2 text-xs ${
+                        info.due
+                          ? 'bg-amber-50 border-amber-300'
+                          : 'bg-slate-50 border-slate-200'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 truncate">{it.title}</div>
+                        <div className="text-[10.5px] font-semibold text-slate-500">
+                          {info.due
+                            ? `🔔 ${info.stageDays}. gün tekrarı geldi!`
+                            : `${info.stageDays}. gün tekrarına ${info.remainingDays} gün kaldı`}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleMarkReviewed(it.id)}
+                          className="rounded-lg bg-emerald-500 text-slate-950 px-2.5 py-1 text-[11px] font-extrabold"
+                        >
+                          Tekrar Ettim
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteReview(it.id)}
+                          aria-label="Sil"
+                          className="p-1 text-slate-400 hover:text-rose-600"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
               </div>
             )}
           </div>
-        </section>
+        </div>
       )}
 
       {/* SEKME 3: SORUMU SOR */}
@@ -332,22 +490,10 @@ export default function StudentPortal({
         />
       )}
 
-      {/* SEKME 4: OYUN (4. Aşamada sınıfına göre 2 oyun eklenecek) */}
-      {currentTab === 'games' && (
-        <div className="rounded-3xl bg-white border border-slate-200 p-6 text-center shadow-sm space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-700 mx-auto flex items-center justify-center">
-            <Gamepad2 className="w-6 h-6" />
-          </div>
-          <h3 className="text-base font-black text-slate-900">
-            {activeStudent.grade || 'Matematik'} Oyun Alanı
-          </h3>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
-            Sınıf seviyene uygun 2 kısa matematik oyunu bir sonraki aşamada burada aktif edilecek.
-          </p>
-        </div>
-      )}
+      {/* SEKME 4: OYUN */}
+      {currentTab === 'games' && <StudentGames student={activeStudent} />}
 
-      {/* SEKME 5: BEN (Seviye, XP, Rozet, Pomodoro, Formül Kutusu, Bildirimler) */}
+      {/* SEKME 5: BEN */}
       {currentTab === 'profile' && (
         <div className="space-y-4">
           {portalSession?.token && activeStudent && (

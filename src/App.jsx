@@ -91,6 +91,7 @@ import AdminQuestionInbox from './components/admin/AdminQuestionInbox';
 import WorksheetGeneratorModal, {
   DEFAULT_QUESTION_POOL,
 } from './components/admin/WorksheetGeneratorModal';
+import AiQuestionGeneratorModal from './components/admin/AiQuestionGeneratorModal';
 const DEFAULT_SETTINGS = {
   teacherName: 'Halil Şenlen',
   brandSubtitle: 'Matematik & Geometri Özel Ders',
@@ -697,6 +698,7 @@ export default function App() {
     readLocal('question_pool', DEFAULT_QUESTION_POOL)
   );
   const [showWorksheetGenerator, setShowWorksheetGenerator] = useState(false);
+  const [showAiGenerator, setShowAiGenerator] = useState(false);
   const [worksheetStudentOverride, setWorksheetStudentOverride] = useState(null);
   const [showFormulaSheet, setShowFormulaSheet] = useState(false);
 
@@ -4666,17 +4668,27 @@ export default function App() {
                           MEB kazanımı seçin, kişisel soru havuzunuzdan anında yazdırılabilir PDF çıkarın.
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setWorksheetStudentOverride(editingStudent || null);
-                          setShowWorksheetGenerator(true);
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black px-3.5 py-2 text-xs shadow active:scale-[0.97] transition shrink-0"
-                      >
-                        <Printer className="w-3.5 h-3.5" />
-                        <span>PDF Oluştur</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setShowAiGenerator(true)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-fuchsia-500 hover:bg-fuchsia-400 text-white font-black px-3.5 py-2 text-xs shadow active:scale-[0.97] transition"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>AI Soru Üret</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setWorksheetStudentOverride(editingStudent || null);
+                            setShowWorksheetGenerator(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black px-3.5 py-2 text-xs shadow active:scale-[0.97] transition"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>PDF Oluştur</span>
+                        </button>
+                      </div>
                     </div>
 
                     <form onSubmit={handleAddStudent} className="grid sm:grid-cols-5 gap-2 bg-slate-50 p-4 rounded-2xl border border-slate-200">
@@ -4936,6 +4948,84 @@ export default function App() {
                                   onChange={(e) => updateCurrentStudent((s) => ({ ...s, weeklyNote: e.target.value }))}
                                   className="w-full rounded-xl border border-slate-300 p-3 text-xs"
                                 />
+                              </div>
+
+                              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-3">
+                                <div className="text-xs font-extrabold text-slate-800">
+                                  Veli & Öğrenci Portalı Özel Alanları
+                                </div>
+                                <div className="grid sm:grid-cols-2 gap-2.5">
+                                  <div>
+                                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                                      Haftalık Karne — Derse Katılım
+                                    </label>
+                                    <select
+                                      value={editingStudent.attendanceStatus || 'İyi'}
+                                      onChange={(e) =>
+                                        updateCurrentStudent((s) => ({ ...s, attendanceStatus: e.target.value }))
+                                      }
+                                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
+                                    >
+                                      <option value="İyi">🟢 İyi</option>
+                                      <option value="Orta">🟡 Orta</option>
+                                      <option value="Geliştirilmeli">🔴 Geliştirilmeli</option>
+                                    </select>
+                                  </div>
+                                  <div>
+                                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                                      Veliye Soru (“Bu akşam sorabilirsiniz”)
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={editingStudent.eveningQuestion || ''}
+                                      onChange={(e) =>
+                                        updateCurrentStudent((s) => ({ ...s, eveningQuestion: e.target.value }))
+                                      }
+                                      placeholder="Örn: Bugünkü çarpanlar sorusunu nasıl çözdün?"
+                                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                                    “Hocandan Sana” Mesajı (Öğrenci Paneline)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={editingStudent.studentMessage || ''}
+                                    onChange={(e) =>
+                                      updateCurrentStudent((s) => ({ ...s, studentMessage: e.target.value }))
+                                    }
+                                    placeholder="Örn: Bu hafta çok güzel ilerledin, 20 soru daha çözüp tamamla!"
+                                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                                    Haftalık 3 Görev (Öğrencinin Bugün Sekmesinde Görünür)
+                                  </label>
+                                  <div className="grid sm:grid-cols-3 gap-2">
+                                    {[0, 1, 2].map((idx) => (
+                                      <input
+                                        key={idx}
+                                        type="text"
+                                        value={(editingStudent.dailyTasks || [])[idx] || ''}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          updateCurrentStudent((s) => {
+                                            const prev = Array.isArray(s.dailyTasks) ? [...s.dailyTasks] : ['', '', ''];
+                                            prev[idx] = val;
+                                            return { ...s, dailyTasks: prev };
+                                          });
+                                        }}
+                                        placeholder={`${idx + 1}. Görev`}
+                                        className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                                      />
+                                    ))}
+                                  </div>
+                                </div>
                               </div>
 
 {studentModule && (
@@ -6274,6 +6364,18 @@ export default function App() {
         student={worksheetStudentOverride}
         questionPool={questionPool}
         onSavePool={persistQuestionPool}
+        onNotify={notify}
+      />
+      <AiQuestionGeneratorModal
+        open={showAiGenerator}
+        onClose={() => setShowAiGenerator(false)}
+        adminToken={adminSession?.token}
+        questionPool={questionPool}
+        onSavePool={persistQuestionPool}
+        onOpenWorksheetGenerator={() => {
+          setWorksheetStudentOverride(editingStudent || null);
+          setShowWorksheetGenerator(true);
+        }}
         onNotify={notify}
       />
     </div>

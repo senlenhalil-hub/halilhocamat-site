@@ -3,8 +3,7 @@ import {
   Calendar,
   CheckCircle2,
   ChevronRight,
-  Clock,
-  GraduationCap,
+  HelpCircle,
   MessageCircle,
   Sparkles,
   TrendingUp,
@@ -13,6 +12,17 @@ import LessonPackageTracker, { parseLessonDateObj } from '../LessonPackageTracke
 import CurriculumProgressMap from '../CurriculumProgressMap';
 import LevelProgressCard from '../gamification/LevelProgressCard';
 import NotificationSettingsAndInbox from '../pwa/NotificationSettingsAndInbox';
+
+function statusBadge(level) {
+  const val = String(level || '').trim();
+  if (val === 'İyi' || val === 'Çok İyi' || val === 'Tam') {
+    return { dot: 'bg-emerald-500', pill: 'bg-emerald-50 border-emerald-200 text-emerald-800', label: val || 'İyi' };
+  }
+  if (val === 'Geliştirilmeli' || val === 'Eksik' || val === 'Düşük') {
+    return { dot: 'bg-rose-500', pill: 'bg-rose-50 border-rose-200 text-rose-800', label: val };
+  }
+  return { dot: 'bg-amber-500', pill: 'bg-amber-50 border-amber-200 text-amber-800', label: val || 'Orta' };
+}
 
 export default function ParentPortal({
   activeStudent,
@@ -43,8 +53,11 @@ export default function ParentPortal({
   setPortalTopicFilter,
 }) {
   const allHomeworks = Array.isArray(activeStudent?.homeworks) ? activeStudent.homeworks : [];
-  const activeHomeworks = allHomeworks.filter((h) => h.status !== 'Tamamlandı');
   const completedHomeworks = allHomeworks.filter((h) => h.status === 'Tamamlandı');
+  const hwRate =
+    allHomeworks.length > 0
+      ? Math.round((completedHomeworks.length / allHomeworks.length) * 100)
+      : Number(activeStudent?.homeworkRate ?? 0);
 
   const allTopics = Array.isArray(activeStudent?.topics) ? activeStudent.topics : [];
   const completedTopics = allTopics.filter((t) => t.status === 'Tamamlandı');
@@ -70,18 +83,14 @@ export default function ParentPortal({
     ? activeStudent.plannedLessons
     : [];
   const studentLogs = Array.isArray(activeStudent?.lessonLogs) ? activeStudent.lessonLogs : [];
-  const nowDate = new Date();
-  const monthlyLogs = studentLogs.filter((lg) => {
-    const dt = parseLessonDateObj(lg);
-    return dt && dt.getMonth() === nowDate.getMonth() && dt.getFullYear() === nowDate.getFullYear();
-  });
   const nextPlannedLesson = plannedLessons[0] || null;
-  const latestTeacherEval =
-    studentLogs.find((lg) => (lg.teacherNote || lg.note)?.trim())?.teacherNote ||
-    studentLogs.find((lg) => (lg.teacherNote || lg.note)?.trim())?.note ||
-    '';
-  const myRequests = requests.filter((req) => mySubmittedRequestIds.includes(req.id));
+  const latestLog = studentLogs[0] || null;
 
+  const attendanceBadge = statusBadge(activeStudent?.attendanceStatus || 'İyi');
+  const homeworkBadge = statusBadge(hwRate >= 75 ? 'İyi' : hwRate >= 45 ? 'Orta' : 'Geliştirilmeli');
+  const understandingBadge = statusBadge(latestLog?.understandingLevel || 'İyi');
+
+  const myRequests = requests.filter((req) => mySubmittedRequestIds.includes(req.id));
   const studentInitials = activeStudent?.name
     ? activeStudent.name
         .trim()
@@ -95,53 +104,57 @@ export default function ParentPortal({
     ? portalNavTab
     : 'summary';
 
+  const rescheduleWaUrl = `https://wa.me/${String(portalTeacherWaUrl || '').match(/wa\.me\/(\d+)/)?.[1] || ''}?text=${encodeURIComponent(
+    `Merhaba ${displayTeacherName} Hocam, ${activeStudent?.name} (${activeStudent?.code}) için telafi / erteleme talebinde bulunmak istiyorum. (24 saat kuralı kapsamında bilgilendirme)`
+  )}`;
+
   return (
     <div className="space-y-4">
-      {/* SEKME 1: ÖZET */}
+      {/* SEKME 1: ÖZET (En fazla 4 net kart) */}
       {currentTab === 'summary' && (
         <div className="space-y-4">
-          <div className="rounded-3xl bg-gradient-to-br from-[#0b1230] via-slate-900 to-indigo-950 text-white p-5 shadow-xl flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-sky-300">👨‍👩‍👧 Veli Rapor Paneli</div>
-              <div className="text-xl font-black mt-1 truncate">
-                {activeStudent.name}
+          {/* 1. Haftalık Karne + Öğretmenin Tek Cümlelik Yorumu */}
+          <div className="rounded-3xl bg-white border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-extrabold text-indigo-600 uppercase tracking-wide">
+                  Haftalık Karne
+                </div>
+                <h2 className="text-lg font-black text-slate-900 truncate">{activeStudent.name}</h2>
               </div>
-              <div className="text-xs text-slate-300 mt-0.5">
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600">
                 {activeStudent.grade}
-                {activeStudent.target ? ` • Hedef: ${activeStudent.target}` : ''}
-              </div>
+              </span>
             </div>
-            <button
-              type="button"
-              onClick={() => onChangeTab('profile')}
-              className="shrink-0 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-2 text-center transition"
-            >
-              <div className="text-lg font-black text-amber-300 leading-none">
-                {portalUnreadCount}
-              </div>
-              <div className="text-[10px] font-bold text-slate-200 mt-1">Bildirim</div>
-            </button>
-          </div>
 
-          {/* 3 Temel Özet Kartı */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
-              <div className="text-2xl font-black text-indigo-700">{activeHomeworks.length}</div>
-              <div className="text-[11px] font-bold text-slate-500">Aktif Ödev</div>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { title: 'Derse Katılım', badge: attendanceBadge },
+                { title: 'Ödev Durumu', badge: homeworkBadge },
+                { title: 'Anlama Düzeyi', badge: understandingBadge },
+              ].map((item) => (
+                <div
+                  key={item.title}
+                  className={`rounded-2xl border p-2.5 text-center space-y-1 ${item.badge.pill}`}
+                >
+                  <div className="text-[10px] font-bold opacity-80">{item.title}</div>
+                  <div className="inline-flex items-center justify-center gap-1.5 text-xs font-black">
+                    <span className={`w-2 h-2 rounded-full ${item.badge.dot}`} />
+                    <span>{item.badge.label}</span>
+                  </div>
+                </div>
+              ))}
             </div>
-            <div className="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
-              <div className="text-2xl font-black text-emerald-600">{monthlyLogs.length}</div>
-              <div className="text-[11px] font-bold text-slate-500">Bu Ayki Ders</div>
-            </div>
-            <div className="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
-              <div className="text-2xl font-black text-sky-600">
-                {latestScore ? latestScore.value : '—'}
-              </div>
-              <div className="text-[11px] font-bold text-slate-500">Son Deneme</div>
+
+            <div className="rounded-2xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed">
+              <strong className="text-slate-900">Öğretmen Yorumu: </strong>
+              {activeStudent.weeklyNote ||
+                latestLog?.teacherNote ||
+                'Bu hafta için henüz öğretmen yorumu girilmedi.'}
             </div>
           </div>
 
-          {/* Sıradaki Ders */}
+          {/* 2. Sıradaki Ders */}
           <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] font-extrabold text-blue-700 flex items-center gap-1.5">
@@ -172,37 +185,24 @@ export default function ParentPortal({
             </button>
           </div>
 
-          {/* Son Ders Özeti & Öğretmen Değerlendirmesi */}
-          {studentLogs[0] ? (
-            <div className="rounded-3xl bg-white border border-slate-200 p-4 sm:p-5 shadow-sm space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-1.5 text-xs font-black text-emerald-700">
-                  <Sparkles className="w-4 h-4" />
-                  <span>Son Ders Özeti</span>
-                </div>
-                <span className="text-[11px] font-bold text-slate-500">
-                  {studentLogs[0].date}
-                  {studentLogs[0].time ? ` • ${studentLogs[0].time}` : ''}
-                </span>
-              </div>
-              <div className="text-sm font-black text-slate-900">
-                {studentLogs[0].topicSummary || 'Ders Özeti'}
-              </div>
-              {(activeStudent.weeklyNote || latestTeacherEval) && (
-                <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 rounded-xl p-3 border border-slate-200/80">
-                  {activeStudent.weeklyNote || latestTeacherEval}
-                </p>
-              )}
+          {/* 3. "Bu Akşam Sorabilirsiniz" */}
+          <div className="rounded-3xl bg-indigo-50/70 border border-indigo-200 p-4 shadow-sm space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 text-xs font-black text-indigo-800">
+              <HelpCircle className="w-4 h-4" />
+              <span>Bu Akşam Sorabilirsiniz</span>
             </div>
-          ) : (
-            <div className="rounded-2xl bg-white border border-dashed border-slate-200 p-5 text-center text-xs text-slate-500">
-              Henüz ders kaydı girilmemiş. Öğretmeniniz ders özeti eklediğinde burada görünecektir.
-            </div>
-          )}
+            <p className="text-xs sm:text-sm font-semibold text-slate-800 leading-relaxed">
+              {activeStudent.eveningQuestion
+                ? `“${activeStudent.eveningQuestion}”`
+                : latestLog?.topicSummary
+                  ? `Bugünkü “${latestLog.topicSummary}” dersinde en kolay ve en zor bulduğun soru hangisiydi?`
+                  : 'Öğretmeniniz son dersle ilgili akşam sohbet sorusu eklediğinde burada görünecek.'}
+            </p>
+          </div>
         </div>
       )}
 
-      {/* SEKME 2: DERSLER (Sadece görüntüleme — ödev + konu + ders geçmişi) */}
+      {/* SEKME 2: DERSLER (Konular + Salt Okunur Ödevler + Telafi/24 Saat Kuralı) */}
       {currentTab === 'lessons' && (
         <div className="space-y-4">
           <LessonPackageTracker
@@ -213,21 +213,20 @@ export default function ParentPortal({
             )}
           />
 
-          {/* Ödev Durumu (Sadece Görüntüleme) */}
           <div className="rounded-3xl bg-white border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Ödev Durumu (Görüntüleme)</span>
+                <span>Ödev Durumu (Sadece Görüntüleme)</span>
               </h3>
               <span className="text-xs font-extrabold text-slate-500">
-                {completedHomeworks.length}/{allHomeworks.length} tamamlandı
+                {completedHomeworks.length}/{allHomeworks.length}
               </span>
             </div>
 
             {allHomeworks.length === 0 ? (
               <p className="text-xs text-slate-500 py-3 text-center">
-                Henüz tanımlanmış ödev bulunmuyor.
+                Henüz tanımlanmış ödev kaydı bulunmuyor.
               </p>
             ) : (
               <div className="space-y-2">
@@ -254,11 +253,28 @@ export default function ParentPortal({
             )}
           </div>
 
-          <CurriculumProgressMap mode="portal" student={activeStudent} />
+          {/* Telafi / Erteleme & 24 Saat Kuralı */}
+          <div className="rounded-3xl bg-amber-50/70 border border-amber-200 p-4 shadow-sm space-y-2.5">
+            <div className="text-xs font-black text-amber-900">
+              🕒 Telafi / Erteleme Talebi & 24 Saat Kuralı
+            </div>
+            <p className="text-xs text-slate-700 leading-relaxed">
+              Planlı ders saatinden en az <strong>24 saat önce</strong> haber verildiğinde ders ertelenebilir veya telafi saati planlanır.
+            </p>
+            <a
+              href={rescheduleWaUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold px-3.5 py-2 text-xs shadow-sm transition"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>Telafi / Erteleme Talebi İlet</span>
+            </a>
+          </div>
         </div>
       )}
 
-      {/* SEKME 3: GELİŞİM */}
+      {/* SEKME 3: GELİŞİM (Tek Grafik + Güçlü/Geliştirilecek Konular + Seviye Özeti) */}
       {currentTab === 'progress' && (
         <div className="space-y-4">
           {portalSession?.token && activeStudent && (
@@ -273,7 +289,7 @@ export default function ParentPortal({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-extrabold text-base text-slate-900">
                 <TrendingUp className="w-5 h-5 text-blue-600" />
-                <span>Sınav & Deneme Gelişim Grafiği</span>
+                <span>Net / Puan Gelişim Grafiği</span>
               </div>
               <span className="rounded-full bg-slate-100 text-slate-600 px-2.5 py-1 text-[11px] font-bold">
                 {activeStudent.scoreUnit || 'Puan'} (Maks. {activeStudent.maxScore})
@@ -284,18 +300,14 @@ export default function ParentPortal({
               <div className="grid grid-cols-3 gap-2">
                 <div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-2.5 text-center">
                   <div className="text-[10px] font-bold text-slate-500">Son Sonuç</div>
-                  <div className="text-base font-black text-blue-600 mt-0.5">
-                    {latestScore?.value}
-                  </div>
+                  <div className="text-base font-black text-blue-600 mt-0.5">{latestScore?.value}</div>
                 </div>
                 <div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-2.5 text-center">
                   <div className="text-[10px] font-bold text-slate-500">En Yüksek</div>
-                  <div className="text-base font-black text-emerald-600 mt-0.5">
-                    {bestScoreVal}
-                  </div>
+                  <div className="text-base font-black text-emerald-600 mt-0.5">{bestScoreVal}</div>
                 </div>
                 <div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-2.5 text-center">
-                  <div className="text-[10px] font-bold text-slate-500">Toplam Gelişim</div>
+                  <div className="text-[10px] font-bold text-slate-500">Toplam Artış</div>
                   <div
                     className={`text-base font-black mt-0.5 ${
                       scoreDiffTotal === null
@@ -305,11 +317,7 @@ export default function ParentPortal({
                           : 'text-rose-600'
                     }`}
                   >
-                    {scoreDiffTotal === null
-                      ? '—'
-                      : scoreDiffTotal > 0
-                        ? `+${scoreDiffTotal}`
-                        : scoreDiffTotal}
+                    {scoreDiffTotal === null ? '—' : scoreDiffTotal > 0 ? `+${scoreDiffTotal}` : scoreDiffTotal}
                   </div>
                 </div>
               </div>
@@ -322,75 +330,52 @@ export default function ParentPortal({
             />
           </div>
 
-          <div className="bg-white border border-slate-200/90 rounded-3xl p-5 shadow-sm space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-extrabold text-sm sm:text-base text-slate-900 flex items-center gap-2">
-                <GraduationCap className="w-5 h-5 text-indigo-600" />
-                <span>Konu İlerlemesi</span>
-              </h3>
-              <span className="text-xs font-extrabold text-indigo-600">
-                {completedTopics.length}/{allTopics.length}
-              </span>
-            </div>
-
-            <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1 w-full">
-              {[
-                { id: 'all', label: `Tümü (${allTopics.length})` },
-                { id: 'planned', label: `Sıradaki (${plannedTopics.length})` },
-                { id: 'completed', label: `Biten (${completedTopics.length})` },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setPortalTopicFilter(tab.id)}
-                  className={`flex-1 rounded-lg py-1.5 px-2 text-[11px] font-extrabold transition ${
-                    portalTopicFilter === tab.id
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            {filteredTopics.length === 0 ? (
-              <p className="text-xs text-slate-400 py-5 text-center">
-                Bu filtrede konu kaydı bulunmuyor.
-              </p>
-            ) : (
-              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                {filteredTopics.map((t) => {
-                  const done = t.status === 'Tamamlandı';
-                  return (
-                    <div
+          {/* Güçlü & Geliştirilecek Konular */}
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2">
+              <div className="text-xs font-black text-emerald-700">✅ Güçlü Konular</div>
+              {completedTopics.length === 0 ? (
+                <p className="text-xs text-slate-500">Tamamlanan konu kaydı henüz yok.</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {completedTopics.slice(0, 6).map((t) => (
+                    <span
                       key={t.id}
-                      className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200/80"
+                      className="rounded-xl bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-800"
                     >
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-bold text-slate-400">{t.date}</div>
-                        <div className="text-xs font-extrabold text-slate-800 truncate">{t.title}</div>
-                      </div>
-                      <span
-                        className={`shrink-0 text-[10.5px] font-extrabold px-2.5 py-1 rounded-full ${
-                          done ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
-                        }`}
-                      >
-                        {t.status}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                      {t.title}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2">
+              <div className="text-xs font-black text-amber-700">🎯 Geliştirilecek Konular</div>
+              {plannedTopics.length === 0 ? (
+                <p className="text-xs text-slate-500">Öncelikli tekrar bekleyen konu bulunmuyor.</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {plannedTopics.slice(0, 6).map((t) => (
+                    <span
+                      key={t.id}
+                      className="rounded-xl bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-bold text-amber-800"
+                    >
+                      {t.title}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
+
+          <CurriculumProgressMap mode="portal" student={activeStudent} />
         </div>
       )}
 
       {/* SEKME 4: İLETİŞİM */}
       {currentTab === 'profile' && (
         <div className="space-y-4">
-          {/* Öğrenci Değiştir (Kardeş) + WhatsApp */}
           <div className="rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 text-white p-5 shadow-xl space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
@@ -409,7 +394,7 @@ export default function ParentPortal({
                 onClick={() => setShowPortalCodeSwitcher((v) => !v)}
                 className="rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-3 py-1.5 text-[11px] font-bold text-slate-200 transition shrink-0"
               >
-                {showPortalCodeSwitcher ? 'Kapat' : 'Kardeş / Kod Değiştir'}
+                {showPortalCodeSwitcher ? 'Kapat' : 'Kardeş Değiştir'}
               </button>
             </div>
 
@@ -446,7 +431,7 @@ export default function ParentPortal({
                 className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold py-3 px-4 text-xs shadow transition"
               >
                 <MessageCircle className="w-4 h-4" />
-                <span>{displayTeacherName} Hocaya WhatsApp’tan Yaz</span>
+                <span>{displayTeacherName} Hocaya Mesaj Yaz</span>
               </a>
               <button
                 type="button"
@@ -456,7 +441,7 @@ export default function ParentPortal({
                 <span>
                   {hasScheduleSnapshot
                     ? `Ders Talebi (${availableSlotCount} Müsait)`
-                    : 'Özel Ders Talebi Oluştur'}
+                    : 'Özel Ders Talebi'}
                 </span>
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -465,9 +450,7 @@ export default function ParentPortal({
 
           {myRequests.length > 0 && (
             <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2">
-              <div className="text-xs font-extrabold text-slate-800">
-                Gönderdiğiniz Ders Talepleri
-              </div>
+              <div className="text-xs font-extrabold text-slate-800">Ders Talepleriniz</div>
               {myRequests.map((rq) => (
                 <div
                   key={rq.id}
