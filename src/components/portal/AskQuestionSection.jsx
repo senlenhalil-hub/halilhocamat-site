@@ -314,8 +314,8 @@ export default function AskQuestionSection({
                   </p>
                 )}
 
-                {(q.teacherVoiceData || q.teacherReplyText || isInLesson) && (
-                  <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200 p-3 space-y-2">
+                {(q.teacherReplyImageData || q.teacherVoiceData || q.teacherReplyText || isInLesson) && (
+                  <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200 p-3 space-y-2.5">
                     <div className="flex items-center gap-1.5 text-[11px] font-black text-indigo-800">
                       <Volume2 className="w-3.5 h-3.5" />
                       <span>Halil Hocanın Yanıtı</span>
@@ -330,7 +330,25 @@ export default function AskQuestionSection({
                         {q.teacherReplyText}
                       </p>
                     )}
-                    {isInLesson && !q.teacherReplyText && !q.teacherVoiceData && (
+                    {q.teacherReplyImageData && (
+                      <div className="space-y-1">
+                        <div className="text-[10.5px] font-extrabold text-indigo-700">
+                          📸 Görsel Çözüm (Büyütmek için dokunun)
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewImg(q.teacherReplyImageData)}
+                          className="block rounded-xl overflow-hidden border border-indigo-200 bg-white max-w-full"
+                        >
+                          <img
+                            src={q.teacherReplyImageData}
+                            alt="Öğretmen görsel çözümü"
+                            className="max-h-64 w-auto object-contain"
+                          />
+                        </button>
+                      </div>
+                    )}
+                    {isInLesson && !q.teacherReplyText && !q.teacherVoiceData && !q.teacherReplyImageData && (
                       <p className="text-xs font-semibold text-blue-800">
                         Bu soruyu bir sonraki birebir dersimizde birlikte çözeceğiz.
                       </p>

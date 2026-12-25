@@ -381,23 +381,33 @@ export default async function handler(req, res) {
           status: body?.status || 'answered',
           teacherReplyText: body?.teacherReplyText || '',
           teacherVoiceData: body?.teacherVoiceData || '',
+          teacherReplyImageData: body?.teacherReplyImageData || '',
           clientHints: body?.clientHints || {},
         });
 
         const hasVoice = Boolean(result.question.teacherVoiceData);
+        const hasImage = Boolean(result.question.teacherReplyImageData);
         const statusTitle =
           result.question.status === 'in_lesson'
             ? `🏫 ${result.student.name} — Sorun Derste Çözülecek!`
-            : hasVoice
-              ? `🎙️ ${result.student.name} — Halil Hoca Sesli Yanıt Gönderdi!`
-              : `✅ ${result.student.name} — Halil Hoca Sorunu Yanıtladı!`;
+            : hasImage && hasVoice
+              ? `📸🎙️ ${result.student.name} — Halil Hoca Görsel & Sesli Çözüm Gönderdi!`
+              : hasImage
+                ? `📸 ${result.student.name} — Halil Hoca Çözüm Görseli Gönderdi!`
+                : hasVoice
+                  ? `🎙️ ${result.student.name} — Halil Hoca Sesli Yanıt Gönderdi!`
+                  : `✅ ${result.student.name} — Halil Hoca Sorunu Yanıtladı!`;
         const statusBody =
           result.question.status === 'in_lesson'
             ? `"${result.question.topic}" sorunuz bir sonraki derste çözülmek üzere işaretlendi.${
                 result.question.teacherReplyText ? ' Not: ' + result.question.teacherReplyText : ''
               }`
             : `"${result.question.topic}" sorunuz yanıtlandı.${
-                hasVoice ? ' Sesli çözümü dinlemek için portala girin.' : ''
+                hasImage
+                  ? ' Görsel çözümü incelemek için portala girin.'
+                  : hasVoice
+                    ? ' Sesli çözümü dinlemek için portala girin.'
+                    : ''
               }`;
 
         const pushRes = await dispatchNotification({

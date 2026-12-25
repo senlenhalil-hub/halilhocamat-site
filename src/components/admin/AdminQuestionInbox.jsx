@@ -1,8 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  CheckCircle2,
+  Camera,
+  Check,
+  Eraser,
+  Image as ImageIcon,
   Loader2,
   Mic,
+  PenTool,
+  RotateCcw,
   School,
   Send,
   Square,
@@ -44,6 +49,348 @@ function pickSupportedAudioMime() {
   return candidates.find((c) => MediaRecorder.isTypeSupported(c)) || '';
 }
 
+function compressSolutionPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Görsel okunamadı.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Görsel yüklenemedi.'));
+      img.onload = () => {
+        const maxDim = 920;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.74));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+const PEN_COLORS = [
+  { label: 'Kırmızı', color: '#dc2626' },
+  { label: 'Mavi', color: '#2563eb' },
+  { label: 'Lacivert', color: '#0f172a' },
+  { label: 'Yeşil', color: '#059669' },
+];
+
+function SolutionCanvasModal({ question, onClose, onSave }) {
+  const canvasRef = useRef(null);
+  const strokesRef = useRef([]);
+  const activeStrokeRef = useRef(null);
+  const bgImageRef = useRef(null);
+
+  const [bgMode, setBgMode] = useState(question?.imageData ? 'question' : 'grid');
+  const [penColor, setPenColor] = useState('#dc2626');
+  const [penWidth, setPenWidth] = useState(3.5);
+  const [isEraser, setIsEraser] = useState(false);
+  const [strokeCount, setStrokeCount] = useState(0);
+
+  const renderCanvas = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    // Arka plan: soru görseli (üst kısma sığdırılır + alt kısım çözüm alanı kalır) veya kareli kağıt
+    if (bgMode === 'question' && bgImageRef.current) {
+      const img = bgImageRef.current;
+      const maxH = H * 0.56;
+      const scale = Math.min((W - 24) / img.width, maxH / img.height, 1);
+      const drawW = img.width * scale;
+      const drawH = img.height * scale;
+      const offsetX = (W - drawW) / 2;
+      ctx.drawImage(img, offsetX, 12, drawW, drawH);
+
+      // Alt tarafa hafif kareli çözüm alanı
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.14)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx <= W; gx += 28) {
+        ctx.beginPath();
+        ctx.moveTo(gx, drawH + 22);
+        ctx.lineTo(gx, H);
+        ctx.stroke();
+      }
+      for (let gy = Math.ceil((drawH + 22) / 28) * 28; gy <= H; gy += 28) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(W, gy);
+        ctx.stroke();
+      }
+    } else {
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.16)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx <= W; gx += 28) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, H);
+        ctx.stroke();
+      }
+      for (let gy = 0; gy <= H; gy += 28) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(W, gy);
+        ctx.stroke();
+      }
+    }
+
+    // Tüm çizgileri çiz
+    const drawStroke = (st) => {
+      if (!st || st.points.length === 0) return;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = st.eraser ? '#ffffff' : st.color;
+      ctx.lineWidth = st.eraser ? st.width * 4 : st.width;
+      ctx.beginPath();
+      ctx.moveTo(st.points[0].x, st.points[0].y);
+      if (st.points.length === 1) {
+        ctx.lineTo(st.points[0].x + 0.1, st.points[0].y + 0.1);
+      } else {
+        for (let i = 1; i < st.points.length; i += 1) {
+          ctx.lineTo(st.points[i].x, st.points[i].y);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    for (const st of strokesRef.current) drawStroke(st);
+    if (activeStrokeRef.current) drawStroke(activeStrokeRef.current);
+  };
+
+  useEffect(() => {
+    if (question?.imageData) {
+      const img = new Image();
+      img.onload = () => {
+        bgImageRef.current = img;
+        renderCanvas();
+      };
+      img.src = question.imageData;
+    } else {
+      bgImageRef.current = null;
+      renderCanvas();
+    }
+  }, [question?.imageData]);
+
+  useEffect(() => {
+    renderCanvas();
+  }, [bgMode]);
+
+  const getPoint = (e) => {
+    const canvas = canvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  };
+
+  const handlePointerDown = (e) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const pt = getPoint(e);
+    activeStrokeRef.current = {
+      color: penColor,
+      width: penWidth,
+      eraser: isEraser,
+      points: [pt],
+    };
+    renderCanvas();
+  };
+
+  const handlePointerMove = (e) => {
+    if (!activeStrokeRef.current) return;
+    e.preventDefault();
+    activeStrokeRef.current.points.push(getPoint(e));
+    renderCanvas();
+  };
+
+  const finishStroke = () => {
+    if (!activeStrokeRef.current) return;
+    strokesRef.current.push(activeStrokeRef.current);
+    activeStrokeRef.current = null;
+    setStrokeCount(strokesRef.current.length);
+    renderCanvas();
+  };
+
+  const handleUndo = () => {
+    if (strokesRef.current.length === 0) return;
+    strokesRef.current.pop();
+    setStrokeCount(strokesRef.current.length);
+    renderCanvas();
+  };
+
+  const handleClear = () => {
+    strokesRef.current = [];
+    activeStrokeRef.current = null;
+    setStrokeCount(0);
+    renderCanvas();
+  };
+
+  const handleSave = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+    onSave(dataUrl);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[80] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="hh-sheet-anim bg-white rounded-3xl max-w-2xl w-full max-h-[94dvh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 pwa-safe-bottom"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+              <PenTool className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-black text-slate-900 truncate">
+                Çizerek Çözüm Oluştur
+              </div>
+              <div className="text-[10.5px] font-semibold text-slate-500 truncate">
+                {question?.topic || 'Parmağınızla veya tablet kalemiyle çözümü yazın'}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Kalem ve Kağıt Araçları */}
+        <div className="px-3 sm:px-4 py-2.5 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5">
+            {PEN_COLORS.map((c) => (
+              <button
+                key={c.color}
+                type="button"
+                title={c.label}
+                onClick={() => {
+                  setPenColor(c.color);
+                  setIsEraser(false);
+                }}
+                className={`w-7 h-7 rounded-full border-2 transition ${
+                  !isEraser && penColor === c.color
+                    ? 'border-slate-900 scale-110 shadow'
+                    : 'border-white shadow-sm'
+                }`}
+                style={{ backgroundColor: c.color }}
+              />
+            ))}
+            <button
+              type="button"
+              onClick={() => setIsEraser((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold border ${
+                isEraser
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-700 border-slate-200'
+              }`}
+            >
+              <Eraser className="w-3.5 h-3.5" />
+              <span>Silgi</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPenWidth((w) => (w === 3.5 ? 6 : 3.5))}
+              className="rounded-xl bg-white border border-slate-200 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-700"
+            >
+              {penWidth === 3.5 ? 'İnce Kalem' : 'Kalın Kalem'}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {question?.imageData && (
+              <button
+                type="button"
+                onClick={() => setBgMode((m) => (m === 'question' ? 'grid' : 'question'))}
+                className="rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 px-2.5 py-1.5 text-[11px] font-extrabold"
+              >
+                {bgMode === 'question' ? 'Kareli Kağıt' : 'Soru Üzerine Çiz'}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={strokeCount === 0}
+              onClick={handleUndo}
+              className="inline-flex items-center gap-1 rounded-xl bg-white border border-slate-200 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-700 disabled:opacity-40"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Geri</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleClear}
+              className="rounded-xl bg-rose-50 border border-rose-200 px-2.5 py-1.5 text-[11px] font-extrabold text-rose-700"
+            >
+              Temizle
+            </button>
+          </div>
+        </div>
+
+        {/* Çizim Alanı */}
+        <div className="flex-1 min-h-0 overflow-auto bg-slate-100 p-2 sm:p-3 flex items-center justify-center">
+          <canvas
+            ref={canvasRef}
+            width={760}
+            height={780}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={finishStroke}
+            onPointerCancel={finishStroke}
+            className="w-full max-w-[540px] h-auto aspect-[760/780] bg-white rounded-2xl border border-slate-300 shadow-sm touch-none cursor-crosshair"
+          />
+        </div>
+
+        <div className="px-4 py-3 border-t border-slate-200 bg-white flex items-center justify-between gap-3 shrink-0">
+          <span className="text-[11px] font-semibold text-slate-500">
+            Çözümü tamamladıktan sonra “Çözümü Ekle”ye basın.
+          </span>
+          <button
+            type="button"
+            onClick={handleSave}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-4 py-2.5 text-xs shadow"
+          >
+            <Check className="w-4 h-4" />
+            <span>Çözümü Ekle</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function AdminQuestionInbox({
   student,
   students,
@@ -53,6 +400,9 @@ export default function AdminQuestionInbox({
 }) {
   const [replyTexts, setReplyTexts] = useState({});
   const [voiceDrafts, setVoiceDrafts] = useState({});
+  const [imageDrafts, setImageDrafts] = useState({});
+  const [drawingQuestion, setDrawingQuestion] = useState(null);
+  const [imageBusyId, setImageBusyId] = useState('');
   const [recordingForId, setRecordingForId] = useState('');
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [busyId, setBusyId] = useState('');
@@ -88,7 +438,7 @@ export default function AdminQuestionInbox({
 
   const startRecording = async (questionId) => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      onNotify?.('Bu tarayıcı mikrofon kaydını desteklemiyor. Yazılı yanıt veya derste çözüm seçebilirsiniz.', 'error');
+      onNotify?.('Bu tarayıcı mikrofon kaydını desteklemiyor. Görsel veya yazılı yanıt seçebilirsiniz.', 'error');
       return;
     }
     try {
@@ -144,6 +494,19 @@ export default function AdminQuestionInbox({
     }
   };
 
+  const handleSolutionPhotoUpload = async (questionId, file) => {
+    if (!file) return;
+    setImageBusyId(questionId);
+    try {
+      const compressed = await compressSolutionPhoto(file);
+      setImageDrafts((prev) => ({ ...prev, [questionId]: compressed }));
+    } catch {
+      onNotify?.('Çözüm görseli işlenemedi. Lütfen başka bir fotoğraf deneyin.', 'error');
+    } finally {
+      setImageBusyId('');
+    }
+  };
+
   const handleSendAnswer = async (question, status) => {
     if (!adminSession?.token) {
       onNotify?.('Lütfen öğretmen paneline yeniden PIN ile giriş yapın.', 'error');
@@ -151,9 +514,10 @@ export default function AdminQuestionInbox({
     }
     const text = (replyTexts[question.id] ?? question.teacherReplyText ?? '').trim();
     const voice = voiceDrafts[question.id] ?? '';
+    const replyImage = imageDrafts[question.id] ?? '';
 
-    if (status === 'answered' && !text && !voice) {
-      onNotify?.('Lütfen sesli not kaydedin veya yazılı açıklama girin.', 'error');
+    if (status === 'answered' && !text && !voice && !replyImage) {
+      onNotify?.('Lütfen çözüm görseli ekleyin, sesli not kaydedin veya açıklama yazın.', 'error');
       return;
     }
 
@@ -165,6 +529,7 @@ export default function AdminQuestionInbox({
         status,
         teacherReplyText: text,
         teacherVoiceData: voice,
+        teacherReplyImageData: replyImage,
         clientHints: { students },
       });
       if (Array.isArray(res?.students)) {
@@ -175,10 +540,15 @@ export default function AdminQuestionInbox({
         delete next[question.id];
         return next;
       });
+      setImageDrafts((prev) => {
+        const next = { ...prev };
+        delete next[question.id];
+        return next;
+      });
       onNotify?.(
         status === 'in_lesson'
           ? 'Soru "Derste Çözülecek" olarak işaretlendi ve öğrenciye bildirildi.'
-          : 'Yanıtınız öğrenciye ve velisine gönderildi!'
+          : 'Çözümünüz öğrenciye ve velisine gönderildi!'
       );
     } catch (err) {
       onNotify?.(err?.message || 'Yanıt gönderilemedi.', 'error');
@@ -200,6 +570,8 @@ export default function AdminQuestionInbox({
       {questions.map((q) => {
         const isRecording = recordingForId === q.id;
         const draftVoice = voiceDrafts[q.id] || '';
+        const draftImage = imageDrafts[q.id] || '';
+        const activeImage = draftImage || q.teacherReplyImageData || '';
         const draftText = replyTexts[q.id] ?? q.teacherReplyText ?? '';
 
         return (
@@ -247,6 +619,45 @@ export default function AdminQuestionInbox({
               </p>
             )}
 
+            {/* Görsel Çözüm Önizlemesi */}
+            {activeImage && (
+              <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-bold text-emerald-800">
+                  <span className="inline-flex items-center gap-1">
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    {draftImage ? 'Yeni Görsel Çözüm (Gönderilmeye Hazır)' : 'Gönderilen Görsel Çözüm'}
+                  </span>
+                  {draftImage && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setImageDrafts((prev) => {
+                          const next = { ...prev };
+                          delete next[q.id];
+                          return next;
+                        })
+                      }
+                      className="text-rose-600 inline-flex items-center gap-1 font-extrabold"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      Kaldır
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewImg(activeImage)}
+                  className="block rounded-xl overflow-hidden border border-emerald-200 bg-white"
+                >
+                  <img
+                    src={activeImage}
+                    alt="Görsel çözüm önizleme"
+                    className="max-h-52 w-auto object-contain"
+                  />
+                </button>
+              </div>
+            )}
+
             {/* Mevcut veya yeni ses kaydı */}
             {(draftVoice || q.teacherVoiceData) && (
               <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-2.5 space-y-1.5">
@@ -281,9 +692,37 @@ export default function AdminQuestionInbox({
               </div>
             )}
 
-            {/* Sesli Not Kaydı & Yazılı Yanıt */}
+            {/* Çözüm Görseli, Çizerek Çöz, Sesli Not Kaydı & Yazılı Yanıt */}
             <div className="space-y-2 pt-1 border-t border-slate-100">
               <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 px-3 py-2 text-xs font-extrabold cursor-pointer active:scale-[0.97] transition">
+                  {imageBusyId === q.id ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Camera className="w-3.5 h-3.5" />
+                  )}
+                  <span>{imageBusyId === q.id ? 'Hazırlanıyor...' : 'Çözüm Fotoğrafı'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      await handleSolutionPhotoUpload(q.id, file);
+                    }}
+                    className="hidden"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setDrawingQuestion(q)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 px-3 py-2 text-xs font-extrabold active:scale-[0.97] transition"
+                >
+                  <PenTool className="w-3.5 h-3.5" />
+                  <span>Çizerek Çöz</span>
+                </button>
+
                 {!isRecording ? (
                   <button
                     type="button"
@@ -291,7 +730,7 @@ export default function AdminQuestionInbox({
                     className="inline-flex items-center gap-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 px-3 py-2 text-xs font-extrabold active:scale-[0.97] transition"
                   >
                     <Mic className="w-3.5 h-3.5" />
-                    <span>Sesli Not Kaydet</span>
+                    <span>Sesli Not</span>
                   </button>
                 ) : (
                   <button
@@ -325,7 +764,7 @@ export default function AdminQuestionInbox({
                 />
                 <button
                   type="button"
-                  disabled={busyId === q.id}
+                  disabled={busyId === q.id || imageBusyId === q.id}
                   onClick={() => handleSendAnswer(q, 'answered')}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-4 py-2 text-xs shadow-sm active:scale-[0.97] transition shrink-0"
                 >
@@ -334,13 +773,25 @@ export default function AdminQuestionInbox({
                   ) : (
                     <Send className="w-3.5 h-3.5" />
                   )}
-                  <span>Yanıtı Gönder</span>
+                  <span>Çözümü Gönder</span>
                 </button>
               </div>
             </div>
           </div>
         );
       })}
+
+      {drawingQuestion && (
+        <SolutionCanvasModal
+          question={drawingQuestion}
+          onClose={() => setDrawingQuestion(null)}
+          onSave={(dataUrl) => {
+            setImageDrafts((prev) => ({ ...prev, [drawingQuestion.id]: dataUrl }));
+            setDrawingQuestion(null);
+            onNotify?.('Çizdiğiniz çözüm hazır! “Çözümü Gönder” butonuna basabilirsiniz.');
+          }}
+        />
+      )}
 
       {previewImg && (
         <div
@@ -357,7 +808,7 @@ export default function AdminQuestionInbox({
           </button>
           <img
             src={previewImg}
-            alt="Öğrenci soru fotoğrafı"
+            alt="Soru veya çözüm görseli"
             className="max-h-[85vh] max-w-full rounded-2xl object-contain"
             onClick={(e) => e.stopPropagation()}
           />

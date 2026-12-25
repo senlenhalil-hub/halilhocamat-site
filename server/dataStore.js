@@ -666,6 +666,7 @@ export async function addStudentQuestion({
     teacherReplyText: '',
     teacherVoiceData: '',
     answeredAt: null,
+    teacherReplyImageData: '',
   };
 
   const nextStudents = (students || []).map((st) => {
@@ -698,6 +699,7 @@ export async function answerStudentQuestion({
   status = 'answered',
   teacherReplyText = '',
   teacherVoiceData = '',
+  teacherReplyImageData = '',
   clientHints = {},
 }) {
   const backend = requireConfiguredStore();
@@ -705,6 +707,7 @@ export async function answerStudentQuestion({
   const normQId = String(questionId || '').trim();
   const cleanReply = String(teacherReplyText || '').trim().slice(0, 800);
   const cleanVoice = String(teacherVoiceData || '').trim();
+  const cleanImage = String(teacherReplyImageData || '').trim();
   const validStatus = ['waiting', 'in_lesson', 'answered'].includes(status) ? status : 'answered';
   const nowIso = new Date().toISOString();
 
@@ -715,6 +718,11 @@ export async function answerStudentQuestion({
   }
   if (cleanVoice && (!cleanVoice.startsWith('data:audio/') || cleanVoice.length > 1_200_000)) {
     const err = new Error('Ses kaydı boyutu çok büyük veya desteklenmiyor (en fazla ~45 sn).');
+    err.code = 'BAD_INPUT';
+    throw err;
+  }
+  if (cleanImage && (!cleanImage.startsWith('data:image/') || cleanImage.length > 900_000)) {
+    const err = new Error('Çözüm görseli boyutu çok büyük veya desteklenmiyor.');
     err.code = 'BAD_INPUT';
     throw err;
   }
@@ -734,6 +742,7 @@ export async function answerStudentQuestion({
         status: validStatus,
         teacherReplyText: cleanReply || q.teacherReplyText || '',
         teacherVoiceData: cleanVoice || q.teacherVoiceData || '',
+        teacherReplyImageData: cleanImage || q.teacherReplyImageData || '',
         answeredAt: nowIso,
       };
       matchedQuestion = updatedQ;
