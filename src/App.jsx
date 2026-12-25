@@ -83,7 +83,6 @@ import LevelProgressCard from './components/gamification/LevelProgressCard';
 import TeacherXpAwardForm from './components/gamification/TeacherXpAwardForm';
 import ExamCountdownCard from './components/portal/ExamCountdownCard';
 import FocusPomodoroModal from './components/portal/FocusPomodoroModal';
-import MistakeNotebook from './components/portal/MistakeNotebook';
 import ThemeSwitcher, { applyAppTheme, readStoredTheme } from './components/ThemeSwitcher';
 import DailyMathChallenge from './components/DailyMathChallenge';
 import FormulaSheetModal from './components/portal/FormulaSheetModal';
@@ -2441,12 +2440,12 @@ export default function App() {
                     </div>
                   )}
 
-                  {/* ODAK MODU, HATA DEFTERİM, FORMÜL KUTUSU & SORUMU SOR HIZLI ÇUBUĞU */}
-                  <div className="grid grid-cols-2 gap-2.5">
+                  {/* SORUMU SOR, ODAK MODU & FORMÜL KUTUSU HIZLI ÇUBUĞU */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                     <button
                       type="button"
                       onClick={() => handlePortalTabChange('questions')}
-                      className="rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white p-3.5 text-left shadow-md active:scale-[0.98] transition flex items-center justify-between gap-2"
+                      className="col-span-2 sm:col-span-1 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white p-3.5 text-left shadow-md active:scale-[0.98] transition flex items-center justify-between gap-2"
                     >
                       <div>
                         <div className="text-xs sm:text-sm font-black">❓ Sorumu Sor</div>
@@ -2471,20 +2470,6 @@ export default function App() {
                         </div>
                       </div>
                       <Timer className="w-5 h-5 text-sky-300 shrink-0" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handlePortalTabChange('mistakes')}
-                      className="rounded-2xl bg-gradient-to-r from-rose-600 to-amber-600 text-white p-3.5 text-left shadow-md active:scale-[0.98] transition flex items-center justify-between gap-2"
-                    >
-                      <div>
-                        <div className="text-xs sm:text-sm font-black">📘 Hata Defterim</div>
-                        <div className="text-[10.5px] text-amber-100 font-semibold mt-0.5">
-                          Yanlış soru takibi
-                        </div>
-                      </div>
-                      <ChevronRight className="w-5 h-5 text-white/90 shrink-0" />
                     </button>
 
                     <button
@@ -3494,9 +3479,6 @@ export default function App() {
               </div>
               </>
               )}
-              {portalNavTab === 'mistakes' && (
-                <MistakeNotebook studentCode={activeStudent.code} onNotify={notify} />
-              )}
               {portalNavTab === 'questions' && (
                 <AskQuestionSection
                   student={activeStudent}
@@ -3876,7 +3858,7 @@ export default function App() {
                   </div>
                   <div>
                     <div className="font-black text-xs sm:text-sm">Veli / Öğrenci</div>
-                    <div className="text-[11px] text-blue-100 mt-0.5">Ödev, hata defteri & XP</div>
+                    <div className="text-[11px] text-blue-100 mt-0.5">Ödev, soru sor & XP</div>
                   </div>
                 </button>
 

@@ -1,8 +1,8 @@
 import React from 'react';
 import {
-  BookMarked,
   CalendarDays,
   ClipboardList,
+  HelpCircle,
   LayoutGrid,
   TrendingUp,
   User,
@@ -12,7 +12,7 @@ const ITEMS = [
   { id: 'summary', label: 'Ana Sayfa', Icon: LayoutGrid },
   { id: 'assignments', label: 'Ödevler', Icon: ClipboardList },
   { id: 'lessons', label: 'Dersler', Icon: CalendarDays },
-  { id: 'mistakes', label: 'Hata Defteri', Icon: BookMarked },
+  { id: 'questions', label: 'Sorumu Sor', Icon: HelpCircle },
   { id: 'progress', label: 'Gelişim', Icon: TrendingUp },
   { id: 'profile', label: 'Profil', Icon: User },
 ];
