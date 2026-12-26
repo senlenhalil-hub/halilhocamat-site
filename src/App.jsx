@@ -738,6 +738,7 @@ export default function App() {
     parentName: '',
     phone: '',
     grade: '5. Sınıf',
+    scenario: '1. Senaryo',
     lessonType: 'Online (Canlı)',
     note: '',
   });
@@ -1361,14 +1362,17 @@ export default function App() {
     }
     setExamCampBusy(true);
     try {
+      const scenarioLabel = examCampForm.scenario || '1. Senaryo';
+      const userNote = examCampForm.note.trim();
       const payload = {
         parentName: examCampForm.parentName.trim(),
         phone: examCampForm.phone.trim(),
         grade: examCampForm.grade,
+        scenario: scenarioLabel,
         lessonType: examCampForm.lessonType,
         day: '3 Ocak Kampı',
-        timeSlot: 'Ücretsiz Yazılıya Hazırlık',
-        note: examCampForm.note.trim() || '3 Ocak ücretsiz yazılıya hazırlık dersi kaydı',
+        timeSlot: `Ücretsiz Yazılıya Hazırlık (${scenarioLabel})`,
+        note: userNote ? `${scenarioLabel} • ${userNote}` : `${scenarioLabel} • 3 Ocak ücretsiz yazılıya hazırlık dersi kaydı`,
       };
       const res = await createLessonRequest(payload);
       if (res.item) {
@@ -4200,7 +4204,7 @@ export default function App() {
                 <div>
                   <div className="text-base font-extrabold text-slate-900">Kaydınız Alındı!</div>
                   <p className="text-xs text-slate-600 mt-1">
-                    {examCampSuccess.parentName} ({examCampSuccess.grade}) için 3 Ocak Ücretsiz Yazılıya Hazırlık kaydı öğretmene iletildi.
+                    {examCampSuccess.parentName} ({examCampSuccess.grade} • {examCampSuccess.scenario}) için 3 Ocak Ücretsiz Yazılıya Hazırlık kaydı öğretmene iletildi.
                   </p>
                 </div>
                 <a
@@ -4210,6 +4214,7 @@ export default function App() {
                       'Merhaba Halil Hocam, 3 Ocak Ücretsiz Yazılıya Hazırlık dersine kayıt oldum.',
                       `👤 Ad Soyad: ${examCampSuccess.parentName}`,
                       `🎓 Sınıf: ${examCampSuccess.grade}`,
+                      `📝 Senaryo: ${examCampSuccess.scenario}`,
                       `💻 Ders Şekli: ${examCampSuccess.lessonType}`,
                       `📞 Telefon: ${examCampSuccess.phone}`,
                     ].join('\n')
@@ -4284,6 +4289,31 @@ export default function App() {
                       <option>Online (Canlı)</option>
                       <option>Adana Yüz Yüze</option>
                     </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Hangi Senaryo? (1 – 7) *
+                  </label>
+                  <div className="grid grid-cols-7 gap-1.5">
+                    {[1, 2, 3, 4, 5, 6, 7].map((num) => {
+                      const label = `${num}. Senaryo`;
+                      const active = examCampForm.scenario === label;
+                      return (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={() => setExamCampForm((p) => ({ ...p, scenario: label }))}
+                          className={`min-h-[44px] rounded-xl border text-xs font-extrabold transition ${
+                            active
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                              : 'bg-white text-slate-700 border-slate-300 hover:border-indigo-400'
+                          }`}
+                        >
+                          {num}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
                 <div>
