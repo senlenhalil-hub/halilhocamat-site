@@ -107,6 +107,9 @@ const DEFAULT_SETTINGS = {
     'Öğrencilere matematiği sevdirmek istiyorum. Öğrencilere onların bakış açısı ile yaklaşıp yeni nesil eğitim anlayışı ile verimli şekilde ders işleyip başarılı olmalarını sağlamak istiyorum. Derslerde teknolojiden faydalanıp en kısa sürede en çok verimi sağlamak istiyorum. Öğrencilerin başarısını artırmak beni mutlu ediyor. Bu işi severek yapıyorum.',
   lessonText:
     'Derslerimi tablet aracılığı ile yayınevlerinin mobil kütüphaneleri ile işliyorum. Böylelikle ücretsiz şekilde birçok yayınevinden farklı soru tipleri ile her soruya hazırlıklı olmanızı sağlıyorum. Öğrenciye özel çalışma yapıyorum. Matematik ve geometri alanında özel ders veriyorum. Matematiğin zor olmadığını görmenizi istiyorum. Benimle tanış, matematikle yeniden tanış!',
+  examCampEnabled: true,
+  examCampTitle: '3 Ocak Ücretsiz Yazılıya Hazırlık Dersleri',
+  examCampSubtitle: '5-12. sınıflar için canlı yazılı kampına ücretsiz katıl, yerini şimdiden ayırt.',
 };
 
 const DEFAULT_VIDEOS = [
@@ -723,6 +726,18 @@ export default function App() {
   });
   const [bookingSuccess, setBookingSuccess] = useState(null);
 
+  // 3 Ocak Ücretsiz Yazılıya Hazırlık Kayıt Modalı
+  const [examCampOpen, setExamCampOpen] = useState(false);
+  const [examCampForm, setExamCampForm] = useState({
+    parentName: '',
+    phone: '',
+    grade: '8. Sınıf (LGS)',
+    lessonType: 'Online (Canlı)',
+    note: '',
+  });
+  const [examCampSuccess, setExamCampSuccess] = useState(null);
+  const [examCampBusy, setExamCampBusy] = useState(false);
+
   // Wizard
   const [wizardStep, setWizardStep] = useState(0);
   const [wizardAnswers, setWizardAnswers] = useState({
@@ -1327,6 +1342,44 @@ export default function App() {
       timeSlot: payload.timeSlot,
       lessonType: payload.lessonType,
     });
+  };
+
+  const handleExamCampSubmit = async (e) => {
+    e.preventDefault();
+    if (!examCampForm.parentName.trim() || !examCampForm.phone.trim()) {
+      notify('Lütfen ad soyad ve telefon numaranızı girin.', 'error');
+      return;
+    }
+    setExamCampBusy(true);
+    try {
+      const payload = {
+        parentName: examCampForm.parentName.trim(),
+        phone: examCampForm.phone.trim(),
+        grade: examCampForm.grade,
+        lessonType: examCampForm.lessonType,
+        day: '3 Ocak Kampı',
+        timeSlot: 'Ücretsiz Yazılıya Hazırlık',
+        note: examCampForm.note.trim() || '3 Ocak ücretsiz yazılıya hazırlık dersi kaydı',
+      };
+      const res = await createLessonRequest(payload);
+      if (res.item) {
+        setRequests((prev) => [res.item, ...prev]);
+      }
+      setExamCampSuccess(payload);
+      notify('3 Ocak Ücretsiz Yazılıya Hazırlık kaydınız alındı!');
+      notifyAdminNewLessonRequest({
+        requestId: res.item?.id || '',
+        parentName: payload.parentName,
+        grade: payload.grade,
+        day: payload.day,
+        timeSlot: payload.timeSlot,
+        lessonType: payload.lessonType,
+      });
+    } catch {
+      notify('Kayıt sırasında bir sorun oluştu, lütfen tekrar deneyin.', 'error');
+    } finally {
+      setExamCampBusy(false);
+    }
   };
 
   const handleAddQuote = async (e) => {
@@ -2548,6 +2601,35 @@ export default function App() {
           {/* SEKME 1: ANA SAYFA (KEŞFET) */}
           {homeTab === 'kesfet' && (
             <div className="max-w-5xl mx-auto px-4 py-4 sm:py-7 space-y-4 sm:space-y-5">
+              {settings.examCampEnabled !== false && (
+                <section className="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-indigo-700 text-white p-4 sm:p-5 shadow-xl border border-indigo-300/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                  <div className="min-w-0 space-y-1">
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/25 px-2.5 py-0.5 text-[10px] font-black tracking-wide uppercase">
+                      <Calendar className="w-3 h-3" />
+                      <span>3 Ocak • Ücretsiz Kamp</span>
+                    </div>
+                    <h2 className="text-base sm:text-lg font-extrabold leading-snug">
+                      {settings.examCampTitle || '3 Ocak Ücretsiz Yazılıya Hazırlık Dersleri'}
+                    </h2>
+                    <p className="text-xs text-indigo-100 leading-relaxed">
+                      {settings.examCampSubtitle ||
+                        '5-12. sınıflar için canlı yazılı kampına ücretsiz katıl, yerini şimdiden ayırt.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExamCampSuccess(null);
+                      setExamCampOpen(true);
+                    }}
+                    className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs sm:text-sm shadow-md active:scale-[0.98] transition shrink-0 inline-flex items-center justify-center gap-1.5"
+                  >
+                    <span>Ücretsiz Kayıt Oluştur</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </section>
+              )}
+
               {/* 1. VİTRİN HERO: AÇILIR AÇILMAZ MATEMATİK ÖZEL DERSİ KİMLİĞİ */}
               <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#070d26] via-[#101942] to-[#1e1b4b] text-white p-5 sm:p-7 shadow-2xl border border-indigo-400/20">
                 <div
@@ -4059,6 +4141,155 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      {/* MODAL 0: 3 OCAK ÜCRETSİZ YAZILIYA HAZIRLIK KAYIT MODALI */}
+      {examCampOpen && (
+        <div
+          className="hh-fade-anim fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setExamCampOpen(false)}
+        >
+          <div
+            className="hh-sheet-anim bg-white rounded-t-3xl sm:rounded-3xl max-w-md w-full max-h-[92dvh] overflow-y-auto p-6 shadow-2xl relative pwa-safe-bottom"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setExamCampOpen(false)}
+              className="absolute top-4 right-4 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700"
+              aria-label="Kapat"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="mb-4 pr-10">
+              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2.5 py-0.5 text-[11px] font-black">
+                3 Ocak • Ücretsiz Kamp
+              </span>
+              <h3 className="text-lg font-extrabold text-slate-900 mt-1">
+                {settings.examCampTitle || '3 Ocak Ücretsiz Yazılıya Hazırlık Dersleri'}
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Bilgilerinizi bırakın, ders bağlantısı ve saat bilgisi WhatsApp üzerinden iletilsin.
+              </p>
+            </div>
+
+            {examCampSuccess ? (
+              <div className="space-y-4 py-2 text-center">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 mx-auto flex items-center justify-center">
+                  <CheckCircle2 className="w-6 h-6" />
+                </div>
+                <div>
+                  <div className="text-base font-extrabold text-slate-900">Kaydınız Alındı!</div>
+                  <p className="text-xs text-slate-600 mt-1">
+                    {examCampSuccess.parentName} ({examCampSuccess.grade}) için 3 Ocak Ücretsiz Yazılıya Hazırlık kaydı öğretmene iletildi.
+                  </p>
+                </div>
+                <a
+                  href={buildWhatsAppUrl(
+                    settings.whatsappNumber,
+                    [
+                      'Merhaba Halil Hocam, 3 Ocak Ücretsiz Yazılıya Hazırlık dersine kayıt oldum.',
+                      `👤 Ad Soyad: ${examCampSuccess.parentName}`,
+                      `🎓 Sınıf: ${examCampSuccess.grade}`,
+                      `💻 Ders Şekli: ${examCampSuccess.lessonType}`,
+                      `📞 Telefon: ${examCampSuccess.phone}`,
+                    ].join('\n')
+                  )}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full min-h-[46px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>WhatsApp ile de Bildir</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setExamCampOpen(false)}
+                  className="w-full min-h-[42px] rounded-xl border border-slate-200 text-xs font-bold text-slate-700"
+                >
+                  Kapat
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleExamCampSubmit} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Öğrenci / Veli Adı Soyadı *
+                  </label>
+                  <input
+                    required
+                    value={examCampForm.parentName}
+                    onChange={(e) => setExamCampForm((p) => ({ ...p, parentName: e.target.value }))}
+                    placeholder="Örn: Zeynep Yılmaz"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Telefon (WhatsApp) *
+                  </label>
+                  <input
+                    required
+                    type="tel"
+                    value={examCampForm.phone}
+                    onChange={(e) => setExamCampForm((p) => ({ ...p, phone: e.target.value }))}
+                    placeholder="05XX XXX XX XX"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Sınıf *</label>
+                    <select
+                      value={examCampForm.grade}
+                      onChange={(e) => setExamCampForm((p) => ({ ...p, grade: e.target.value }))}
+                      className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-xs font-bold text-slate-900 bg-white"
+                    >
+                      <option>5. Sınıf</option>
+                      <option>6. Sınıf</option>
+                      <option>7. Sınıf</option>
+                      <option>8. Sınıf (LGS)</option>
+                      <option>9. Sınıf</option>
+                      <option>10. Sınıf</option>
+                      <option>11. Sınıf</option>
+                      <option>12. Sınıf (YKS)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Katılım Şekli</label>
+                    <select
+                      value={examCampForm.lessonType}
+                      onChange={(e) => setExamCampForm((p) => ({ ...p, lessonType: e.target.value }))}
+                      className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-xs font-bold text-slate-900 bg-white"
+                    >
+                      <option>Online (Canlı)</option>
+                      <option>Adana Yüz Yüze</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Zorlandığınız Konu / Not (İsteğe bağlı)
+                  </label>
+                  <input
+                    value={examCampForm.note}
+                    onChange={(e) => setExamCampForm((p) => ({ ...p, note: e.target.value }))}
+                    placeholder="Örn: Üçgenler veya yazılı soruları"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={examCampBusy}
+                  className="w-full min-h-[48px] rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-extrabold text-sm shadow"
+                >
+                  {examCampBusy ? 'Kaydediliyor...' : 'Ücretsiz Kaydı Tamamla'}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* MODAL 1: SLOT BOOKING REQUEST — AKILLI ÖN-REZERVASYON */}
       {selectedSlot && (
