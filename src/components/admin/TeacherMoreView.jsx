@@ -425,19 +425,37 @@ export default function TeacherMoreView({
               />
             </label>
             {settings.examCampEnabled !== false && (
-              <div className="grid sm:grid-cols-2 gap-2.5 pt-1">
-                <input
-                  value={settings.examCampTitle || ''}
-                  onChange={(e) => setSettings((p) => ({ ...p, examCampTitle: e.target.value }))}
-                  placeholder="Kamp Başlığı"
-                  className="min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-bold text-slate-900 dark:text-white"
-                />
-                <input
-                  value={settings.examCampSubtitle || ''}
-                  onChange={(e) => setSettings((p) => ({ ...p, examCampSubtitle: e.target.value }))}
-                  placeholder="Kısa açıklama"
-                  className="min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
-                />
+              <div className="space-y-2.5 pt-1">
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  <input
+                    value={settings.examCampTitle || ''}
+                    onChange={(e) => setSettings((p) => ({ ...p, examCampTitle: e.target.value }))}
+                    placeholder="Kamp Başlığı"
+                    className="min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-bold text-slate-900 dark:text-white"
+                  />
+                  <input
+                    value={settings.examCampSubtitle || ''}
+                    onChange={(e) => setSettings((p) => ({ ...p, examCampSubtitle: e.target.value }))}
+                    placeholder="Kısa açıklama"
+                    className="min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-indigo-100 dark:border-indigo-900 px-3 py-2 text-xs">
+                  <span className="font-mono text-[11px] text-indigo-700 dark:text-indigo-300 truncate">
+                    {typeof window !== 'undefined' ? `${window.location.origin}/kayit` : '/kayit'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const url = `${window.location.origin}/kayit`;
+                      navigator.clipboard?.writeText(url);
+                      onNotify?.('Direkt kayıt linki (/kayit) kopyalandı!');
+                    }}
+                    className="min-h-[34px] px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shrink-0"
+                  >
+                    Linki Kopyala
+                  </button>
+                </div>
               </div>
             )}
           </div>

@@ -47,6 +47,10 @@
     { "source": "/yonetim/", "destination": "/index.html" },
     { "source": "/kurulum", "destination": "/index.html" },
     { "source": "/kurulum/", "destination": "/index.html" },
+    { "source": "/kayit", "destination": "/index.html" },
+    { "source": "/kayit/", "destination": "/index.html" },
+    { "source": "/yazili", "destination": "/index.html" },
+    { "source": "/yazili/", "destination": "/index.html" },
     {
       "source": "/((?!api/|data/|assets/|icons/|guides/|sw\\.js|manifest\\.webmanifest|apple-touch-icon\\.png|favicon\\.svg).*)",
       "destination": "/index.html"

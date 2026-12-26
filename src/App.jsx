@@ -109,7 +109,7 @@ const DEFAULT_SETTINGS = {
     'Derslerimi tablet aracılığı ile yayınevlerinin mobil kütüphaneleri ile işliyorum. Böylelikle ücretsiz şekilde birçok yayınevinden farklı soru tipleri ile her soruya hazırlıklı olmanızı sağlıyorum. Öğrenciye özel çalışma yapıyorum. Matematik ve geometri alanında özel ders veriyorum. Matematiğin zor olmadığını görmenizi istiyorum. Benimle tanış, matematikle yeniden tanış!',
   examCampEnabled: true,
   examCampTitle: '3 Ocak Ücretsiz Yazılıya Hazırlık Dersleri',
-  examCampSubtitle: '5-12. sınıflar için canlı yazılı kampına ücretsiz katıl, yerini şimdiden ayırt.',
+  examCampSubtitle: '5, 6 ve 7. sınıflar için canlı yazılı kampına ücretsiz katıl, yerini şimdiden ayırt.',
 };
 
 const DEFAULT_VIDEOS = [
@@ -727,11 +727,16 @@ export default function App() {
   const [bookingSuccess, setBookingSuccess] = useState(null);
 
   // 3 Ocak Ücretsiz Yazılıya Hazırlık Kayıt Modalı
-  const [examCampOpen, setExamCampOpen] = useState(false);
+  const [examCampOpen, setExamCampOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const p = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+    const h = window.location.hash.toLowerCase();
+    return p === '/kayit' || p === '/yazili' || h === '#kayit';
+  });
   const [examCampForm, setExamCampForm] = useState({
     parentName: '',
     phone: '',
-    grade: '8. Sınıf (LGS)',
+    grade: '5. Sınıf',
     lessonType: 'Online (Canlı)',
     note: '',
   });
@@ -983,6 +988,9 @@ export default function App() {
     } else if (lower.startsWith('/yonetim') || lower === '#yonetim') {
       navigateView('home');
       setShowAdminModal(true);
+    } else if (lower.startsWith('/kayit') || lower.startsWith('/yazili') || lower === '#kayit') {
+      navigateView('home');
+      setExamCampOpen(true);
     } else if (lower.includes('#takvim') || lower.includes('tab=takvim')) {
       selectHomeTab('takvim');
     } else if (lower.includes('#kesitler')) {
@@ -2613,7 +2621,7 @@ export default function App() {
                     </h2>
                     <p className="text-xs text-indigo-100 leading-relaxed">
                       {settings.examCampSubtitle ||
-                        '5-12. sınıflar için canlı yazılı kampına ücretsiz katıl, yerini şimdiden ayırt.'}
+                        '5, 6 ve 7. sınıflar için canlı yazılı kampına ücretsiz katıl, yerini şimdiden ayırt.'}
                     </p>
                   </div>
                   <button
@@ -4146,7 +4154,12 @@ export default function App() {
       {examCampOpen && (
         <div
           className="hh-fade-anim fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setExamCampOpen(false)}
+          onClick={() => {
+            setExamCampOpen(false);
+            if (typeof window !== 'undefined' && (window.location.pathname === '/kayit' || window.location.pathname === '/yazili')) {
+              window.history.replaceState({}, '', '/');
+            }
+          }}
         >
           <div
             className="hh-sheet-anim bg-white rounded-t-3xl sm:rounded-3xl max-w-md w-full max-h-[92dvh] overflow-y-auto p-6 shadow-2xl relative pwa-safe-bottom"
@@ -4154,7 +4167,12 @@ export default function App() {
           >
             <button
               type="button"
-              onClick={() => setExamCampOpen(false)}
+              onClick={() => {
+                setExamCampOpen(false);
+                if (typeof window !== 'undefined' && (window.location.pathname === '/kayit' || window.location.pathname === '/yazili')) {
+                  window.history.replaceState({}, '', '/');
+                }
+              }}
               className="absolute top-4 right-4 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700"
               aria-label="Kapat"
             >
@@ -4163,7 +4181,7 @@ export default function App() {
 
             <div className="mb-4 pr-10">
               <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2.5 py-0.5 text-[11px] font-black">
-                3 Ocak • Ücretsiz Kamp
+                3 Ocak • Ücretsiz Kamp (5, 6 ve 7. Sınıflar)
               </span>
               <h3 className="text-lg font-extrabold text-slate-900 mt-1">
                 {settings.examCampTitle || '3 Ocak Ücretsiz Yazılıya Hazırlık Dersleri'}
@@ -4204,7 +4222,12 @@ export default function App() {
                 </a>
                 <button
                   type="button"
-                  onClick={() => setExamCampOpen(false)}
+                  onClick={() => {
+                    setExamCampOpen(false);
+                    if (typeof window !== 'undefined' && (window.location.pathname === '/kayit' || window.location.pathname === '/yazili')) {
+                      window.history.replaceState({}, '', '/');
+                    }
+                  }}
                   className="w-full min-h-[42px] rounded-xl border border-slate-200 text-xs font-bold text-slate-700"
                 >
                   Kapat
@@ -4248,11 +4271,6 @@ export default function App() {
                       <option>5. Sınıf</option>
                       <option>6. Sınıf</option>
                       <option>7. Sınıf</option>
-                      <option>8. Sınıf (LGS)</option>
-                      <option>9. Sınıf</option>
-                      <option>10. Sınıf</option>
-                      <option>11. Sınıf</option>
-                      <option>12. Sınıf (YKS)</option>
                     </select>
                   </div>
                   <div>
