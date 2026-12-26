@@ -1,0 +1,462 @@
+import React, { useState } from 'react';
+import {
+  Bell,
+  BookMarked,
+  ChevronLeft,
+  CreditCard,
+  FileText,
+  Film,
+  Printer,
+  Settings,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import AdminNotificationCenter from '../pwa/AdminNotificationCenter';
+import TeacherPaymentTracker from './TeacherPaymentTracker';
+
+const RESOURCE_GRADES = ['5. Sınıf', '6. Sınıf', '7. Sınıf', '8. Sınıf (LGS)', '9. Sınıf', '10. Sınıf', '11. Sınıf', '12. Sınıf (YKS)'];
+const RESOURCE_CATEGORIES = ['Konu Özeti', 'Çalışma Kağıdı', 'Yazılıya Hazırlık', 'Deneme Sınavı'];
+
+export default function TeacherMoreView({
+  subSection,
+  setSubSection,
+  adminSession,
+  onAdminSessionEstablished,
+  adminServerError,
+  students,
+  payments,
+  needsMigration,
+  onSavePayments,
+  onScheduleUndo,
+  onOpenTemplates,
+  onOpenWorksheetGenerator,
+  onOpenAiGenerator,
+  resources,
+  onAddResource,
+  onDeleteResource,
+  videos,
+  onAddVideo,
+  onDeleteVideo,
+  reviews,
+  onApproveReview,
+  onDeleteReview,
+  settings,
+  setSettings,
+  onPersistSettings,
+  onNotify,
+}) {
+  const [newResource, setNewResource] = useState({
+    grade: RESOURCE_GRADES[3],
+    category: RESOURCE_CATEGORIES[0],
+    title: '',
+    url: '',
+    description: '',
+  });
+  const [sendAnnouncement, setSendAnnouncement] = useState(false);
+
+  const [newVideo, setNewVideo] = useState({
+    title: '',
+    duration: '',
+    topic: '',
+    instagramUrl: '',
+  });
+
+  if (subSection === 'menu') {
+    const cards = [
+      {
+        id: 'pdf',
+        title: 'Soru Üret & PDF',
+        desc: 'AI soru üretimi, A4 yazılı çıktısı ve ücretsiz PDF kaynaklar',
+        icon: Printer,
+      },
+      {
+        id: 'bildirimler',
+        title: 'Bildirim Merkezi',
+        desc: 'Veli ve öğrencilere toplu veya tekil Web Push duyurusu',
+        icon: Bell,
+      },
+      {
+        id: 'odemeler',
+        title: 'Ders ve Ödeme Takibi',
+        desc: 'Paketler, yapılan ders sayısı, ödendi/bekliyor (yalnızca öğretmen)',
+        icon: CreditCard,
+      },
+      {
+        id: 'sablonlar',
+        title: 'Ödev & Yorum Şablonlarım',
+        desc: 'Dersi Bitir ekranında tek dokunuşla kullanacağınız şablonlar',
+        icon: BookMarked,
+        action: onOpenTemplates,
+      },
+      {
+        id: 'icerik',
+        title: 'Reels & Veli Yorumları',
+        desc: 'Ana sayfa videoları ve bekleyen veli yorum onayları',
+        icon: Film,
+        badge: (reviews || []).filter((r) => r.status === 'pending').length,
+      },
+      {
+        id: 'ayarlar',
+        title: 'Ayarlar',
+        desc: 'Profil, WhatsApp, Instagram, PIN kodu ve hakkımda metinleri',
+        icon: Settings,
+      },
+    ];
+
+    return (
+      <div className="grid sm:grid-cols-2 gap-3">
+        {cards.map((c) => {
+          const Icon = c.icon;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => (c.action ? c.action() : setSubSection(c.id))}
+              className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 hover:border-indigo-300 dark:hover:border-indigo-700 transition flex items-start gap-3.5"
+            >
+              <div className="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                <Icon className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    {c.title}
+                  </span>
+                  {c.badge > 0 && (
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                      {c.badge}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                  {c.desc}
+                </p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <button
+        type="button"
+        onClick={() => setSubSection('menu')}
+        className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-extrabold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
+      >
+        <ChevronLeft className="w-4 h-4" />
+        <span>Daha Menüsüne Dön</span>
+      </button>
+
+      {subSection === 'bildirimler' && (
+        <AdminNotificationCenter
+          adminSession={adminSession}
+          onAdminSessionEstablished={onAdminSessionEstablished}
+          adminServerError={adminServerError}
+          students={students}
+          onNotifyToast={onNotify}
+        />
+      )}
+
+      {subSection === 'odemeler' && (
+        <TeacherPaymentTracker
+          students={students}
+          payments={payments}
+          needsMigration={needsMigration}
+          onSavePayments={onSavePayments}
+          onScheduleUndo={onScheduleUndo}
+          onNotify={onNotify}
+        />
+      )}
+
+      {subSection === 'pdf' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/30 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                AI Soru Üret & A4 PDF Çalışma Kağıdı
+              </h4>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                Görsel diyagramlı yeni nesil sorular üretip doğrudan PDF çıktısı alın.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={onOpenAiGenerator}
+                className="min-h-[44px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>AI Soru Üret</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenWorksheetGenerator(null)}
+                className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white inline-flex items-center gap-1.5"
+              >
+                <Printer className="w-4 h-4" />
+                <span>PDF Üretici</span>
+              </button>
+            </div>
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!newResource.title.trim() || !newResource.url.trim()) {
+                onNotify?.('Başlık ve PDF bağlantısı zorunludur.', 'error');
+                return;
+              }
+              await onAddResource(newResource, sendAnnouncement);
+              setNewResource((p) => ({ ...p, title: '', url: '', description: '' }));
+            }}
+            className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-indigo-600" />
+                <span>Ücretsiz PDF Kaynağı Ekle</span>
+              </span>
+              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={sendAnnouncement}
+                  onChange={(e) => setSendAnnouncement(e.target.checked)}
+                />
+                <span>Bildirim gönder</span>
+              </label>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-2">
+              <select
+                value={newResource.grade}
+                onChange={(e) => setNewResource((p) => ({ ...p, grade: e.target.value }))}
+                className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-bold text-slate-900 dark:text-white"
+              >
+                {RESOURCE_GRADES.map((g) => (
+                  <option key={g}>{g}</option>
+                ))}
+              </select>
+              <select
+                value={newResource.category}
+                onChange={(e) => setNewResource((p) => ({ ...p, category: e.target.value }))}
+                className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-bold text-slate-900 dark:text-white"
+              >
+                {RESOURCE_CATEGORIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-2">
+              <input
+                value={newResource.title}
+                onChange={(e) => setNewResource((p) => ({ ...p, title: e.target.value }))}
+                placeholder="PDF Başlığı"
+                className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+              />
+              <input
+                value={newResource.url}
+                onChange={(e) => setNewResource((p) => ({ ...p, url: e.target.value }))}
+                placeholder="PDF URL (https://...)"
+                className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+              />
+            </div>
+            <button
+              type="submit"
+              className="min-h-[44px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+            >
+              Kaynağı Ekle
+            </button>
+          </form>
+
+          {(resources || []).length > 0 && (
+            <div className="space-y-2">
+              {resources.map((res) => (
+                <div
+                  key={res.id}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-extrabold text-slate-900 dark:text-white truncate">{res.title}</div>
+                    <div className="text-slate-500">{res.grade} • {res.category}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteResource(res.id)}
+                    className="min-w-[40px] min-h-[40px] rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {subSection === 'icerik' && (
+        <div className="space-y-5">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!newVideo.title.trim()) return;
+              await onAddVideo(newVideo);
+              setNewVideo({ title: '', duration: '', topic: '', instagramUrl: '' });
+            }}
+            className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
+          >
+            <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+              Yeni Reels / Ders Kesiti Ekle
+            </div>
+            <div className="grid sm:grid-cols-2 gap-2">
+              <input
+                value={newVideo.title}
+                onChange={(e) => setNewVideo((p) => ({ ...p, title: e.target.value }))}
+                placeholder="Video Başlığı"
+                className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+              />
+              <input
+                value={newVideo.topic}
+                onChange={(e) => setNewVideo((p) => ({ ...p, topic: e.target.value }))}
+                placeholder="Konu (Örn: LGS Taktik)"
+                className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+              />
+              <input
+                value={newVideo.duration}
+                onChange={(e) => setNewVideo((p) => ({ ...p, duration: e.target.value }))}
+                placeholder="Süre (Örn: 00:58)"
+                className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+              />
+              <input
+                value={newVideo.instagramUrl}
+                onChange={(e) => setNewVideo((p) => ({ ...p, instagramUrl: e.target.value }))}
+                placeholder="Instagram Linki"
+                className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+              />
+            </div>
+            <button
+              type="submit"
+              className="min-h-[44px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+            >
+              Video Ekle
+            </button>
+          </form>
+
+          <div className="space-y-2">
+            <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+              Yayınlanan Videolar ({(videos || []).length})
+            </div>
+            {(videos || []).map((v) => (
+              <div
+                key={v.id}
+                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 flex items-center justify-between text-xs"
+              >
+                <span className="font-bold text-slate-900 dark:text-white truncate">{v.title}</span>
+                <button
+                  type="button"
+                  onClick={() => onDeleteVideo(v.id)}
+                  className="min-w-[40px] min-h-[40px] rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-2">
+            <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+              Veli & Öğrenci Yorumları ({(reviews || []).length})
+            </div>
+            {(reviews || []).map((rev) => (
+              <div
+                key={rev.id}
+                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 flex items-center justify-between gap-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="font-extrabold text-slate-900 dark:text-white">
+                    {rev.author} ({rev.status === 'pending' ? 'Onay Bekliyor' : 'Yayında'})
+                  </div>
+                  <div className="text-slate-600 dark:text-slate-300">“{rev.text}”</div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {rev.status === 'pending' && (
+                    <button
+                      type="button"
+                      onClick={() => onApproveReview(rev)}
+                      className="min-h-[38px] px-3 rounded-lg bg-emerald-600 text-white font-bold"
+                    >
+                      Onayla
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onDeleteReview(rev)}
+                    className="min-w-[38px] min-h-[38px] rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {subSection === 'ayarlar' && (
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 grid sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Ad Soyad / Marka</label>
+            <input
+              value={settings.teacherName}
+              onChange={(e) => setSettings((p) => ({ ...p, teacherName: e.target.value }))}
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-sm text-slate-900 dark:text-white"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Alt Başlık</label>
+            <input
+              value={settings.brandSubtitle}
+              onChange={(e) => setSettings((p) => ({ ...p, brandSubtitle: e.target.value }))}
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-sm text-slate-900 dark:text-white"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">WhatsApp (905XX...)</label>
+            <input
+              value={settings.whatsappNumber}
+              onChange={(e) => setSettings((p) => ({ ...p, whatsappNumber: e.target.value }))}
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-sm text-slate-900 dark:text-white"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Yönetici PIN Kodu</label>
+            <input
+              value={settings.adminPin}
+              onChange={(e) => setSettings((p) => ({ ...p, adminPin: e.target.value }))}
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-900 dark:text-white"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Hakkımda Metni</label>
+            <textarea
+              rows={3}
+              value={settings.aboutText}
+              onChange={(e) => setSettings((p) => ({ ...p, aboutText: e.target.value }))}
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 text-sm text-slate-900 dark:text-white"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <button
+              type="button"
+              onClick={() => onPersistSettings(settings)}
+              className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold"
+            >
+              Ayarları Kaydet
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

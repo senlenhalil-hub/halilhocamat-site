@@ -1866,3 +1866,140 @@ export async function listScheduledReminders({ teacherId = DEFAULT_TEACHER_ID, l
   if (error) throw new Error(error.message);
   return data || [];
 }
+
+/* ============================================================================
+ * ÖĞRETMEN ÖZEL VERİLERİ (ÖDEME TAKİBİ & ŞABLONLAR) VE GÜVENLİ YAZMA
+ * ============================================================================ */
+const ALLOWED_ADMIN_STATE_KEYS = new Set([
+  'students',
+  'schedule',
+  'settings',
+  'resources',
+  'videos',
+  'reviews',
+  'question_pool',
+]);
+
+function isMissingTableError(err) {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '').toLowerCase();
+  return code === '42P01' || code === 'PGRST205' || msg.includes('teacher_private_state');
+}
+
+export async function getTeacherPrivateState(teacherId = DEFAULT_TEACHER_ID) {
+  const backend = requireConfiguredStore();
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    const row = store.teacher_private_state?.[teacherId] || {};
+    return {
+      ok: true,
+      needsMigration: false,
+      payments: Array.isArray(row.payments) ? row.payments : [],
+      templates: Array.isArray(row.templates) ? row.templates : [],
+    };
+  }
+  const { data, error } = await backend.sb
+    .from('teacher_private_state')
+    .select('payments, templates, updated_at')
+    .eq('teacher_id', teacherId)
+    .maybeSingle();
+
+  if (error) {
+    if (isMissingTableError(error)) {
+      return { ok: true, needsMigration: true, payments: [], templates: [] };
+    }
+    throw new Error(error.message);
+  }
+  return {
+    ok: true,
+    needsMigration: false,
+    payments: Array.isArray(data?.payments) ? data.payments : [],
+    templates: Array.isArray(data?.templates) ? data.templates : [],
+    updatedAt: data?.updated_at || null,
+  };
+}
+
+export async function saveTeacherPrivateState(teacherId = DEFAULT_TEACHER_ID, patch = {}) {
+  const backend = requireConfiguredStore();
+  const current = await getTeacherPrivateState(teacherId);
+  const nextPayments = Array.isArray(patch.payments) ? patch.payments : current.payments;
+  const nextTemplates = Array.isArray(patch.templates) ? patch.templates : current.templates;
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    if (!store.teacher_private_state) store.teacher_private_state = {};
+    store.teacher_private_state[teacherId] = {
+      payments: nextPayments,
+      templates: nextTemplates,
+      updated_at: new Date().toISOString(),
+    };
+    writeLocalDevStore(store);
+    return { ok: true, needsMigration: false, payments: nextPayments, templates: nextTemplates };
+  }
+
+  const { error } = await backend.sb.from('teacher_private_state').upsert(
+    {
+      teacher_id: teacherId,
+      payments: nextPayments,
+      templates: nextTemplates,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'teacher_id' }
+  );
+
+  if (error) {
+    if (isMissingTableError(error)) {
+      return {
+        ok: true,
+        needsMigration: true,
+        payments: nextPayments,
+        templates: nextTemplates,
+      };
+    }
+    throw new Error(error.message);
+  }
+
+  return { ok: true, needsMigration: false, payments: nextPayments, templates: nextTemplates };
+}
+
+export async function saveAdminSiteStateKey(key, value) {
+  if (!ALLOWED_ADMIN_STATE_KEYS.has(key)) {
+    throw new Error(`İzin verilmeyen veri anahtarı: ${key}`);
+  }
+  const backend = requireConfiguredStore();
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    store.site_state[key] = value;
+    writeLocalDevStore(store);
+    return { ok: true, mode: 'local_dev' };
+  }
+  const { error } = await backend.sb
+    .from('site_state')
+    .upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+  if (error) throw new Error(error.message);
+  return { ok: true, mode: 'cloud' };
+}
+
+export async function updateAdminLessonRequestStatus(id, status) {
+  const backend = requireConfiguredStore();
+  if (backend.type === 'local_dev') {
+    return { ok: true, mode: 'local_dev' };
+  }
+  const { error } = await backend.sb
+    .from('lesson_requests')
+    .update({ status })
+    .eq('id', id);
+  if (error) throw new Error(error.message);
+  return { ok: true, mode: 'cloud' };
+}
+
+export async function deleteAdminLessonRequest(id) {
+  const backend = requireConfiguredStore();
+  if (backend.type === 'local_dev') {
+    return { ok: true, mode: 'local_dev' };
+  }
+  const { error } = await backend.sb.from('lesson_requests').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+  return { ok: true, mode: 'cloud' };
+}
+

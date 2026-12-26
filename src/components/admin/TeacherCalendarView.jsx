@@ -1,0 +1,477 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Calendar,
+  CalendarClock,
+  Check,
+  Plus,
+  Repeat,
+  Trash2,
+  X,
+} from 'lucide-react';
+
+const DAYS_ORDER = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+
+function getTurkishDayName(dateIso) {
+  if (!dateIso) return '';
+  const dt = new Date(`${dateIso}T12:00:00`);
+  if (Number.isNaN(dt.getTime())) return '';
+  const idx = dt.getDay(); // 0=Pazar
+  return ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'][idx];
+}
+
+function getNextDateForDayName(dayName) {
+  const map = { Pazar: 0, Pazartesi: 1, Salı: 2, Çarşamba: 3, Perşembe: 4, Cuma: 5, Cumartesi: 6 };
+  const target = map[dayName];
+  const now = new Date();
+  if (target === undefined) return now.toISOString().slice(0, 10);
+  const diff = (target - now.getDay() + 7) % 7;
+  const d = new Date(now);
+  d.setDate(now.getDate() + diff);
+  return d.toISOString().slice(0, 10);
+}
+
+function addDaysIso(dateIso, days) {
+  const dt = new Date(`${dateIso}T12:00:00`);
+  dt.setDate(dt.getDate() + days);
+  return dt.toISOString().slice(0, 10);
+}
+
+export default function TeacherCalendarView({
+  schedule,
+  students,
+  onToggleSlot,
+  onAddSlot,
+  onDeleteSlot,
+  onPlanLessonsBulk,
+  onRescheduleLesson,
+  onDeletePlannedLesson,
+  onNotify,
+}) {
+  const [viewMode, setViewMode] = useState('week'); // 'week' | 'day'
+  const [selectedDay, setSelectedDay] = useState(() => getTurkishDayName(new Date().toISOString().slice(0, 10)) || 'Pazartesi');
+  const [newSlotDay, setNewSlotDay] = useState('Pazartesi');
+  const [newSlotTime, setNewSlotTime] = useState('');
+
+  // Boş saatten ders planlama modalı
+  const [planModal, setPlanModal] = useState(null); // { day, timeSlot, date, time, studentCodes, title, repeatWeeks }
+  const [savingPlan, setSavingPlan] = useState(false);
+
+  const visibleDays = useMemo(() => {
+    const list = Array.isArray(schedule) ? schedule : [];
+    if (viewMode === 'day') {
+      return list.filter((d) => d.day === selectedDay);
+    }
+    return list;
+  }, [schedule, viewMode, selectedDay]);
+
+  const allPlanned = useMemo(() => {
+    const items = [];
+    for (const s of students || []) {
+      if (s.archived) continue;
+      for (const ls of s.plannedLessons || []) {
+        items.push({ ...ls, student: s, dayName: getTurkishDayName(ls.date) });
+      }
+    }
+    items.sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+    return items;
+  }, [students]);
+
+  const conflictWarning = useMemo(() => {
+    if (!planModal?.date || !planModal?.time) return '';
+    const hit = allPlanned.find(
+      (ls) => ls.date === planModal.date && String(ls.time || '').slice(0, 5) === String(planModal.time).slice(0, 5)
+    );
+    if (hit) {
+      return `Dikkat: ${planModal.date} ${planModal.time} saatinde ${hit.student.name} ile başka bir planlı ders görünüyor.`;
+    }
+    return '';
+  }, [planModal?.date, planModal?.time, allPlanned]);
+
+  const openPlanFromSlot = (dayName, slot) => {
+    const startTime = String(slot.time || '').split(/[–-]/)[0].trim().replace('.', ':') || '17:00';
+    setPlanModal({
+      day: dayName,
+      timeSlot: slot.time,
+      date: getNextDateForDayName(dayName),
+      time: startTime.length === 4 ? `0${startTime}` : startTime,
+      studentCodes: students?.[0]?.code ? [students[0].code] : [],
+      title: 'Birebir Matematik Dersi',
+      repeatWeeks: 1,
+    });
+  };
+
+  const handleSavePlan = async (e) => {
+    e.preventDefault();
+    if (!planModal?.date || !planModal?.time || planModal.studentCodes.length === 0) {
+      onNotify?.('Lütfen öğrenci, tarih ve saat seçin.', 'error');
+      return;
+    }
+    setSavingPlan(true);
+    try {
+      const weeks = Math.max(1, Math.min(8, Number(planModal.repeatWeeks) || 1));
+      const entries = [];
+      for (let w = 0; w < weeks; w += 1) {
+        entries.push({
+          date: addDaysIso(planModal.date, w * 7),
+          time: planModal.time,
+          title: planModal.title.trim() || 'Birebir Matematik Dersi',
+        });
+      }
+      await onPlanLessonsBulk(planModal.studentCodes, entries, {
+        markSlotDay: planModal.day,
+        markSlotTime: planModal.timeSlot,
+      });
+      setPlanModal(null);
+    } catch (err) {
+      onNotify?.(err?.message || 'Ders planlanamadı.', 'error');
+    } finally {
+      setSavingPlan(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Üst Kontroller */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1">
+          <button
+            type="button"
+            onClick={() => setViewMode('week')}
+            className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition ${
+              viewMode === 'week'
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            Haftalık Görünüm
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('day')}
+            className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition ${
+              viewMode === 'day'
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            Günlük Görünüm
+          </button>
+        </div>
+
+        {viewMode === 'day' && (
+          <div className="flex flex-wrap gap-1.5">
+            {DAYS_ORDER.map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => setSelectedDay(d)}
+                className={`min-h-[40px] px-3 rounded-xl text-xs font-bold border ${
+                  selectedDay === d
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                {d.slice(0, 3)}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Yeni Saat Dilimi Ekle */}
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!newSlotTime.trim()) return;
+          await onAddSlot(newSlotDay, newSlotTime.trim());
+          setNewSlotTime('');
+        }}
+        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 flex flex-wrap gap-2"
+      >
+        <select
+          value={newSlotDay}
+          onChange={(e) => setNewSlotDay(e.target.value)}
+          className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-bold text-slate-900 dark:text-white"
+        >
+          {DAYS_ORDER.map((d) => (
+            <option key={d} value={d}>{d}</option>
+          ))}
+        </select>
+        <input
+          value={newSlotTime}
+          onChange={(e) => setNewSlotTime(e.target.value)}
+          placeholder="Saat aralığı (Örn: 17:00 – 18:30)"
+          className="flex-1 min-w-[180px] min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+        />
+        <button
+          type="submit"
+          className="min-h-[44px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Saat Ekle</span>
+        </button>
+      </form>
+
+      {/* Haftalık / Günlük Saatler */}
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        {visibleDays.map((dayObj) => (
+          <div
+            key={dayObj.day}
+            className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5"
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                {dayObj.day}
+              </h4>
+              <span className="text-[11px] font-semibold text-slate-500">
+                {(dayObj.slots || []).filter((s) => s.status === 'musait').length} müsait
+              </span>
+            </div>
+
+            {(dayObj.slots || []).length === 0 ? (
+              <p className="text-xs text-slate-400 py-2">Saat dilimi yok.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {(dayObj.slots || []).map((slot) => {
+                  const isAvailable = slot.status === 'musait';
+                  return (
+                    <div
+                      key={slot.id}
+                      className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${
+                        isAvailable
+                          ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20'
+                          : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onToggleSlot(dayObj.day, slot.id)}
+                        className="text-left min-h-[36px] flex-1"
+                        title="Durumu değiştir (Müsait / Dolu)"
+                      >
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                          {slot.time}
+                        </div>
+                        <div
+                          className={`text-[10px] font-bold ${
+                            isAvailable
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-slate-500 dark:text-slate-400'
+                          }`}
+                        >
+                          {isAvailable ? 'Müsait (dokun: Dolu yap)' : 'Dolu (dokun: Müsait yap)'}
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {isAvailable && (
+                          <button
+                            type="button"
+                            onClick={() => openPlanFromSlot(dayObj.day, slot)}
+                            className="min-h-[36px] px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold"
+                          >
+                            Planla
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onDeleteSlot(dayObj.day, slot.id)}
+                          className="min-w-[36px] min-h-[36px] rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
+                          aria-label="Saati sil"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Yaklaşan Planlı Öğrenci Dersleri */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-indigo-600" />
+            <span>Planlanmış Öğrenci Dersleri ({allPlanned.length})</span>
+          </h4>
+        </div>
+
+        {allPlanned.length === 0 ? (
+          <p className="text-xs text-slate-500 dark:text-slate-400 py-3 text-center">
+            Henüz öğrenciye bağlı planlanmış ders yok. Müsait saatlerde &ldquo;Planla&rdquo;ya basarak ekleyebilirsiniz.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {allPlanned.map((ls) => (
+              <div
+                key={`${ls.student.code}-${ls.id}`}
+                className="rounded-xl border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                    {ls.student.name} • {ls.date} ({ls.dayName}) • {ls.time}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {ls.title}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onRescheduleLesson(ls.student, ls)}
+                    className="min-h-[38px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
+                  >
+                    <CalendarClock className="w-3.5 h-3.5" />
+                    <span>Ertele</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeletePlannedLesson(ls.student, ls)}
+                    className="min-w-[38px] min-h-[38px] rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
+                    aria-label="Planlı dersi sil"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Boş Saatten Ders Planlama Modalı */}
+      {planModal && (
+        <div className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[88dvh] flex flex-col overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  Boş Saate Ders Planla
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {planModal.day} • {planModal.timeSlot}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPlanModal(null)}
+                className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePlan} className="flex-1 overflow-y-auto p-5 space-y-4">
+              {conflictWarning && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-800 p-3 text-xs font-bold text-amber-800 dark:text-amber-300 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{conflictWarning}</span>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Öğrenci(ler) — Grup dersi için birden fazla seçebilirsiniz
+                </label>
+                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-1">
+                  {(students || [])
+                    .filter((s) => !s.archived)
+                    .map((s) => {
+                      const selected = planModal.studentCodes.includes(s.code);
+                      return (
+                        <button
+                          key={s.code}
+                          type="button"
+                          onClick={() =>
+                            setPlanModal((p) => ({
+                              ...p,
+                              studentCodes: selected
+                                ? p.studentCodes.filter((c) => c !== s.code)
+                                : [...p.studentCodes, s.code],
+                            }))
+                          }
+                          className={`min-h-[38px] px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 ${
+                            selected
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          {selected && <Check className="w-3.5 h-3.5" />}
+                          <span>{s.name}</span>
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    Tarih
+                  </label>
+                  <input
+                    type="date"
+                    value={planModal.date}
+                    onChange={(e) => setPlanModal((p) => ({ ...p, date: e.target.value }))}
+                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    Saat
+                  </label>
+                  <input
+                    type="time"
+                    value={planModal.time}
+                    onChange={(e) => setPlanModal((p) => ({ ...p, time: e.target.value }))}
+                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+                  Ders Başlığı / Not
+                </label>
+                <input
+                  value={planModal.title}
+                  onChange={(e) => setPlanModal((p) => ({ ...p, title: e.target.value }))}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-sm text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-600 dark:text-slate-400 mb-1 flex items-center gap-1.5">
+                  <Repeat className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Haftalık Tekrar</span>
+                </label>
+                <select
+                  value={planModal.repeatWeeks}
+                  onChange={(e) => setPlanModal((p) => ({ ...p, repeatWeeks: Number(e.target.value) }))}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-bold text-slate-900 dark:text-white"
+                >
+                  <option value={1}>Tek seferlik (1 hafta)</option>
+                  <option value={2}>2 hafta tekrarla</option>
+                  <option value={4}>4 hafta tekrarla (aylık)</option>
+                </select>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingPlan}
+                className="w-full min-h-[48px] rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-extrabold"
+              >
+                {savingPlan ? 'Planlanıyor...' : 'Dersi Planla & Hatırlatma Kur'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
