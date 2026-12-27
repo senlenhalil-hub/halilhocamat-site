@@ -13,6 +13,11 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { parseLessonDateObj } from '../LessonPackageTracker';
+import {
+  TURKISH_DAYS_ORDER,
+  extractStartTimeKey,
+  getTurkishDayNameFromDate,
+} from '../../data/teacherWeeklyLessons';
 
 function getTodayIso() {
   const d = new Date();
@@ -41,11 +46,13 @@ function getWeekBoundsIso() {
 
 export default function TeacherTodayView({
   students,
+  weeklyLessons = [],
   requests,
   reviews,
   buildWhatsAppUrl,
   settings,
   onOpenFinishLesson,
+  onOpenAddStudentWithName,
   onRescheduleLesson,
   onApproveRequest,
   onDeleteRequest,
@@ -59,6 +66,7 @@ export default function TeacherTodayView({
   const [answeringId, setAnsweringId] = useState('');
 
   const todayIso = getTodayIso();
+  const todayDayName = getTurkishDayNameFromDate(new Date());
   const formattedDate = useMemo(
     () =>
       new Date().toLocaleDateString('tr-TR', {
@@ -69,18 +77,44 @@ export default function TeacherTodayView({
     []
   );
 
-  // Bugünkü ve bu haftaki dersler (saat sırasıyla)
+  const findStudentByName = (name) => {
+    const q = String(name || '').toLocaleLowerCase('tr-TR').trim();
+    if (!q) return null;
+    return (students || []).find((s) => String(s.name || '').toLocaleLowerCase('tr-TR').trim() === q) || null;
+  };
+
+  // Bugünkü ve bu haftaki dersler (saat sırasıyla: tek seferlik planlı + haftalık özel dersler)
   const { todaysLessons, weekLessonsCount } = useMemo(() => {
     const { start, end } = getWeekBoundsIso();
     const todayList = [];
     let weekCount = 0;
+
+    for (const wl of weeklyLessons || []) {
+      weekCount += 1;
+      if (wl.day === todayDayName) {
+        const matched = findStudentByName(wl.studentName);
+        todayList.push({
+          id: wl.id,
+          time: wl.time,
+          title: wl.note || 'Haftalık Özel Ders',
+          studentName: wl.studentName,
+          student: matched,
+          isWeekly: true,
+        });
+      }
+    }
 
     for (const s of students || []) {
       if (s.archived) continue;
       for (const ls of s.plannedLessons || []) {
         if (!ls?.date) continue;
         if (ls.date === todayIso) {
-          todayList.push({ ...ls, student: s });
+          todayList.push({
+            ...ls,
+            studentName: s.name,
+            student: s,
+            isWeekly: false,
+          });
         }
         const dt = new Date(`${ls.date}T12:00:00`);
         if (!Number.isNaN(dt.getTime()) && dt >= start && dt <= end) {
@@ -89,9 +123,11 @@ export default function TeacherTodayView({
       }
     }
 
-    todayList.sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+    todayList.sort((a, b) =>
+      extractStartTimeKey(a.time).localeCompare(extractStartTimeKey(b.time))
+    );
     return { todaysLessons: todayList, weekLessonsCount: weekCount };
-  }, [students, todayIso]);
+  }, [students, weeklyLessons, todayIso, todayDayName]);
 
   // Bekleyen İşler (talepler + sorular + ödev onayları + yorum onayları)
   const pendingItems = useMemo(() => {
@@ -225,7 +261,7 @@ export default function TeacherTodayView({
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
             <Clock className="w-4 h-4 text-indigo-600" />
-            <span>Bugünkü Dersler</span>
+            <span>Bugünkü Dersler ({todayDayName})</span>
           </h3>
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
             Saat sırasıyla
@@ -233,31 +269,39 @@ export default function TeacherTodayView({
         </div>
 
         {todaysLessons.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center text-sm text-slate-500 dark:text-slate-400">
-            Bugün için planlı ders bulunmuyor. Takvim sekmesinden veya + düğmesinden ders planlayabilirsiniz.
+          <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 text-center text-sm text-slate-500 dark:text-slate-400">
+            Bugün ({todayDayName}) için özel ders görünmüyor. Aşağıdan haftalık programınızı görebilirsiniz.
           </div>
         ) : (
           <div className="space-y-2.5">
             {todaysLessons.map((ls) => (
               <div
-                key={`${ls.student.code}-${ls.id}`}
+                key={`${ls.student?.code || 'wl'}-${ls.id}`}
                 className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold">
                       {ls.time || 'Saat yok'}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => onOpenStudent(ls.student.code)}
-                      className="text-sm font-extrabold text-slate-900 dark:text-white hover:text-indigo-600 truncate"
-                    >
-                      {ls.student.name}
-                    </button>
-                    <span className="text-xs text-slate-500 dark:text-slate-400">
-                      {ls.student.grade}
-                    </span>
+                    {ls.student ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenStudent(ls.student.code)}
+                        className="text-sm font-extrabold text-slate-900 dark:text-white hover:text-indigo-600 truncate"
+                      >
+                        {ls.studentName}
+                      </button>
+                    ) : (
+                      <span className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                        {ls.studentName}
+                      </span>
+                    )}
+                    {ls.student?.grade && (
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {ls.student.grade}
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs text-slate-600 dark:text-slate-300 truncate">
                     {ls.title || 'Birebir Matematik Dersi'}
@@ -267,16 +311,20 @@ export default function TeacherTodayView({
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => onOpenFinishLesson(ls.student)}
+                    onClick={() =>
+                      ls.student
+                        ? onOpenFinishLesson(ls.student)
+                        : onOpenAddStudentWithName?.(ls.studentName)
+                    }
                     className="min-h-[44px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Dersi Bitir</span>
+                    <span>{ls.student ? 'Dersi Bitir' : 'Öğrenci Ekle & Bitir'}</span>
                   </button>
                   <a
                     href={buildWhatsAppUrl(
                       settings?.whatsappNumber,
-                      `Merhaba, ${ls.student.name} ile bugün saat ${ls.time} dersimizi hatırlatmak istedim.`
+                      `Merhaba, ${ls.studentName} ile bugün saat ${ls.time} dersimizi hatırlatmak istedim.`
                     )}
                     target="_blank"
                     rel="noreferrer"
@@ -285,19 +333,86 @@ export default function TeacherTodayView({
                     <MessageSquare className="w-3.5 h-3.5" />
                     <span>WhatsApp</span>
                   </a>
-                  <button
-                    type="button"
-                    onClick={() => onRescheduleLesson(ls.student, ls)}
-                    className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
-                  >
-                    <CalendarClock className="w-3.5 h-3.5" />
-                    <span>Ertele</span>
-                  </button>
+                  {ls.student && !ls.isWeekly && (
+                    <button
+                      type="button"
+                      onClick={() => onRescheduleLesson(ls.student, ls)}
+                      className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
+                    >
+                      <CalendarClock className="w-3.5 h-3.5" />
+                      <span>Ertele</span>
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
           </div>
         )}
+      </section>
+
+      {/* Haftalık Özel Ders Programım (İsimli Özet) */}
+      <section className="space-y-2.5">
+        <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+          <CalendarClock className="w-4 h-4 text-indigo-600" />
+          <span>Haftalık Özel Ders Programım</span>
+        </h3>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {TURKISH_DAYS_ORDER.map((day) => {
+            const dayLessons = (weeklyLessons || [])
+              .filter((w) => w.day === day)
+              .sort((a, b) => extractStartTimeKey(a.time).localeCompare(extractStartTimeKey(b.time)));
+            const isToday = day === todayDayName;
+            return (
+              <div
+                key={day}
+                className={`rounded-2xl border p-3.5 space-y-2 ${
+                  isToday
+                    ? 'border-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/30 dark:border-indigo-700'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                    {day} {isToday ? '• Bugün' : ''}
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    {dayLessons.length > 0 ? `${dayLessons.length} ders` : 'Boş'}
+                  </span>
+                </div>
+                {dayLessons.length === 0 ? (
+                  <div className="text-xs text-slate-400">Özel ders yok</div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {dayLessons.map((w) => {
+                      const matched = findStudentByName(w.studentName);
+                      return (
+                        <div
+                          key={w.id}
+                          className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5 text-xs"
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              matched
+                                ? onOpenStudent(matched.code)
+                                : onOpenAddStudentWithName?.(w.studentName)
+                            }
+                            className="font-extrabold text-slate-900 dark:text-white hover:text-indigo-600 truncate text-left"
+                          >
+                            {w.studentName}
+                          </button>
+                          <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 shrink-0">
+                            {w.time}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       {/* Bekleyen İşler */}

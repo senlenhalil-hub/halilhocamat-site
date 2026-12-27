@@ -32,6 +32,10 @@ import {
   updateLessonRequestViaApi,
 } from '../../lib/teacherApi';
 import { triggerAutomaticNotificationFromAdmin } from '../../lib/pwaClient';
+import {
+  loadTeacherWeeklyLessons,
+  saveTeacherWeeklyLessons,
+} from '../../data/teacherWeeklyLessons';
 
 const NAV_TABS = [
   { id: 'bugun', label: 'Bugün', icon: Home },
@@ -84,10 +88,16 @@ export default function TeacherPanel({
   const [studentSubTab, setStudentSubTab] = useState('ders');
   const [tabHistory, setTabHistory] = useState([]);
 
-  // Öğretmen özel verileri (ödeme takibi + şablonlar — site_state'e yazılmaz)
+  // Öğretmen özel verileri (ödeme takibi + şablonlar + isimli haftalık dersler — site_state'e yazılmaz)
   const [payments, setPayments] = useState([]);
   const [templates, setTemplates] = useState([]);
+  const [weeklyLessons, setWeeklyLessons] = useState(() => loadTeacherWeeklyLessons());
   const [needsMigration, setNeedsMigration] = useState(false);
+
+  const handleUpdateWeeklyLessons = (nextList) => {
+    setWeeklyLessons(nextList);
+    saveTeacherWeeklyLessons(nextList);
+  };
 
   // Modallar
   const [finishLessonStudent, setFinishLessonStudent] = useState(null);
@@ -1046,6 +1056,8 @@ export default function TeacherPanel({
                   <TeacherCalendarView
                     schedule={schedule}
                     students={students}
+                    weeklyLessons={weeklyLessons}
+                    onUpdateWeeklyLessons={handleUpdateWeeklyLessons}
                     onToggleSlot={async (dayName, slotId) => {
                       const next = (schedule || []).map((d) =>
                         d.day === dayName

@@ -4,11 +4,13 @@ import {
   Calendar,
   CalendarClock,
   Check,
+  Pencil,
   Plus,
   Repeat,
   Trash2,
   X,
 } from 'lucide-react';
+import { extractStartTimeKey } from '../../data/teacherWeeklyLessons';
 
 const DAYS_ORDER = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 
@@ -40,6 +42,8 @@ function addDaysIso(dateIso, days) {
 export default function TeacherCalendarView({
   schedule,
   students,
+  weeklyLessons = [],
+  onUpdateWeeklyLessons,
   onToggleSlot,
   onAddSlot,
   onDeleteSlot,
@@ -52,10 +56,39 @@ export default function TeacherCalendarView({
   const [selectedDay, setSelectedDay] = useState(() => getTurkishDayName(new Date().toISOString().slice(0, 10)) || 'Pazartesi');
   const [newSlotDay, setNewSlotDay] = useState('Pazartesi');
   const [newSlotTime, setNewSlotTime] = useState('');
+  const [editingSlotName, setEditingSlotName] = useState(null); // { day, time, studentName }
 
   // Boş saatten ders planlama modalı
   const [planModal, setPlanModal] = useState(null); // { day, timeSlot, date, time, studentCodes, title, repeatWeeks }
   const [savingPlan, setSavingPlan] = useState(false);
+
+  const findWeeklyLessonForSlot = (dayName, slotTime, slotStatus) => {
+    const dayList = (weeklyLessons || []).filter((w) => w.day === dayName);
+    const slotKey = extractStartTimeKey(slotTime);
+    const exact = dayList.find((w) => extractStartTimeKey(w.time) === slotKey);
+    if (exact) return exact;
+    if (slotStatus === 'dolu') {
+      return dayList.find((w) => extractStartTimeKey(w.time).slice(0, 2) === slotKey.slice(0, 2)) || null;
+    }
+    return null;
+  };
+
+  const handleSaveSlotStudentName = (e) => {
+    e.preventDefault();
+    if (!editingSlotName || !onUpdateWeeklyLessons) return;
+    const { day, time, studentName } = editingSlotName;
+    const trimmed = studentName.trim();
+    const slotKey = extractStartTimeKey(time);
+    const filtered = (weeklyLessons || []).filter(
+      (w) => !(w.day === day && (extractStartTimeKey(w.time) === slotKey || extractStartTimeKey(w.time).slice(0, 2) === slotKey.slice(0, 2)))
+    );
+    const next = trimmed
+      ? [...filtered, { id: `wl-${Date.now()}`, day, time, studentName: trimmed, note: 'Haftalık özel ders' }]
+      : filtered;
+    onUpdateWeeklyLessons(next);
+    setEditingSlotName(null);
+    onNotify?.(trimmed ? `${day} ${time} → ${trimmed} kaydedildi.` : 'Ders ismi kaldırıldı.');
+  };
 
   const visibleDays = useMemo(() => {
     const list = Array.isArray(schedule) ? schedule : [];
@@ -235,26 +268,34 @@ export default function TeacherCalendarView({
               <div className="space-y-1.5">
                 {(dayObj.slots || []).map((slot) => {
                   const isAvailable = slot.status === 'musait';
+                  const assigned = findWeeklyLessonForSlot(dayObj.day, slot.time, slot.status);
                   return (
                     <div
                       key={slot.id}
                       className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${
                         isAvailable
                           ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20'
-                          : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60'
+                          : 'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20'
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => onToggleSlot(dayObj.day, slot.id)}
-                        className="text-left min-h-[36px] flex-1"
+                        className="text-left min-h-[36px] flex-1 min-w-0"
                         title="Durumu değiştir (Müsait / Dolu)"
                       >
-                        <div className="text-xs font-extrabold text-slate-900 dark:text-white">
-                          {slot.time}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                            {slot.time}
+                          </span>
+                          {assigned?.studentName && !isAvailable && (
+                            <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-indigo-600 text-white truncate max-w-[140px]">
+                              {assigned.studentName}
+                            </span>
+                          )}
                         </div>
                         <div
-                          className={`text-[10px] font-bold ${
+                          className={`text-[10px] font-bold mt-0.5 ${
                             isAvailable
                               ? 'text-emerald-700 dark:text-emerald-400'
                               : 'text-slate-500 dark:text-slate-400'
@@ -265,6 +306,21 @@ export default function TeacherCalendarView({
                       </button>
 
                       <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingSlotName({
+                              day: dayObj.day,
+                              time: slot.time,
+                              studentName: assigned?.studentName || '',
+                            })
+                          }
+                          className="min-w-[36px] min-h-[36px] rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 flex items-center justify-center"
+                          title="Öğrenci adı yaz / düzenle"
+                          aria-label="Öğrenci adı düzenle"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
                         {isAvailable && (
                           <button
                             type="button"
@@ -467,6 +523,48 @@ export default function TeacherCalendarView({
                 className="w-full min-h-[48px] rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-extrabold"
               >
                 {savingPlan ? 'Planlanıyor...' : 'Dersi Planla & Hatırlatma Kur'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Saat Dilimi Öğrenci Adı Düzenleme Modalı */}
+      {editingSlotName && (
+        <div className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-sm bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  Ders Öğrencisi
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {editingSlotName.day} • {editingSlotName.time} (yalnızca siz görürsünüz)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingSlotName(null)}
+                className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveSlotStudentName} className="space-y-3">
+              <input
+                autoFocus
+                value={editingSlotName.studentName}
+                onChange={(e) =>
+                  setEditingSlotName((p) => ({ ...p, studentName: e.target.value }))
+                }
+                placeholder="Örn: Belis, Eliz, Can..."
+                className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-sm text-slate-900 dark:text-white"
+              />
+              <button
+                type="submit"
+                className="w-full min-h-[48px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold"
+              >
+                Kaydet
               </button>
             </form>
           </div>
