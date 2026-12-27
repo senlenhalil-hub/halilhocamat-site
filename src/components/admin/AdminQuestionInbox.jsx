@@ -10,6 +10,7 @@ import {
   RotateCcw,
   School,
   Send,
+  Sparkles,
   Square,
   Trash2,
   Volume2,
@@ -403,10 +404,49 @@ export default function AdminQuestionInbox({
   const [imageDrafts, setImageDrafts] = useState({});
   const [drawingQuestion, setDrawingQuestion] = useState(null);
   const [imageBusyId, setImageBusyId] = useState('');
+  const [aiBusyId, setAiBusyId] = useState('');
   const [recordingForId, setRecordingForId] = useState('');
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [busyId, setBusyId] = useState('');
   const [previewImg, setPreviewImg] = useState('');
+
+  const handleAiSolve = async (q) => {
+    if (!adminSession?.token) {
+      onNotify?.('Yapay zeka çözümü için doğrulanmış öğretmen oturumu gerekli.', 'error');
+      return;
+    }
+    setAiBusyId(q.id);
+    try {
+      const resp = await fetch('/api/soru-coz', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminSession.token}`,
+        },
+        body: JSON.stringify({
+          imageData: q.imageData || '',
+          topic: q.topic || '',
+          note: q.note || '',
+          grade: student?.grade || '',
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Yapay zeka soruyu çözemedi.');
+      }
+      if (data.diagramDataUrl) {
+        setImageDrafts((prev) => ({ ...prev, [q.id]: data.diagramDataUrl }));
+      }
+      if (data.solutionText) {
+        setReplyTexts((prev) => ({ ...prev, [q.id]: data.solutionText }));
+      }
+      onNotify?.('Gemini 3B görsel ve adım adım çözüm hazırladı! İnceleyip gönderebilirsiniz.');
+    } catch (err) {
+      onNotify?.(err?.message || 'AI çözümü sırasında hata oluştu.', 'error');
+    } finally {
+      setAiBusyId('');
+    }
+  };
 
   const mediaRecorderRef = useRef(null);
   const streamRef = useRef(null);
@@ -716,6 +756,20 @@ export default function AdminQuestionInbox({
 
                 <button
                   type="button"
+                  disabled={aiBusyId === q.id || busyId === q.id}
+                  onClick={() => handleAiSolve(q)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60 text-white px-3 py-2 text-xs font-extrabold shadow-sm active:scale-[0.97] transition"
+                >
+                  {aiBusyId === q.id ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" />
+                  )}
+                  <span>{aiBusyId === q.id ? '3B Çözülüyor...' : 'AI ile 3B Çöz'}</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setDrawingQuestion(q)}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 px-3 py-2 text-xs font-extrabold active:scale-[0.97] transition"
                 >
@@ -754,19 +808,19 @@ export default function AdminQuestionInbox({
                 </button>
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
+              <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-end">
+                <textarea
+                  rows={draftText && draftText.includes('\n') ? 4 : 2}
                   value={draftText}
                   onChange={(e) => setReplyTexts((prev) => ({ ...prev, [q.id]: e.target.value }))}
-                  placeholder="Kısa çözüm notu veya açıklama yazın (opsiyonel)..."
-                  className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium"
+                  placeholder="Kısa çözüm notu veya AI çözümü..."
+                  className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium leading-relaxed"
                 />
                 <button
                   type="button"
-                  disabled={busyId === q.id || imageBusyId === q.id}
+                  disabled={busyId === q.id || imageBusyId === q.id || aiBusyId === q.id}
                   onClick={() => handleSendAnswer(q, 'answered')}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-4 py-2 text-xs shadow-sm active:scale-[0.97] transition shrink-0"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-4 py-2.5 text-xs shadow-sm active:scale-[0.97] transition shrink-0"
                 >
                   {busyId === q.id ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
