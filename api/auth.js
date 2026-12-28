@@ -131,14 +131,24 @@ export default async function handler(req, res) {
         });
       }
 
+      const normalizeCode = (raw) =>
+        String(raw || '')
+          .trim()
+          .replace(/İ/g, 'I')
+          .replace(/ı/g, 'I')
+          .replace(/i/g, 'I')
+          .normalize('NFKD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toUpperCase();
+
       const role = body?.role === 'student' ? 'student' : 'parent';
-      const code = String(body?.studentCode || '').trim().toUpperCase();
-      if (!code) {
+      const inputNorm = normalizeCode(body?.studentCode);
+      if (!inputNorm) {
         return sendJson(res, 400, { ok: false, error: 'Lütfen öğrenci erişim kodunu girin.' });
       }
 
       const { students } = await getAdminPinAndStudents(teacherId, body?.clientHints);
-      const matched = students.find((s) => String(s?.code || '').trim().toUpperCase() === code);
+      const matched = students.find((s) => normalizeCode(s?.code) === inputNorm);
 
       if (!matched) {
         return sendJson(res, 404, {
@@ -146,6 +156,8 @@ export default async function handler(req, res) {
           error: 'Bu koda ait öğrenci kaydı bulunamadı. Lütfen öğretmeninizin verdiği kodu kontrol edin.',
         });
       }
+
+      const code = String(matched.code || '').trim().toUpperCase();
 
       // Hem öğrenci hem veli hesabını senkronla ki hedef kitle sayıları tam olsun
       const studentAccount = await ensureAppUser({

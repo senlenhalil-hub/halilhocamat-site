@@ -1409,30 +1409,64 @@ export default function App() {
     notify('Motivasyon sözü eklendi!');
   };
 
+  const normalizeStudentCode = (raw) =>
+    String(raw || '')
+      .trim()
+      .replace(/İ/g, 'I')
+      .replace(/ı/g, 'I')
+      .replace(/i/g, 'I')
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase();
+
   const handlePortalLookup = async (codeToCheck, roleOverride = null) => {
-    const clean = (codeToCheck ?? studentCodeInput).trim().toUpperCase();
+    const rawClean = (codeToCheck ?? studentCodeInput).trim();
+    const cleanNorm = normalizeStudentCode(rawClean);
     const targetRole = roleOverride || portalRole;
-    if (!clean) {
+    if (!cleanNorm) {
       setPortalError('Lütfen öğrenci erişim kodunu girin.');
       return;
     }
 
-    const found = students.find((s) => s.code.toUpperCase() === clean);
+    let found = students.find((s) => normalizeStudentCode(s.code) === cleanNorm);
     if (!found) {
-      setPortalError('Bu koda ait öğrenci kaydı bulunamadı. Lütfen öğretmeninizin verdiği kodu kontrol edin.');
-      return;
+      try {
+        const fresh = await loadInitialData();
+        if (Array.isArray(fresh?.students)) {
+          setStudents(fresh.students);
+          found = fresh.students.find((s) => normalizeStudentCode(s.code) === cleanNorm);
+        }
+      } catch {
+        // ignore and let loginPortalOnServer try
+      }
     }
 
+    const codeForServer = found?.code || rawClean.toUpperCase();
     setPortalError('');
-    setStudentCodeInput(found.code);
+    setStudentCodeInput(found?.code || rawClean);
     setPortalAuthLoading(true);
 
     try {
       const sessionObj = await loginPortalOnServer({
         role: targetRole,
-        studentCode: found.code,
+        studentCode: codeForServer,
         studentsHint: students,
       });
+      if (!found && sessionObj?.user?.studentCode) {
+        const fresh2 = await loadInitialData().catch(() => null);
+        if (Array.isArray(fresh2?.students)) {
+          setStudents(fresh2.students);
+          found = fresh2.students.find(
+            (s) => normalizeStudentCode(s.code) === normalizeStudentCode(sessionObj.user.studentCode)
+          );
+        }
+      }
+      if (!found) {
+        setPortalSession(null);
+        setActiveStudentCode('');
+        setPortalError('Bu koda ait öğrenci kaydı bulunamadı. Lütfen öğretmeninizin verdiği kodu kontrol edin.');
+        return;
+      }
       setPortalSession(sessionObj);
       setActiveStudentCode(found.code);
       setPortalNavTab('summary');
@@ -1448,10 +1482,12 @@ export default function App() {
         return next;
       });
       setPushRefreshTick((t) => t + 1);
-    } catch {
+    } catch (err) {
       setPortalSession(null);
       setActiveStudentCode('');
-      setPortalError('Giriş doğrulanamadı. Kodu kontrol edip tekrar deneyin.');
+      setPortalError(
+        err?.message || 'Bu koda ait öğrenci kaydı bulunamadı. Lütfen öğretmeninizin verdiği kodu kontrol edin.'
+      );
     } finally {
       setPortalAuthLoading(false);
     }
