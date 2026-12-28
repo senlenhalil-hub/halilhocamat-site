@@ -516,7 +516,7 @@ export default function LessonPackageTracker({
             className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#0b1230] to-indigo-700 hover:from-indigo-900 hover:to-indigo-600 text-white font-extrabold px-3.5 py-2 text-xs shadow transition"
           >
             {showAddForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-            <span>{showAddForm ? 'Formu Kapat' : '+ Yapılan Ders Ekle'}</span>
+            <span>{showAddForm ? 'Formu Kapat' : 'Yapılan Ders Ekle'}</span>
           </button>
         )}
       </div>

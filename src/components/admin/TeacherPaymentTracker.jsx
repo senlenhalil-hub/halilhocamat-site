@@ -159,56 +159,86 @@ export default function TeacherPaymentTracker({
           <CreditCard className="w-4 h-4 text-indigo-600" />
           <span>Yeni Paket / Ödeme Kaydı (Yalnızca Öğretmen Görür)</span>
         </div>
-        <div className="grid sm:grid-cols-3 gap-2">
+        <div className="grid sm:grid-cols-3 gap-2.5">
           {!fixedStudentCode && (
-            <select
-              value={activeCode}
-              onChange={(e) => setStudentCode(e.target.value)}
-              className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-bold text-slate-900 dark:text-white"
-            >
-              {(students || []).map((s) => (
-                <option key={s.code} value={s.code}>
-                  {s.name} ({s.code})
-                </option>
-              ))}
-            </select>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                Öğrenci
+              </label>
+              <select
+                value={activeCode}
+                onChange={(e) => setStudentCode(e.target.value)}
+                className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-bold text-slate-900 dark:text-white"
+              >
+                {(students || []).map((s) => (
+                  <option key={s.code} value={s.code}>
+                    {s.name} ({s.code})
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
-          <input
-            type="number"
-            min="1"
-            value={packageTotal}
-            onChange={(e) => setPackageTotal(e.target.value)}
-            placeholder="Paket (ders)"
-            className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
-          />
-          <input
-            type="number"
-            min="1"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            placeholder="Tutar (₺)"
-            className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-bold text-slate-900 dark:text-white"
-          />
-          <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-bold text-slate-900 dark:text-white"
-          >
-            <option value="odendi">Ödendi</option>
-            <option value="bekliyor">Bekliyor</option>
-          </select>
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
-          />
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Not (Örn: Aralık 8 ders paketi)"
-            className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
-          />
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+              Paket Ders Sayısı
+            </label>
+            <input
+              type="number"
+              min="1"
+              value={packageTotal}
+              onChange={(e) => setPackageTotal(e.target.value)}
+              placeholder="Örn: 8"
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+              Tutar (₺)
+            </label>
+            <input
+              type="number"
+              min="1"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="Tutar (₺)"
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-bold text-slate-900 dark:text-white"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+              Ödeme Durumu
+            </label>
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-bold text-slate-900 dark:text-white"
+            >
+              <option value="odendi">Ödendi</option>
+              <option value="bekliyor">Bekliyor</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+              Tarih
+            </label>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+              Açıklama / Not
+            </label>
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Örn: Aralık 8 ders paketi"
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+            />
+          </div>
         </div>
         <button
           type="submit"
@@ -231,6 +261,9 @@ export default function TeacherPaymentTracker({
             const st = (students || []).find((s) => s.code === p.studentCode);
             const used = st?.lessonLogs?.length || 0;
             const remaining = Math.max(0, (Number(p.packageTotal) || 8) - (used % (Number(p.packageTotal) || 8)));
+            const formattedDate = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || ''))
+              ? `${p.date.slice(8, 10)}.${p.date.slice(5, 7)}.${p.date.slice(0, 4)}`
+              : p.date;
             return (
               <div
                 key={p.id}
@@ -246,7 +279,7 @@ export default function TeacherPaymentTracker({
                     </span>
                   </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400">
-                    {p.date} • {p.packageTotal || 8} derslik paket (kalan tahmini: {remaining} ders)
+                    {formattedDate} • {p.packageTotal || 8} derslik paket (kalan tahmini: {remaining} ders)
                     {p.note ? ` • ${p.note}` : ''}
                   </div>
                 </div>

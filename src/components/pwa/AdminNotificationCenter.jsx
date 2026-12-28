@@ -782,6 +782,39 @@ export default function AdminNotificationCenter({
           </div>
 
           <div className="grid sm:grid-cols-2 gap-3">
+            {/* C) Bildirim Görseli (İsteğe Bağlı) */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1">
+                <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
+                C) Bildirim Görseli (İsteğe Bağlı)
+              </label>
+              <input
+                type="url"
+                value={form.imageUrl}
+                onChange={(e) => setForm((p) => ({ ...p, imageUrl: e.target.value }))}
+                placeholder="https://..."
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+              />
+            </div>
+
+            {/* Tıklayınca Açılacak Sayfa */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Bildirime Dokununca Açılacak Sayfa
+              </label>
+              <select
+                value={form.actionUrl}
+                onChange={(e) => setForm((p) => ({ ...p, actionUrl: e.target.value }))}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
+              >
+                <option value="/veli">Veli & Öğrenci Paneli (/veli)</option>
+                <option value="/">Ana Sayfa (/)</option>
+                <option value="/link">Instagram Bio (/link)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-3">
             {/* D) Bildirim Türü */}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -841,41 +874,6 @@ export default function AdminNotificationCenter({
               </select>
             </div>
           )}
-
-          <div className="grid sm:grid-cols-2 gap-3">
-            {/* C) Bildirim Görseli (İsteğe Bağlı) */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1">
-                <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
-                C) Bildirim Görseli (İsteğe Bağlı)
-              </label>
-              <input
-                type="url"
-                value={form.imageUrl}
-                onChange={(e) => setForm((p) => ({ ...p, imageUrl: e.target.value }))}
-                placeholder="https://..."
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-              />
-            </div>
-
-            {/* Tıklayınca Açılacak Sayfa */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Bildirime Dokununca Açılacak Sayfa
-              </label>
-              <select
-                value={form.actionUrl}
-                onChange={(e) => setForm((p) => ({ ...p, actionUrl: e.target.value }))}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
-              >
-                <option value="/veli">Öğrenci & Veli Takip Ekranı (/veli)</option>
-                <option value="/">Ana Sayfa (/)</option>
-                <option value="/#kaynaklar">Ücretsiz PDF Kaynaklar (/#kaynaklar)</option>
-                <option value="/#takvim">Müsait Ders Saatleri (/#takvim)</option>
-                <option value="/link">Instagram Bio Ekranı (/link)</option>
-              </select>
-            </div>
-          </div>
 
           {/* F) GÖNDER Butonu */}
           <button

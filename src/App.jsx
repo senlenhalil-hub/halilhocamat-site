@@ -593,21 +593,21 @@ function ScoreChart({ scores, maxScore = 100, unit = 'Puan' }) {
               y1={y}
               x2={width - padX}
               y2={y}
-              stroke="#e2e8f0"
+              className="stroke-slate-200 dark:stroke-slate-700"
               strokeDasharray="4 4"
             />
           );
         })}
         <path d={areaPath} fill="url(#scoreArea)" />
-        <path d={linePath} fill="none" stroke="#2563eb" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        <path d={linePath} fill="none" stroke="#3b82f6" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
         {points.map((p, i) => (
           <g key={i}>
-            <circle cx={p.x} cy={p.y} r="5.5" fill="#ffffff" stroke="#2563eb" strokeWidth="3" />
+            <circle cx={p.x} cy={p.y} r="5.5" className="fill-white dark:fill-slate-900" stroke="#3b82f6" strokeWidth="3" />
             <text
               x={p.x}
               y={p.y - 12}
               textAnchor="middle"
-              className="fill-slate-800 text-[11px] font-bold"
+              className="fill-slate-800 dark:fill-slate-100 text-[11px] font-bold"
             >
               {p.value} {unit === 'Net' ? 'Net' : ''}
             </text>
@@ -615,7 +615,7 @@ function ScoreChart({ scores, maxScore = 100, unit = 'Puan' }) {
               x={p.x}
               y={height - 6}
               textAnchor="middle"
-              className="fill-slate-500 text-[10px] font-medium"
+              className="fill-slate-500 dark:fill-slate-300 text-[10px] font-medium"
             >
               {p.label}
             </text>
@@ -4607,6 +4607,7 @@ export default function App() {
         editingStudentCode={editingStudentCode}
         setEditingStudentCode={setEditingStudentCode}
         buildWhatsAppUrl={buildWhatsAppUrl}
+        ScoreChart={ScoreChart}
         notify={notify}
         onOpenWorksheetGenerator={(st) => {
           setWorksheetStudentOverride(st || editingStudent || null);

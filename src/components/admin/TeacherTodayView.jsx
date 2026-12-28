@@ -47,6 +47,7 @@ function getWeekBoundsIso() {
 export default function TeacherTodayView({
   students,
   weeklyLessons = [],
+  schedule = [],
   requests,
   reviews,
   buildWhatsAppUrl,
@@ -83,14 +84,16 @@ export default function TeacherTodayView({
     return (students || []).find((s) => String(s.name || '').toLocaleLowerCase('tr-TR').trim() === q) || null;
   };
 
-  // Bugünkü ve bu haftaki dersler (saat sırasıyla: tek seferlik planlı + haftalık özel dersler)
+  // Bugünkü ve bu haftaki dersler (saat sırasıyla: haftalık program + takvim dolu saatler + tek seferlik planlı)
   const { todaysLessons, weekLessonsCount } = useMemo(() => {
     const { start, end } = getWeekBoundsIso();
     const todayList = [];
     let weekCount = 0;
+    const coveredKeys = new Set();
 
     for (const wl of weeklyLessons || []) {
       weekCount += 1;
+      coveredKeys.add(`${wl.day}|${extractStartTimeKey(wl.time).slice(0, 2)}`);
       if (wl.day === todayDayName) {
         const matched = findStudentByName(wl.studentName);
         todayList.push({
@@ -101,6 +104,25 @@ export default function TeacherTodayView({
           student: matched,
           isWeekly: true,
         });
+      }
+    }
+
+    for (const dayObj of schedule || []) {
+      for (const slot of dayObj.slots || []) {
+        if (slot.status !== 'dolu') continue;
+        const key = `${dayObj.day}|${extractStartTimeKey(slot.time).slice(0, 2)}`;
+        if (coveredKeys.has(key)) continue;
+        weekCount += 1;
+        if (dayObj.day === todayDayName) {
+          todayList.push({
+            id: `sched-${slot.id}`,
+            time: slot.time,
+            title: 'Takvimde Dolu Özel Ders',
+            studentName: 'Özel Ders',
+            student: null,
+            isWeekly: true,
+          });
+        }
       }
     }
 
@@ -127,7 +149,7 @@ export default function TeacherTodayView({
       extractStartTimeKey(a.time).localeCompare(extractStartTimeKey(b.time))
     );
     return { todaysLessons: todayList, weekLessonsCount: weekCount };
-  }, [students, weeklyLessons, todayIso, todayDayName]);
+  }, [students, weeklyLessons, schedule, todayIso, todayDayName]);
 
   // Bekleyen İşler (talepler + sorular + ödev onayları + yorum onayları)
   const pendingItems = useMemo(() => {
@@ -350,14 +372,14 @@ export default function TeacherTodayView({
         )}
       </section>
 
-      {/* Haftalık Özel Ders Programım (İsimli Özet) */}
+      {/* Haftalık Özel Ders Programım (Dengeli 6 Gün Grid + Pazar Özeti) */}
       <section className="space-y-2.5">
         <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
           <CalendarClock className="w-4 h-4 text-indigo-600" />
           <span>Haftalık Özel Ders Programım</span>
         </h3>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {TURKISH_DAYS_ORDER.map((day) => {
+          {TURKISH_DAYS_ORDER.filter((d) => d !== 'Pazar').map((day) => {
             const dayLessons = (weeklyLessons || [])
               .filter((w) => w.day === day)
               .sort((a, b) => extractStartTimeKey(a.time).localeCompare(extractStartTimeKey(b.time)));
@@ -367,7 +389,7 @@ export default function TeacherTodayView({
                 key={day}
                 className={`rounded-2xl border p-3.5 space-y-2 ${
                   isToday
-                    ? 'border-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/30 dark:border-indigo-700'
+                    ? 'border-indigo-400 bg-indigo-50/70 dark:bg-indigo-950/50 dark:border-indigo-600'
                     : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
                 }`}
               >
@@ -375,7 +397,7 @@ export default function TeacherTodayView({
                   <span className="text-xs font-extrabold text-slate-900 dark:text-white">
                     {day} {isToday ? '• Bugün' : ''}
                   </span>
-                  <span className="text-[11px] font-semibold text-slate-500">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     {dayLessons.length > 0 ? `${dayLessons.length} ders` : 'Boş'}
                   </span>
                 </div>
@@ -388,7 +410,7 @@ export default function TeacherTodayView({
                       return (
                         <div
                           key={w.id}
-                          className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5 text-xs"
+                          className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1.5 text-xs"
                         >
                           <button
                             type="button"
@@ -413,6 +435,34 @@ export default function TeacherTodayView({
             );
           })}
         </div>
+        {(() => {
+          const sundayLessons = (weeklyLessons || []).filter((w) => w.day === 'Pazar');
+          const isSundayToday = todayDayName === 'Pazar';
+          return (
+            <div
+              className={`rounded-2xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                isSundayToday
+                  ? 'border-indigo-400 bg-indigo-50/70 dark:bg-indigo-950/50 dark:border-indigo-600'
+                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+              }`}
+            >
+              <span className="font-extrabold text-slate-900 dark:text-white">
+                Pazar {isSundayToday ? '• Bugün' : ''}
+              </span>
+              {sundayLessons.length === 0 ? (
+                <span className="text-slate-500 dark:text-slate-400">Planlı özel ders yok (Dinlenme / Kamp günü)</span>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {sundayLessons.map((w) => (
+                    <span key={w.id} className="font-bold text-indigo-700 dark:text-indigo-300">
+                      {w.studentName} ({w.time})
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </section>
 
       {/* Bekleyen İşler */}

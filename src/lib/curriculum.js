@@ -109,12 +109,15 @@ export function extractGradeNumber(gradeText) {
 export function resolveStudentCurriculumTrack(student, tracks = []) {
   if (!Array.isArray(tracks) || tracks.length === 0) return null;
 
+  const gradeNum = extractGradeNumber(student?.grade);
+
   if (student?.curriculumTrack) {
     const explicit = tracks.find((t) => t.trackKey === student.curriculumTrack);
-    if (explicit) return explicit;
+    if (explicit && (!gradeNum || explicit.grade === gradeNum)) {
+      return explicit;
+    }
   }
 
-  const gradeNum = extractGradeNumber(student?.grade);
   if (gradeNum) {
     const activeMatch = tracks.find((t) => t.grade === gradeNum && t.activeIn2026);
     if (activeMatch) return activeMatch;

@@ -651,3 +651,76 @@ html[data-theme='nebula'] .hh-watermark-symbols {
     color: #0f172a !important;
   }
 }
+
+/* ---- Birleşik Koyu Tema & Kontrast Token'ları (Tüm temalar: dark, chalkboard, nebula) ---- */
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90 {
+  background-color: rgba(15, 23, 42, 0.96) !important;
+  color: #f1f5f9;
+}
+
+html.dark .bg-indigo-50\/70,
+html.dark .bg-indigo-50\/50,
+html.dark .bg-indigo-50\/80,
+html.dark .bg-indigo-50\/40,
+html.dark .bg-indigo-50\/60,
+html.dark .bg-indigo-50 {
+  background-color: rgba(30, 41, 82, 0.92) !important;
+}
+
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-50\/50,
+html.dark .bg-emerald-50 {
+  background-color: rgba(16, 56, 48, 0.9) !important;
+}
+
+html.dark .bg-amber-50\/70,
+html.dark .bg-amber-50\/80,
+html.dark .bg-amber-50 {
+  background-color: rgba(66, 44, 18, 0.9) !important;
+}
+
+html.dark .bg-rose-50\/70,
+html.dark .bg-rose-50 {
+  background-color: rgba(68, 22, 34, 0.9) !important;
+}
+
+html.dark .border-indigo-100,
+html.dark .border-indigo-200,
+html.dark .border-indigo-300 {
+  border-color: rgba(99, 102, 241, 0.45) !important;
+}
+
+html.dark .border-emerald-200,
+html.dark .border-emerald-100 {
+  border-color: rgba(16, 185, 129, 0.4) !important;
+}
+
+html.dark .border-amber-200,
+html.dark .border-amber-100 {
+  border-color: rgba(245, 158, 11, 0.4) !important;
+}
+
+html.dark .text-indigo-700,
+html.dark .text-indigo-800,
+html.dark .text-indigo-900 {
+  color: #c7d2fe !important;
+}
+
+html.dark .text-emerald-700,
+html.dark .text-emerald-800 {
+  color: #6ee7b7 !important;
+}
+
+html.dark .text-amber-700,
+html.dark .text-amber-800,
+html.dark .text-amber-900 {
+  color: #fde68a !important;
+}
+
+html.dark .text-blue-700,
+html.dark .text-blue-600 {
+  color: #93c5fd !important;
+}
+

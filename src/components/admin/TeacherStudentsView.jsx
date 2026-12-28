@@ -50,6 +50,13 @@ function getStatusBadge(student) {
   return { dot: 'bg-emerald-500', text: 'İyi' };
 }
 
+function formatGradeLabel(grade) {
+  const s = String(grade || '').trim();
+  if (!s) return '';
+  if (/^\d{1,2}$/.test(s)) return `${s}. Sınıf`;
+  return s;
+}
+
 export default function TeacherStudentsView({
   students,
   setStudents,
@@ -65,6 +72,7 @@ export default function TeacherStudentsView({
   onScheduleUndo,
   onOpenAddStudent,
   onOpenFinishLesson,
+  ScoreChart,
   onOpenWorksheetGenerator,
   onOpenAiGenerator,
   onUpdateStudent,
@@ -83,6 +91,7 @@ export default function TeacherStudentsView({
 }) {
   const [search, setSearch] = useState('');
   const [gradeFilter, setGradeFilter] = useState('all');
+  const [tasksSavedAt, setTasksSavedAt] = useState(0);
   const [showArchived, setShowArchived] = useState(false);
   const [mobileShowDetail, setMobileShowDetail] = useState(Boolean(editingStudentCode));
   const [xpRefreshKey, setXpRefreshKey] = useState(0);
@@ -213,7 +222,7 @@ export default function TeacherStudentsView({
   return (
     <div className="grid lg:grid-cols-[320px_1fr] gap-5 items-start">
       {/* SOL: ÖĞRENCİ LİSTESİ */}
-      <div className={`space-y-3 ${mobileShowDetail ? 'hidden lg:block' : 'block'}`}>
+      <div className={`space-y-3 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-130px)] lg:overflow-y-auto lg:pr-1 ${mobileShowDetail ? 'hidden lg:block' : 'block'}`}>
         <div className="flex items-center justify-between gap-2">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -301,7 +310,7 @@ export default function TeacherStudentsView({
                     </div>
                   </div>
                   <div className="mt-1 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                    <span>{s.grade}</span>
+                    <span>{formatGradeLabel(s.grade)}</span>
                     <span>
                       {nextLs ? `Sıradaki: ${nextLs.date} ${nextLs.time}` : badge.text}
                     </span>
@@ -345,7 +354,7 @@ export default function TeacherStudentsView({
                         {activeStudent.code}
                       </span>
                       <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                        {activeStudent.grade}
+                        {formatGradeLabel(activeStudent.grade)}
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
@@ -686,7 +695,7 @@ export default function TeacherStudentsView({
                               {hw.title}
                             </div>
                             <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {hw.due} • {hw.status}
+                              {[hw.due, hw.status].filter(Boolean).join(' • ')}
                             </div>
                           </div>
                           <div className="flex items-center gap-1.5">
@@ -715,8 +724,17 @@ export default function TeacherStudentsView({
 
                 {/* Haftalık 3 Görev */}
                 <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5">
-                  <div className="text-xs font-extrabold text-slate-900 dark:text-white">
-                    Öğrencinin Haftalık 3 Görevi
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                      Öğrencinin Haftalık 3 Görevi
+                    </span>
+                    {Date.now() - tasksSavedAt < 4000 ? (
+                      <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                        Kaydedildi ✓
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-slate-400">Otomatik kaydedilir</span>
+                    )}
                   </div>
                   <div className="grid sm:grid-cols-3 gap-2">
                     {[0, 1, 2].map((idx) => (
@@ -735,13 +753,14 @@ export default function TeacherStudentsView({
                             )
                           );
                         }}
-                        onBlur={() =>
-                          onUpdateStudent(
+                        onBlur={async () => {
+                          await onUpdateStudent(
                             activeStudent.code,
                             (s) => ({ ...s, dailyTasks: s.dailyTasks || ['', '', ''] }),
                             { silent: true }
-                          )
-                        }
+                          );
+                          setTasksSavedAt(Date.now());
+                        }}
                         placeholder={`${idx + 1}. görev`}
                         className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
                       />
@@ -749,12 +768,54 @@ export default function TeacherStudentsView({
                   </div>
                 </div>
 
-                {/* Deneme Sonuçları */}
+                {/* Deneme / Yazılı Gelişimi & Grafik */}
                 <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-                  <div className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <LineChart className="w-4 h-4 text-indigo-600" />
-                    <span>Deneme / Puan Ekle</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <LineChart className="w-4 h-4 text-indigo-600" />
+                      <span>Net / Puan Gelişim Grafiği</span>
+                    </div>
+                    <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      {activeStudent.scoreUnit || 'Puan'} (Maks. {activeStudent.maxScore || 100})
+                    </span>
                   </div>
+
+                  {(() => {
+                    const scList = Array.isArray(activeStudent.scores) ? activeStudent.scores : [];
+                    if (scList.length === 0) return null;
+                    const latest = scList[scList.length - 1];
+                    const first = scList[0];
+                    const best = Math.max(...scList.map((s) => Number(s.value) || 0));
+                    const diff = scList.length > 1 ? Number((Number(latest.value) - Number(first.value)).toFixed(1)) : null;
+                    return (
+                      <>
+                        <div className="grid grid-cols-3 gap-2">
+                          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 p-2.5 text-center">
+                            <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Son Sonuç</div>
+                            <div className="text-sm font-black text-indigo-600 dark:text-indigo-400 mt-0.5">{latest?.value}</div>
+                          </div>
+                          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 p-2.5 text-center">
+                            <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">En Yüksek</div>
+                            <div className="text-sm font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{best}</div>
+                          </div>
+                          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 p-2.5 text-center">
+                            <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Toplam Artış</div>
+                            <div className={`text-sm font-black mt-0.5 ${diff === null ? 'text-slate-400' : diff >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600'}`}>
+                              {diff === null ? '—' : diff > 0 ? `+${diff}` : diff}
+                            </div>
+                          </div>
+                        </div>
+                        {ScoreChart && (
+                          <ScoreChart
+                            scores={scList}
+                            maxScore={activeStudent.maxScore}
+                            unit={activeStudent.scoreUnit}
+                          />
+                        )}
+                      </>
+                    );
+                  })()}
+
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
@@ -768,7 +829,7 @@ export default function TeacherStudentsView({
                     <input
                       value={scoreLabel}
                       onChange={(e) => setScoreLabel(e.target.value)}
-                      placeholder="Deneme adı (Örn: LGS Deneme 4)"
+                      placeholder="Deneme / Yazılı adı (Örn: LGS Deneme 4)"
                       className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
                     />
                     <input
@@ -788,23 +849,29 @@ export default function TeacherStudentsView({
                   </form>
                   {(activeStudent.scores || []).length > 0 && (
                     <div className="flex flex-wrap gap-2">
-                      {(activeStudent.scores || []).map((sc, i) => (
-                        <div
-                          key={sc.id || i}
-                          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-1.5 text-xs"
-                        >
-                          <span className="font-bold text-slate-800 dark:text-slate-200">
-                            {sc.label}: {sc.value}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteScore(activeStudent, i)}
-                            className="text-rose-600 hover:text-rose-700"
+                      {(activeStudent.scores || []).map((sc, i) => {
+                        const isExam = /yazılı/i.test(sc.label || '');
+                        return (
+                          <div
+                            key={sc.id || i}
+                            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-1.5 text-xs"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
+                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${isExam ? 'bg-amber-100 text-amber-800' : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'}`}>
+                              {isExam ? 'Yazılı' : 'Deneme'}
+                            </span>
+                            <span className="font-bold text-slate-800 dark:text-slate-200">
+                              {sc.label}: {sc.value}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteScore(activeStudent, i)}
+                              className="text-rose-600 hover:text-rose-700"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

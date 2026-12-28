@@ -81,6 +81,7 @@ export default function NotificationSettingsAndInbox({
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [inboxLoading, setInboxLoading] = useState(false);
+  const [inboxError, setInboxError] = useState('');
   const [inboxFilter, setInboxFilter] = useState('all');
 
   useEffect(() => {
@@ -90,16 +91,26 @@ export default function NotificationSettingsAndInbox({
   }, [unreadCount, onUnreadCountChange]);
 
   const refreshAll = useCallback(async () => {
-    if (!token) return;
+    if (!token) {
+      setInboxLoading(false);
+      setNotifications([]);
+      return;
+    }
     setInboxLoading(true);
+    setInboxError('');
     try {
-      const [statusRes, inboxRes] = await Promise.all([
-        checkCurrentPushSubscriptionStatus(token),
-        fetchUserNotifications(token).catch(() => ({ items: [], unreadCount: 0 })),
+      const statusWithTimeout = Promise.race([
+        checkCurrentPushSubscriptionStatus(token).catch(() => null),
+        new Promise((resolve) => setTimeout(() => resolve(null), 4000)),
       ]);
-      setPushState(statusRes);
-      setNotifications(inboxRes.items || []);
-      setUnreadCount(inboxRes.unreadCount || 0);
+      const inboxPromise = fetchUserNotifications(token).catch((err) => {
+        setInboxError(err?.message || 'Bildirimler şu an alınamadı.');
+        return { items: [], unreadCount: 0 };
+      });
+      const [statusRes, inboxRes] = await Promise.all([statusWithTimeout, inboxPromise]);
+      if (statusRes) setPushState(statusRes);
+      setNotifications(inboxRes?.items || []);
+      setUnreadCount(inboxRes?.unreadCount || 0);
     } finally {
       setInboxLoading(false);
     }
@@ -406,16 +417,27 @@ export default function NotificationSettingsAndInbox({
         </div>
 
         {inboxLoading && notifications.length === 0 ? (
-          <div className="py-8 text-center text-xs text-slate-500">Bildirimler yükleniyor...</div>
+          <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">Bildirimler yükleniyor...</div>
+        ) : inboxError && notifications.length === 0 ? (
+          <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-6 text-center space-y-2">
+            <div className="font-bold text-xs text-amber-800 dark:text-amber-200">{inboxError}</div>
+            <button
+              type="button"
+              onClick={refreshAll}
+              className="rounded-xl bg-indigo-600 text-white px-3.5 py-2 text-xs font-bold"
+            >
+              Tekrar Dene
+            </button>
+          </div>
         ) : visibleNotifications.length === 0 ? (
-          <div className="rounded-2xl bg-slate-50 border border-slate-100 p-8 text-center space-y-2">
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800 p-8 text-center space-y-2">
             <Bell className="w-7 h-7 text-slate-400 mx-auto" />
-            <div className="font-bold text-sm text-slate-700">
+            <div className="font-bold text-sm text-slate-700 dark:text-slate-200">
               {inboxFilter === 'unread'
                 ? 'Okunmamış bildiriminiz bulunmuyor.'
                 : 'Henüz gelen bir bildirim yok.'}
             </div>
-            <p className="text-xs text-slate-500 max-w-md mx-auto">
+            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
               Öğretmeniniz yeni ödev eklediğinde, ders planladığında veya duyuru paylaştığında burada listelenecektir.
             </p>
           </div>

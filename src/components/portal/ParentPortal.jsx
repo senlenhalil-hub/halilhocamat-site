@@ -186,12 +186,12 @@ export default function ParentPortal({
           </div>
 
           {/* 3. "Bu Akşam Sorabilirsiniz" */}
-          <div className="rounded-3xl bg-indigo-50/70 border border-indigo-200 p-4 shadow-sm space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 text-xs font-black text-indigo-800">
+          <div className="rounded-3xl bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-200 dark:border-indigo-800 p-4 shadow-sm space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 text-xs font-black text-indigo-800 dark:text-indigo-200">
               <HelpCircle className="w-4 h-4" />
               <span>Bu Akşam Sorabilirsiniz</span>
             </div>
-            <p className="text-xs sm:text-sm font-semibold text-slate-800 leading-relaxed">
+            <p className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 leading-relaxed">
               {activeStudent.eveningQuestion
                 ? `“${activeStudent.eveningQuestion}”`
                 : latestLog?.topicSummary
@@ -213,19 +213,19 @@ export default function ParentPortal({
             )}
           />
 
-          <div className="rounded-3xl bg-white border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
+          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 <span>Ödev Durumu (Sadece Görüntüleme)</span>
               </h3>
-              <span className="text-xs font-extrabold text-slate-500">
+              <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
                 {completedHomeworks.length}/{allHomeworks.length}
               </span>
             </div>
 
             {allHomeworks.length === 0 ? (
-              <p className="text-xs text-slate-500 py-3 text-center">
+              <p className="text-xs text-slate-500 dark:text-slate-400 py-3 text-center">
                 Henüz tanımlanmış ödev kaydı bulunmuyor.
               </p>
             ) : (
@@ -233,9 +233,9 @@ export default function ParentPortal({
                 {allHomeworks.slice(0, 10).map((h) => (
                   <div
                     key={h.id}
-                    className="rounded-2xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                    className="rounded-2xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
                   >
-                    <span className="font-bold text-slate-800 truncate">{h.title}</span>
+                    <span className="font-bold text-slate-800 dark:text-slate-100 truncate">{h.title}</span>
                     <span
                       className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold ${
                         h.status === 'Tamamlandı'
@@ -254,11 +254,11 @@ export default function ParentPortal({
           </div>
 
           {/* Telafi / Erteleme & 24 Saat Kuralı */}
-          <div className="rounded-3xl bg-amber-50/70 border border-amber-200 p-4 shadow-sm space-y-2.5">
-            <div className="text-xs font-black text-amber-900">
-              🕒 Telafi / Erteleme Talebi & 24 Saat Kuralı
+          <div className="rounded-3xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 p-4 shadow-sm space-y-2.5">
+            <div className="text-xs font-black text-amber-900 dark:text-amber-200">
+              Telafi / Erteleme Talebi & 24 Saat Kuralı
             </div>
-            <p className="text-xs text-slate-700 leading-relaxed">
+            <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
               Planlı ders saatinden en az <strong>24 saat önce</strong> haber verildiğinde ders ertelenebilir veya telafi saati planlanır.
             </p>
             <a

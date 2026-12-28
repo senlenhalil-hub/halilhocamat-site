@@ -194,18 +194,26 @@ export default function TeacherCalendarView({
 
         {viewMode === 'day' && (
           <div className="flex flex-wrap gap-1.5">
-            {DAYS_ORDER.map((d) => (
+            {[
+              { full: 'Pazartesi', short: 'Pzt' },
+              { full: 'Salı', short: 'Sal' },
+              { full: 'Çarşamba', short: 'Çar' },
+              { full: 'Perşembe', short: 'Per' },
+              { full: 'Cuma', short: 'Cum' },
+              { full: 'Cumartesi', short: 'Cmt' },
+              { full: 'Pazar', short: 'Paz' },
+            ].map((d) => (
               <button
-                key={d}
+                key={d.full}
                 type="button"
-                onClick={() => setSelectedDay(d)}
+                onClick={() => setSelectedDay(d.full)}
                 className={`min-h-[40px] px-3 rounded-xl text-xs font-bold border ${
-                  selectedDay === d
+                  selectedDay === d.full
                     ? 'bg-indigo-600 text-white border-indigo-600'
                     : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                 }`}
               >
-                {d.slice(0, 3)}
+                {d.short}
               </button>
             ))}
           </div>
@@ -247,7 +255,7 @@ export default function TeacherCalendarView({
       </form>
 
       {/* Haftalık / Günlük Saatler */}
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div className={viewMode === 'day' ? 'grid grid-cols-1 gap-3' : 'grid sm:grid-cols-2 lg:grid-cols-3 gap-3'}>
         {visibleDays.map((dayObj) => (
           <div
             key={dayObj.day}
@@ -257,7 +265,7 @@ export default function TeacherCalendarView({
               <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
                 {dayObj.day}
               </h4>
-              <span className="text-[11px] font-semibold text-slate-500">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 {(dayObj.slots || []).filter((s) => s.status === 'musait').length} müsait
               </span>
             </div>
@@ -265,7 +273,7 @@ export default function TeacherCalendarView({
             {(dayObj.slots || []).length === 0 ? (
               <p className="text-xs text-slate-400 py-2">Saat dilimi yok.</p>
             ) : (
-              <div className="space-y-1.5">
+              <div className={viewMode === 'day' ? 'grid sm:grid-cols-2 gap-2' : 'space-y-1.5'}>
                 {(dayObj.slots || []).map((slot) => {
                   const isAvailable = slot.status === 'musait';
                   const assigned = findWeeklyLessonForSlot(dayObj.day, slot.time, slot.status);
@@ -281,28 +289,26 @@ export default function TeacherCalendarView({
                       <button
                         type="button"
                         onClick={() => onToggleSlot(dayObj.day, slot.id)}
-                        className="text-left min-h-[36px] flex-1 min-w-0"
+                        className="text-left min-h-[36px] flex-1 min-w-0 flex items-center gap-2 flex-wrap"
                         title="Durumu değiştir (Müsait / Dolu)"
                       >
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                            {slot.time}
-                          </span>
-                          {assigned?.studentName && !isAvailable && (
-                            <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-indigo-600 text-white truncate max-w-[140px]">
-                              {assigned.studentName}
-                            </span>
-                          )}
-                        </div>
-                        <div
-                          className={`text-[10px] font-bold mt-0.5 ${
+                        <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                          {slot.time}
+                        </span>
+                        <span
+                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
                             isAvailable
-                              ? 'text-emerald-700 dark:text-emerald-400'
-                              : 'text-slate-500 dark:text-slate-400'
+                              ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
                           }`}
                         >
-                          {isAvailable ? 'Müsait (dokun: Dolu yap)' : 'Dolu (dokun: Müsait yap)'}
-                        </div>
+                          {isAvailable ? 'Müsait' : 'Dolu'}
+                        </span>
+                        {assigned?.studentName && !isAvailable && (
+                          <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-indigo-600 text-white truncate max-w-[140px]">
+                            {assigned.studentName}
+                          </span>
+                        )}
                       </button>
 
                       <div className="flex items-center gap-1 shrink-0">

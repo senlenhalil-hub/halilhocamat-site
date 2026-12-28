@@ -79,6 +79,7 @@ export default function TeacherPanel({
   editingStudentCode,
   setEditingStudentCode,
   buildWhatsAppUrl,
+  ScoreChart,
   notify,
   onOpenWorksheetGenerator,
   onOpenAiGenerator,
@@ -104,8 +105,34 @@ export default function TeacherPanel({
   const [templatesModalOpen, setTemplatesModalOpen] = useState(false);
   const [addStudentOpen, setAddStudentOpen] = useState(false);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+  const quickMenuRef = useRef(null);
   const [quickBulkMode, setQuickBulkMode] = useState(null); // 'homework' | 'lesson' | 'announcement'
   const [rescheduleTarget, setRescheduleTarget] = useState(null); // { student, lesson }
+
+  // + Hızlı Ekle menüsü: sekme değişiminde, Escape tuşunda ve dışarı tıklamada otomatik kapan
+  useEffect(() => {
+    setQuickMenuOpen(false);
+  }, [activeTab, moreSubSection]);
+
+  useEffect(() => {
+    if (!quickMenuOpen) return undefined;
+    const onPointerDown = (e) => {
+      if (quickMenuRef.current && !quickMenuRef.current.contains(e.target)) {
+        setQuickMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setQuickMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [quickMenuOpen]);
 
   // Form durumları (hata halinde silinmez)
   const [newStudent, setNewStudent] = useState({ code: '', name: '', grade: '8. Sınıf', target: '' });
@@ -617,8 +644,8 @@ export default function TeacherPanel({
     <div
       className={
         adminAuthenticated
-          ? 'fixed inset-0 z-50 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden'
-          : 'fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto'
+          ? 'fixed inset-0 z-50 hh-shell hh-math-bg text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden'
+          : 'fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto'
       }
     >
       {!adminAuthenticated ? (
@@ -761,7 +788,7 @@ export default function TeacherPanel({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0 relative">
+              <div ref={quickMenuRef} className="flex items-center gap-2 shrink-0 relative">
                 <button
                   type="button"
                   onClick={() => setQuickMenuOpen((v) => !v)}
@@ -840,11 +867,21 @@ export default function TeacherPanel({
                 {activeTab === 'bugun' && (
                   <TeacherTodayView
                     students={students}
+                    weeklyLessons={weeklyLessons}
+                    schedule={schedule}
                     requests={requests}
                     reviews={reviews}
                     buildWhatsAppUrl={buildWhatsAppUrl}
                     settings={settings}
                     onOpenFinishLesson={(st) => setFinishLessonStudent(st)}
+                    onOpenAddStudentWithName={(name) => {
+                      const codeBase = String(name || 'OGRENCI')
+                        .toUpperCase()
+                        .replace(/[^A-Z0-9]/g, '')
+                        .slice(0, 8) || 'OGRENCI';
+                      setNewStudent({ code: `${codeBase}-1`, name: name || '', grade: '8. Sınıf', target: '' });
+                      setAddStudentOpen(true);
+                    }}
                     onRescheduleLesson={(st, ls) => {
                       setRescheduleTarget({ student: st, lesson: ls });
                       setRescheduleDate(ls.date || '');
@@ -936,6 +973,7 @@ export default function TeacherPanel({
                     onScheduleUndo={scheduleUndo}
                     onOpenAddStudent={() => setAddStudentOpen(true)}
                     onOpenFinishLesson={(st) => setFinishLessonStudent(st)}
+                    ScoreChart={ScoreChart}
                     onOpenWorksheetGenerator={(st) => onOpenWorksheetGenerator(st)}
                     onOpenAiGenerator={onOpenAiGenerator}
                     onUpdateStudent={updateStudent}
@@ -1140,7 +1178,9 @@ export default function TeacherPanel({
                     needsMigration={needsMigration}
                     onSavePayments={handleSavePayments}
                     onScheduleUndo={scheduleUndo}
-                    onOpenTemplates={() => setTemplatesModalOpen(true)}
+                    templates={templates}
+                    onSaveTemplates={handleSaveTemplates}
+                    onOpenTemplates={() => setMoreSubSection('sablonlar')}
                     onOpenWorksheetGenerator={onOpenWorksheetGenerator}
                     onOpenAiGenerator={onOpenAiGenerator}
                     resources={resources}

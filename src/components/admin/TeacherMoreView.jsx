@@ -4,8 +4,12 @@ import {
   BookMarked,
   ChevronLeft,
   CreditCard,
+  ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   Film,
+  Pencil,
   Printer,
   Settings,
   Sparkles,
@@ -13,9 +17,15 @@ import {
 } from 'lucide-react';
 import AdminNotificationCenter from '../pwa/AdminNotificationCenter';
 import TeacherPaymentTracker from './TeacherPaymentTracker';
+import TeacherTemplatesModal from './TeacherTemplatesModal';
 
 const RESOURCE_GRADES = ['5. Sınıf', '6. Sınıf', '7. Sınıf', '8. Sınıf (LGS)', '9. Sınıf', '10. Sınıf', '11. Sınıf', '12. Sınıf (YKS)'];
 const RESOURCE_CATEGORIES = ['Konu Özeti', 'Çalışma Kağıdı', 'Yazılıya Hazırlık', 'Deneme Sınavı'];
+
+function extractResourceGradeOrder(gradeStr) {
+  const m = String(gradeStr || '').match(/(\d{1,2})/);
+  return m ? Number(m[1]) : 99;
+}
 
 export default function TeacherMoreView({
   subSection,
@@ -28,6 +38,8 @@ export default function TeacherMoreView({
   needsMigration,
   onSavePayments,
   onScheduleUndo,
+  templates = [],
+  onSaveTemplates,
   onOpenTemplates,
   onOpenWorksheetGenerator,
   onOpenAiGenerator,
@@ -45,6 +57,7 @@ export default function TeacherMoreView({
   onPersistSettings,
   onNotify,
 }) {
+  const [showPin, setShowPin] = useState(false);
   const [newResource, setNewResource] = useState({
     grade: RESOURCE_GRADES[3],
     category: RESOURCE_CATEGORIES[0],
@@ -171,6 +184,16 @@ export default function TeacherMoreView({
         />
       )}
 
+      {subSection === 'sablonlar' && (
+        <TeacherTemplatesModal
+          inline
+          open
+          templates={templates}
+          onSaveTemplates={onSaveTemplates}
+          onNotify={onNotify}
+        />
+      )}
+
       {subSection === 'pdf' && (
         <div className="space-y-4">
           <div className="rounded-2xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/30 p-4 flex flex-wrap items-center justify-between gap-3">
@@ -272,24 +295,58 @@ export default function TeacherMoreView({
 
           {(resources || []).length > 0 && (
             <div className="space-y-2">
-              {resources.map((res) => (
-                <div
-                  key={res.id}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 flex items-center justify-between gap-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <div className="font-extrabold text-slate-900 dark:text-white truncate">{res.title}</div>
-                    <div className="text-slate-500">{res.grade} • {res.category}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteResource(res.id)}
-                    className="min-w-[40px] min-h-[40px] rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
+              {[...resources]
+                .sort((a, b) => extractResourceGradeOrder(a.grade) - extractResourceGradeOrder(b.grade))
+                .map((res) => (
+                  <div
+                    key={res.id}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 flex items-center justify-between gap-2 text-xs"
                   >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
+                    <div className="min-w-0">
+                      <div className="font-extrabold text-slate-900 dark:text-white truncate">{res.title}</div>
+                      <div className="text-slate-500 dark:text-slate-400">{res.grade} • {res.category}</div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {res.url && (
+                        <a
+                          href={res.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="min-w-[40px] min-h-[40px] rounded-xl text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 flex items-center justify-center"
+                          title="PDF Önizle"
+                        >
+                          <ExternalLink className="w-4 h-4" />
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewResource({
+                            grade: res.grade || RESOURCE_GRADES[3],
+                            category: res.category || RESOURCE_CATEGORIES[0],
+                            title: res.title || '',
+                            url: res.url || '',
+                            description: res.description || '',
+                          });
+                          onDeleteResource(res.id);
+                          onNotify?.('Kaynak düzenlemek için yukarıdaki forma aktarıldı.');
+                        }}
+                        className="min-w-[40px] min-h-[40px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center"
+                        title="Düzenle"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteResource(res.id)}
+                        className="min-w-[40px] min-h-[40px] rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
+                        title="Sil"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
             </div>
           )}
         </div>
@@ -484,12 +541,39 @@ export default function TeacherMoreView({
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Yönetici PIN Kodu</label>
+            <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Instagram Kullanıcı Adı</label>
             <input
-              value={settings.adminPin}
-              onChange={(e) => setSettings((p) => ({ ...p, adminPin: e.target.value }))}
-              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-900 dark:text-white"
+              value={settings.instagramHandle || ''}
+              onChange={(e) => {
+                const handle = e.target.value.replace('@', '').trim();
+                setSettings((p) => ({
+                  ...p,
+                  instagramHandle: handle,
+                  instagramUrl: `https://instagram.com/${handle}`,
+                }));
+              }}
+              placeholder="halilhocamat_01"
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-sm text-slate-900 dark:text-white"
             />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Yönetici PIN Kodu</label>
+            <div className="relative flex items-center">
+              <input
+                type={showPin ? 'text' : 'password'}
+                value={settings.adminPin}
+                onChange={(e) => setSettings((p) => ({ ...p, adminPin: e.target.value }))}
+                className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3 pr-11 text-sm font-bold text-slate-900 dark:text-white"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPin((v) => !v)}
+                className="absolute right-1 min-w-[38px] min-h-[38px] rounded-lg text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center"
+                aria-label={showPin ? 'PIN gizle' : 'PIN göster'}
+              >
+                {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
           <div className="sm:col-span-2">
             <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Hakkımda Metni</label>

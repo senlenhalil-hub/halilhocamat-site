@@ -10,6 +10,7 @@ export const DEFAULT_COMMENT_PRESETS = [
 
 export default function TeacherTemplatesModal({
   open,
+  inline = false,
   onClose,
   templates,
   onSaveTemplates,
@@ -20,7 +21,7 @@ export default function TeacherTemplatesModal({
   const [content, setContent] = useState('');
   const [saving, setSaving] = useState(false);
 
-  if (!open) return null;
+  if (!inline && !open) return null;
 
   const list = Array.isArray(templates) ? templates : [];
 
@@ -63,29 +64,8 @@ export default function TeacherTemplatesModal({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="w-full sm:max-w-xl bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[88dvh] flex flex-col overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-              Ödev & Yorum Şablonlarım
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Dersi Bitir ve Ödev Ver ekranlarında tek dokunuşla kullanın.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200"
-            aria-label="Kapat"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+  const innerContent = (
+    <div className={inline ? 'space-y-5' : 'flex-1 overflow-y-auto p-5 space-y-5'}>
           <form onSubmit={handleAdd} className="space-y-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-4 border border-slate-200 dark:border-slate-700">
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -174,6 +154,46 @@ export default function TeacherTemplatesModal({
             </div>
           )}
         </div>
+      );
+
+  if (inline) {
+    return (
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4">
+        <div>
+          <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+            Ödev & Yorum Şablonlarım
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Dersi Bitir ve Ödev Ver ekranlarında tek dokunuşla kullanın.
+          </p>
+        </div>
+        {innerContent}
+      </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="w-full sm:max-w-xl bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[88dvh] flex flex-col overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+              Ödev & Yorum Şablonlarım
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Dersi Bitir ve Ödev Ver ekranlarında tek dokunuşla kullanın.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200"
+            aria-label="Kapat"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        {innerContent}
       </div>
     </div>
   );

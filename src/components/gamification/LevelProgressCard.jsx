@@ -96,14 +96,18 @@ export default function LevelProgressCard({
   }, [celebrate]);
 
   if (loading) {
+    if (isParent) return null;
     return (
-      <div className="animate-pulse rounded-3xl bg-slate-100 p-6 h-44" />
+      <div className="animate-pulse rounded-3xl bg-slate-100 dark:bg-slate-800 p-5 text-xs text-slate-500 dark:text-slate-400">
+        Seviye ve rozetler yükleniyor...
+      </div>
     );
   }
 
   if (error) {
+    if (isParent) return null;
     return (
-      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+      <div className="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-4 text-sm text-amber-800 dark:text-amber-200">
         {error}
       </div>
     );
