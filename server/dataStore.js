@@ -705,7 +705,7 @@ export async function answerStudentQuestion({
   const backend = requireConfiguredStore();
   const normCode = String(studentCode || '').trim().toUpperCase();
   const normQId = String(questionId || '').trim();
-  const cleanReply = String(teacherReplyText || '').trim().slice(0, 800);
+  const cleanReply = String(teacherReplyText || '').trim().slice(0, 2500);
   const cleanVoice = String(teacherVoiceData || '').trim();
   const cleanImage = String(teacherReplyImageData || '').trim();
   const validStatus = ['waiting', 'in_lesson', 'answered'].includes(status) ? status : 'answered';
@@ -721,7 +721,7 @@ export async function answerStudentQuestion({
     err.code = 'BAD_INPUT';
     throw err;
   }
-  if (cleanImage && (!cleanImage.startsWith('data:image/') || cleanImage.length > 900_000)) {
+  if (cleanImage && (!cleanImage.startsWith('data:image/') || cleanImage.length > 1_800_000)) {
     const err = new Error('Çözüm görseli boyutu çok büyük veya desteklenmiyor.');
     err.code = 'BAD_INPUT';
     throw err;

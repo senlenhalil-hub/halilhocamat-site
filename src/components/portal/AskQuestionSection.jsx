@@ -326,7 +326,7 @@ export default function AskQuestionSection({
                       )}
                     </div>
                     {q.teacherReplyText && (
-                      <p className="text-xs font-semibold text-slate-800 leading-relaxed">
+                      <p className="text-xs font-semibold text-slate-800 leading-relaxed whitespace-pre-line">
                         {q.teacherReplyText}
                       </p>
                     )}

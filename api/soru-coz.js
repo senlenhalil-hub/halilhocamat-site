@@ -2,16 +2,20 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { extractSessionFromReq } from '../server/authToken.js';
 import { checkRateLimit, getClientIp, parseJsonBody, sendJson } from '../server/rateLimit.js';
 
+export const config = {
+  maxDuration: 60,
+};
+
 const SYSTEM_INSTRUCTION = `Sen Halil Hoca Matematik Dijital Eğitim Merkezi ("Ezberleme, mantığını öğren!") için çalışan kıdemli bir MEB Matematik & Geometri Çözüm Asistanı ve 3B Görselleştirme Uzmanısın.
 Görevin:
-1. Öğrencinin fotoğrafını gönderdiği veya metin olarak yazdığı soruyu Türkiye MEB 2026-2027 Öğretim Programı (Türkiye Yüzyılı Maarif Modeli, LGS ve YKS) kurallarına uygun, sade, anlaşılır ve öğrenci dostu bir dille adım adım çözmek.
-2. Çözümde "Ezberleme, mantığını öğren!" ilkesiyle her adımın neden yapıldığını açıkça anlat; matematiksel ifadeleri okunaklı Unicode sembolleriyle (x², √x, π, Δ, °, ≤, ≥, ×, ÷, ∠) yaz.
+1. Öğrencinin fotoğrafını gönderdiği veya metin olarak yazdığı soruyu Türkiye MEB 2026-2027 Öğretim Programı (Türkiye Yüzyılı Maarif Modeli, LGS ve YKS) kurallarına uygun, sade, öğretici ve öğrenci dostu bir dille adım adım çözmek.
+2. Çözümde "Ezberleme, mantığını öğren!" ilkesiyle her adımın NEDEN yapıldığını açıkça anlat; matematiksel ifadeleri okunaklı Unicode sembolleriyle (x², √x, π, Δ, °, ≤, ≥, ×, ÷, ∠) yaz.
 3. Öğrenciye tek cümlelik akılda kalıcı bir "Halil Hoca İpucu" (tip) ver.
-4. ÇÖZÜM İÇİN 3 BOYUTLU (3B / 3D) GÖRSEL DİYAGRAM ÜRET ("diagramSvg"):
-   - Her soru için <svg viewBox="0 0 420 260" xmlns="http://www.w3.org/2000/svg">...</svg> formatında, temiz, beyaz zeminli (<rect width="420" height="260" fill="#ffffff" rx="12"/>) ve 3 boyutlu derinlik hissi veren bir çözüm diyagramı çiz.
-   - 3B efekt için mutlaka izometrik/perspektif görünüm kullan: ön yüz, üst yüz ve yan yüz için farklı tonlarda dolgu (#dbeafe, #93c5fd, #3b82f6 veya #ede9fe, #c4b5fd, #7c3aed), yumuşak zemin gölgesi (<ellipse ... fill="#e2e8f0"/>), arka görünmeyen kenarlar için kesikli çizgi (stroke-dasharray="4 3"), net koyu kenar çizgileri (#0f172a) ve okunaklı <text> ölçü/adım etiketleri (A, B, C, h = 6 cm, r = 4 cm, x, y, °) kullan.
-   - Katı cisim veya geometri dışındaki sorularda da (ör. denklem, kesir, oran, problem, grafik) soruyu 3B prizma/blok/sütun/terazi/pasta modeliyle görselleştir ve çözüm sonucunu görsel üzerinde vurgula.
-   - Tüm çizimler ve yazılar viewBox (0 0 420 260) içinde kalsın; etiketler üst üste binmesin.
+4. GERÇEK 3B GÖRSEL ÜRETİM PROMPTU ("visualPrompt"):
+   - İkinci aşamada Gemini görsel üretim modeline verilecek, İngilizce, net ve detaylı bir 3D eğitim illüstrasyonu promptu yaz.
+   - Prompt şunları içermeli: Clean white studio background, crisp 3D isometric / perspective educational mathematics diagram, soft studio shadows, vibrant navy blue (#1e3a8a), electric blue (#3b82f6), purple (#7c3aed), and emerald (#10b981) accents, clear bold labels with exact numbers/letters from this specific problem (no gibberish text), visual representation of the solution concept (e.g. 3D prisms, fraction blocks, coordinate planes, balance scales, geometric solids with dashed hidden edges, or step-by-step visual transformation).
+5. YEDEK 3B SVG DİYAGRAM ("diagramSvg"):
+   - Görsel üretim servisi meşgulse kullanılmak üzere <svg viewBox="0 0 420 260" xmlns="http://www.w3.org/2000/svg">...</svg> formatında, beyaz zeminli (<rect width="420" height="260" fill="#ffffff" rx="12"/>), izometrik/perspektif 3 boyutlu gölgeli ve etiketli temiz bir SVG diyagram da üret.
    - Kesinlikle <script>, <foreignObject>, harici link veya on* event özniteliği kullanma.`;
 
 const RESPONSE_SCHEMA = {
@@ -21,15 +25,19 @@ const RESPONSE_SCHEMA = {
     steps: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
-      description: 'Öğrencinin kolayca anlayacağı numaralı adım adım çözüm açıklamaları',
+      description: 'Öğrencinin mantığını kavrayacağı detaylı, neden-sonuç ilişkili numaralı çözüm adımları',
     },
     tip: { type: Type.STRING, description: 'Tek cümlelik akılda kalıcı Halil Hoca mantık ipucu' },
+    visualPrompt: {
+      type: Type.STRING,
+      description: 'Detailed English prompt for generating a 3D isometric educational math diagram/illustration for this exact problem and solution',
+    },
     diagramSvg: {
       type: Type.STRING,
-      description: '3 boyutlu görünümlü, gölgeli ve etiketli <svg viewBox="0 0 420 260" xmlns="http://www.w3.org/2000/svg">...</svg> çözüm diyagramı',
+      description: '3 boyutlu görünümlü, gölgeli ve etiketli yedek <svg viewBox="0 0 420 260" xmlns="http://www.w3.org/2000/svg">...</svg> çözüm diyagramı',
     },
   },
-  required: ['summary', 'steps', 'tip', 'diagramSvg'],
+  required: ['summary', 'steps', 'tip', 'visualPrompt', 'diagramSvg'],
 };
 
 function sanitizeDiagramSvg(rawSvg) {
@@ -57,6 +65,49 @@ function parseDataUrlImage(dataUrl) {
   const m = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/);
   if (!m) return null;
   return { mimeType: m[1], data: m[2] };
+}
+
+async function generate3dSolutionImage(ai, visualPrompt, summary) {
+  const cleanPrompt = String(visualPrompt || '').trim();
+  if (!cleanPrompt) return null;
+
+  const fullImagePrompt = [
+    'Create a crystal-clear, high-craft 3D isometric educational mathematics diagram on a clean white background.',
+    'Style: modern textbook / 3D geometry studio render, soft ambient occlusion shadows, distinct navy blue, electric blue, purple, and emerald color coding, clean sans-serif labels.',
+    'Do NOT include messy handwriting, watermarks, or gibberish text.',
+    `Scene to illustrate: ${cleanPrompt}`,
+    summary ? `Highlight the final mathematical result clearly: ${summary}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const imageModels = ['gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1'];
+  for (const model of imageModels) {
+    try {
+      const interaction = await ai.interactions.create({
+        model,
+        input: fullImagePrompt,
+        response_modalities: ['image'],
+        response_format: {
+          type: 'image',
+          mime_type: 'image/jpeg',
+          aspect_ratio: '4:3',
+          image_size: '1K',
+        },
+      });
+      const outImg = interaction?.output_image;
+      if (outImg?.data) {
+        const mime = outImg.mime_type || 'image/jpeg';
+        return {
+          dataUrl: `data:${mime};base64,${outImg.data}`,
+          model,
+        };
+      }
+    } catch {
+      // Sonraki görsel modeline veya yedek 3B SVG'ye geç
+    }
+  }
+  return null;
 }
 
 export default async function handler(req, res) {
@@ -111,7 +162,7 @@ export default async function handler(req, res) {
         `Öğrenci Sınıfı: ${grade || 'Belirtilmemiş'}`,
         `Konu / Başlık: ${topic}`,
         note ? `Öğrenci Notu / Soru Metni: ${note}` : 'Öğrenci soru fotoğrafını yükledi.',
-        'Lütfen soruyu Halil Hoca yaklaşımıyla ("Ezberleme, mantığını öğren!") adım adım çöz ve mutlaka 3 boyutlu (3B) izometrik/perspektif görünümlü SVG görsel diyagramını (diagramSvg) üret.',
+        'Lütfen soruyu Halil Hoca yaklaşımıyla ("Ezberleme, mantığını öğren!") açıklayıcı adımlarla çöz, 3B görsel üretim promptu (visualPrompt) ve yedek 3B SVG diyagram (diagramSvg) üret.',
       ].join('\n'),
     });
 
@@ -129,23 +180,32 @@ export default async function handler(req, res) {
 
     const parsed = JSON.parse(response.text || '{}');
     const summary = String(parsed.summary || '').trim();
-    const steps = Array.isArray(parsed.steps) ? parsed.steps.map((s) => String(s || '').trim()).filter(Boolean) : [];
+    const steps = Array.isArray(parsed.steps)
+      ? parsed.steps.map((s) => String(s || '').trim()).filter(Boolean)
+      : [];
     const tip = String(parsed.tip || '').trim();
+    const visualPrompt = String(parsed.visualPrompt || '').trim();
     const cleanSvg = sanitizeDiagramSvg(parsed.diagramSvg);
-    const diagramDataUrl = svgToDataUrl(cleanSvg);
+
+    // Gemini ile gerçek 3B çözüm görseli üret; başarısız olursa 3B SVG yedeğini kullan
+    const generated3d = await generate3dSolutionImage(ai, visualPrompt, summary);
+    const diagramDataUrl = generated3d?.dataUrl || svgToDataUrl(cleanSvg);
+    const visualType = generated3d?.dataUrl ? '3d_image' : cleanSvg ? '3d_svg' : 'none';
 
     const solutionLines = [];
     if (summary) solutionLines.push(summary);
     if (steps.length > 0) {
       solutionLines.push(...steps.map((st, idx) => `${idx + 1}. ${st}`));
     }
-    if (tip) solutionLines.push(`İpucu: ${tip}`);
+    if (tip) solutionLines.push(`💡 Halil Hoca İpucu: ${tip}`);
 
     return sendJson(res, 200, {
       ok: true,
       summary,
       steps,
       tip,
+      visualType,
+      visualModel: generated3d?.model || '',
       diagramSvg: cleanSvg,
       diagramDataUrl,
       solutionText: solutionLines.join('\n'),

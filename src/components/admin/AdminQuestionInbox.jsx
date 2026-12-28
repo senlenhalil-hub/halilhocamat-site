@@ -440,7 +440,11 @@ export default function AdminQuestionInbox({
       if (data.solutionText) {
         setReplyTexts((prev) => ({ ...prev, [q.id]: data.solutionText }));
       }
-      onNotify?.('Gemini 3B görsel ve adım adım çözüm hazırladı! İnceleyip gönderebilirsiniz.');
+      onNotify?.(
+        data.visualType === '3d_image'
+          ? 'Gemini 3B görsel ve açıklayıcı çözüm hazırladı! İnceleyip gönderebilirsiniz.'
+          : 'Gemini 3B diyagram ve açıklayıcı çözüm hazırladı! İnceleyip gönderebilirsiniz.'
+      );
     } catch (err) {
       onNotify?.(err?.message || 'AI çözümü sırasında hata oluştu.', 'error');
     } finally {
