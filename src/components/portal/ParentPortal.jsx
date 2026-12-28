@@ -85,10 +85,42 @@ export default function ParentPortal({
   const studentLogs = Array.isArray(activeStudent?.lessonLogs) ? activeStudent.lessonLogs : [];
   const nextPlannedLesson = plannedLessons[0] || null;
   const latestLog = studentLogs[0] || null;
+  const latestTopicItem = allTopics[0] || null;
+  const latestLessonDateRaw =
+    latestLog?.date || activeStudent?.lastLessonSummary?.date || latestTopicItem?.date || '';
+  const latestLessonDateObj = latestLessonDateRaw
+    ? parseLessonDateObj({ date: latestLessonDateRaw, isoDate: latestLog?.isoDate })
+    : null;
+  const latestLessonDateDisplay = latestLessonDateObj
+    ? latestLessonDateObj.toLocaleDateString('tr-TR', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })
+    : latestLessonDateRaw;
+  const latestLessonTopic =
+    latestLog?.topicSummary ||
+    activeStudent?.lastLessonSummary?.topic ||
+    latestTopicItem?.title ||
+    '';
+  const latestLessonHomework =
+    latestLog?.homework ||
+    latestLog?.homeworkGiven ||
+    activeStudent?.lastLessonSummary?.homework ||
+    allHomeworks[0]?.title ||
+    '';
+  const latestLessonHomeworkDue =
+    latestLog?.homeworkDueDate ||
+    latestLog?.homeworkDue ||
+    (latestLessonHomework
+      ? allHomeworks.find((h) => h.title === latestLessonHomework)?.due || ''
+      : '');
 
   const attendanceBadge = statusBadge(activeStudent?.attendanceStatus || 'İyi');
   const homeworkBadge = statusBadge(hwRate >= 75 ? 'İyi' : hwRate >= 45 ? 'Orta' : 'Geliştirilmeli');
-  const understandingBadge = statusBadge(latestLog?.understandingLevel || 'İyi');
+  const understandingBadge = statusBadge(
+    latestLog?.understanding || latestLog?.understandingLevel || 'İyi'
+  );
 
   const myRequests = requests.filter((req) => mySubmittedRequestIds.includes(req.id));
   const studentInitials = activeStudent?.name
@@ -114,15 +146,15 @@ export default function ParentPortal({
       {currentTab === 'summary' && (
         <div className="space-y-4">
           {/* 1. Haftalık Karne + Öğretmenin Tek Cümlelik Yorumu */}
-          <div className="rounded-3xl bg-white border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3.5">
+          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-[11px] font-extrabold text-indigo-600 uppercase tracking-wide">
+                <div className="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wide">
                   Haftalık Karne
                 </div>
-                <h2 className="text-lg font-black text-slate-900 truncate">{activeStudent.name}</h2>
+                <h2 className="text-lg font-black text-slate-900 dark:text-white truncate">{activeStudent.name}</h2>
               </div>
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600">
+              <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
                 {activeStudent.grade}
               </span>
             </div>
@@ -146,16 +178,58 @@ export default function ParentPortal({
               ))}
             </div>
 
-            <div className="rounded-2xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed">
-              <strong className="text-slate-900">Öğretmen Yorumu: </strong>
+            <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+              <strong className="text-slate-900 dark:text-white">Öğretmen Yorumu: </strong>
               {activeStudent.weeklyNote ||
                 latestLog?.teacherNote ||
                 'Bu hafta için henüz öğretmen yorumu girilmedi.'}
             </div>
           </div>
 
-          {/* 2. Sıradaki Ders */}
-          <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex items-center justify-between gap-3">
+          {/* 2. Son Derste İşlenen Konu ve Verilen Ödev */}
+          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Son Ders Özeti</span>
+              </div>
+              {latestLessonDateDisplay && (
+                <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 text-[10.5px] font-bold text-slate-600 dark:text-slate-300">
+                  {latestLessonDateDisplay}
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 px-3.5 py-2.5">
+                <div className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400">
+                  İşlenen Konu
+                </div>
+                <div className="font-extrabold text-slate-900 dark:text-white mt-0.5 leading-snug">
+                  {latestLessonTopic || 'Henüz işlenen konu kaydı bulunmuyor.'}
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 px-3.5 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-bold text-emerald-800 dark:text-emerald-300">
+                    Verilen Ödev
+                  </span>
+                  {latestLessonHomework && latestLessonHomeworkDue && (
+                    <span className="text-[10px] font-extrabold text-amber-700 dark:text-amber-300">
+                      Teslim: {latestLessonHomeworkDue}
+                    </span>
+                  )}
+                </div>
+                <div className="font-bold text-slate-900 dark:text-slate-100 mt-0.5 leading-snug">
+                  {latestLessonHomework || 'Bu derste ayrıca ödev belirtilmedi.'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 3. Sıradaki Ders */}
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] font-extrabold text-blue-700 flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5" />

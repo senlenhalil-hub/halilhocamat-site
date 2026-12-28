@@ -242,6 +242,8 @@ export default function LessonPackageTracker({
       const logs = Array.isArray(student?.lessonLogs) ? student.lessonLogs : [];
       return logs.map((item) => ({
         ...item,
+        homework: item.homework || item.homeworkGiven || '',
+        homeworkDueDate: item.homeworkDueDate || item.homeworkDue || '',
         _studentCode: student?.code || '',
         _studentName: student?.name || '',
       }));
@@ -261,6 +263,8 @@ export default function LessonPackageTracker({
     return scopedStudents.flatMap((st) =>
       (Array.isArray(st.lessonLogs) ? st.lessonLogs : []).map((item) => ({
         ...item,
+        homework: item.homework || item.homeworkGiven || '',
+        homeworkDueDate: item.homeworkDueDate || item.homeworkDue || '',
         _studentCode: st.code,
         _studentName: st.name,
       }))
