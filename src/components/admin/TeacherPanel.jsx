@@ -1328,6 +1328,9 @@ export default function TeacherPanel({
         onClose={() => setFinishLessonStudent(null)}
         templates={templates}
         onSaveAndNotify={handleFinishLessonSave}
+        onQuickPlanNextTopic={async (st, entry) => {
+          await handlePlanLessonsBulk([st.code], [entry]);
+        }}
         onNotify={notify}
       />
 

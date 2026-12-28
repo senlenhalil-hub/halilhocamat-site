@@ -28,6 +28,12 @@ import LevelProgressCard from '../gamification/LevelProgressCard';
 import TeacherXpAwardForm from '../gamification/TeacherXpAwardForm';
 import AdminQuestionInbox from './AdminQuestionInbox';
 import TeacherPaymentTracker from './TeacherPaymentTracker';
+import {
+  DEFAULT_PUBLISHERS,
+  formatIsoDateTr,
+  loadCustomPublishers,
+  saveCustomPublisher,
+} from '../../data/homeworkPublishers';
 
 function trNorm(str) {
   return String(str || '')
@@ -105,7 +111,10 @@ export default function TeacherStudentsView({
 
   // Quick inline forms
   const [hwTitle, setHwTitle] = useState('');
-  const [hwDue, setHwDue] = useState('');
+  const [hwDue, setHwDue] = useState('Bir sonraki derse kadar');
+  const [customPublishers, setCustomPublishers] = useState(() => loadCustomPublishers());
+  const [showAddPub, setShowAddPub] = useState(false);
+  const [newPubName, setNewPubName] = useState('');
   const [planDate, setPlanDate] = useState('');
   const [planTime, setPlanTime] = useState('');
   const [planTitle, setPlanTitle] = useState('');
@@ -633,6 +642,61 @@ export default function TeacherStudentsView({
                     <span>Ödevler</span>
                   </div>
 
+                  {/* Yayın Seçimi */}
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[...DEFAULT_PUBLISHERS, ...customPublishers].map((pub) => (
+                        <button
+                          key={pub}
+                          type="button"
+                          onClick={() =>
+                            setHwTitle((prev) => {
+                              const c = prev.trim();
+                              if (!c) return `${pub} — `;
+                              if (c.toLowerCase().startsWith(pub.toLowerCase())) return prev;
+                              return `${pub} — ${c}`;
+                            })
+                          }
+                          className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-indigo-400 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                        >
+                          + {pub}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setShowAddPub((v) => !v)}
+                        className="rounded-lg border border-dashed border-indigo-300 dark:border-indigo-700 px-2.5 py-1 text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 inline-flex items-center gap-1"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Ek Yayın Ekle</span>
+                      </button>
+                    </div>
+                    {showAddPub && (
+                      <div className="flex gap-2">
+                        <input
+                          value={newPubName}
+                          onChange={(e) => setNewPubName(e.target.value)}
+                          placeholder="Yayın adı (Örn: Arı Yayıncılık)"
+                          className="flex-1 min-h-[38px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const clean = newPubName.trim();
+                            if (!clean) return;
+                            setCustomPublishers(saveCustomPublisher(clean));
+                            setHwTitle((prev) => (prev.trim() ? `${clean} — ${prev.trim()}` : `${clean} — `));
+                            setNewPubName('');
+                            setShowAddPub(false);
+                          }}
+                          className="min-h-[38px] px-3 rounded-xl bg-indigo-600 text-white text-xs font-bold"
+                        >
+                          Ekle
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
                   {hwTemplates.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {hwTemplates.map((tpl) => (
@@ -642,7 +706,7 @@ export default function TeacherStudentsView({
                           onClick={() => setHwTitle(tpl.content)}
                           className="rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300"
                         >
-                          + {tpl.title}
+                          ★ {tpl.title}
                         </button>
                       ))}
                     </div>
@@ -652,31 +716,47 @@ export default function TeacherStudentsView({
                     onSubmit={async (e) => {
                       e.preventDefault();
                       if (!hwTitle.trim()) return;
-                      await onAddHomework(activeStudent, hwTitle.trim(), hwDue.trim() || 'Sonraki ders');
+                      const finalDue = /^\d{4}-\d{2}-\d{2}$/.test(hwDue)
+                        ? formatIsoDateTr(hwDue)
+                        : hwDue.trim() || 'Bir sonraki derse kadar';
+                      await onAddHomework(activeStudent, hwTitle.trim(), finalDue);
                       setHwTitle('');
-                      setHwDue('');
+                      setHwDue('Bir sonraki derse kadar');
                     }}
-                    className="grid sm:grid-cols-[1fr_140px_auto] gap-2"
+                    className="space-y-2"
                   >
                     <input
                       value={hwTitle}
                       onChange={(e) => setHwTitle(e.target.value)}
-                      placeholder="Yeni ödev..."
-                      className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+                      placeholder="Ödev (Örn: Fenomen — Test 4-5)"
+                      className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
                     />
-                    <input
-                      value={hwDue}
-                      onChange={(e) => setHwDue(e.target.value)}
-                      placeholder="Son tarih"
-                      className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
-                    />
-                    <button
-                      type="submit"
-                      className="min-h-[44px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Ekle</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setHwDue('Bir sonraki derse kadar')}
+                        className={`min-h-[40px] px-3 rounded-xl border text-xs font-bold ${
+                          hwDue === 'Bir sonraki derse kadar'
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        Bir sonraki derse kadar
+                      </button>
+                      <input
+                        type="date"
+                        value={/^\d{4}-\d{2}-\d{2}$/.test(hwDue) ? hwDue : ''}
+                        onChange={(e) => setHwDue(e.target.value || 'Bir sonraki derse kadar')}
+                        className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+                      />
+                      <button
+                        type="submit"
+                        className="min-h-[40px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1 ml-auto"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>Ekle</span>
+                      </button>
+                    </div>
                   </form>
 
                   {(activeStudent.homeworks || []).length === 0 ? (

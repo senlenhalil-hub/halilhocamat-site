@@ -1,17 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
+  Calendar,
   CheckCircle2,
   ClipboardCheck,
   Copy,
   HelpCircle,
   Loader2,
+  Plus,
   Send,
   Sparkles,
   X,
 } from 'lucide-react';
 import CurriculumTopicPicker from '../CurriculumTopicPicker';
 import { DEFAULT_COMMENT_PRESETS } from './TeacherTemplatesModal';
+import {
+  DEFAULT_PUBLISHERS,
+  formatIsoDateTr,
+  loadCustomPublishers,
+  saveCustomPublisher,
+} from '../../data/homeworkPublishers';
 
 const DRAFT_PREFIX = 'halilhocamat_finish_lesson_draft_v1_';
 
@@ -29,12 +37,19 @@ function getTodayIso() {
   return `${y}-${m}-${day}`;
 }
 
+function addDaysIso(iso, days) {
+  const dt = new Date(`${iso || getTodayIso()}T12:00:00`);
+  dt.setDate(dt.getDate() + days);
+  return dt.toISOString().slice(0, 10);
+}
+
 export default function FinishLessonModal({
   open,
   student,
   onClose,
   templates,
   onSaveAndNotify,
+  onQuickPlanNextTopic,
   onNotify,
 }) {
   const [attendance, setAttendance] = useState('');
@@ -42,9 +57,18 @@ export default function FinishLessonModal({
   const [lessonDate, setLessonDate] = useState(getTodayIso());
   const [topicTitle, setTopicTitle] = useState('');
   const [topicOutcomeCode, setTopicOutcomeCode] = useState('');
+  const [modeKonu, setModeKonu] = useState(true);
+  const [modeSoru, setModeSoru] = useState(false);
   const [showCurriculum, setShowCurriculum] = useState(false);
+  const [suggestedNext, setSuggestedNext] = useState(null);
+  const [nextAdded, setNextAdded] = useState(false);
+
   const [homeworkTitle, setHomeworkTitle] = useState('');
-  const [homeworkDue, setHomeworkDue] = useState('');
+  const [homeworkDue, setHomeworkDue] = useState('Bir sonraki derse kadar');
+  const [customPublishers, setCustomPublishers] = useState(() => loadCustomPublishers());
+  const [showAddPublisher, setShowAddPublisher] = useState(false);
+  const [newPublisherName, setNewPublisherName] = useState('');
+
   const [parentComment, setParentComment] = useState('');
   const [eveningQuestion, setEveningQuestion] = useState('');
   const [saving, setSaving] = useState(false);
@@ -69,11 +93,17 @@ export default function FinishLessonModal({
     [templates]
   );
 
-  // Taslağı veya son konuyu yükle (katılım ve anlama ASLA önceden seçili gelmez)
+  const allPublishers = useMemo(
+    () => [...DEFAULT_PUBLISHERS, ...customPublishers],
+    [customPublishers]
+  );
+
   useEffect(() => {
     if (!open || !student?.code) return;
     setErrorMsg('');
     setShowCurriculum(false);
+    setSuggestedNext(null);
+    setNextAdded(false);
     const draftKey = `${DRAFT_PREFIX}${student.code}`;
     try {
       const raw = localStorage.getItem(draftKey);
@@ -84,8 +114,10 @@ export default function FinishLessonModal({
         setLessonDate(d.lessonDate || getTodayIso());
         setTopicTitle(d.topicTitle ?? (lastTopic?.title || ''));
         setTopicOutcomeCode(d.topicOutcomeCode ?? (lastTopic?.outcomeCode || ''));
+        setModeKonu(d.modeKonu !== undefined ? Boolean(d.modeKonu) : true);
+        setModeSoru(Boolean(d.modeSoru));
         setHomeworkTitle(d.homeworkTitle || '');
-        setHomeworkDue(d.homeworkDue || '');
+        setHomeworkDue(d.homeworkDue || 'Bir sonraki derse kadar');
         setParentComment(d.parentComment || '');
         setEveningQuestion(d.eveningQuestion || '');
         return;
@@ -98,13 +130,14 @@ export default function FinishLessonModal({
     setLessonDate(getTodayIso());
     setTopicTitle(lastTopic?.title || '');
     setTopicOutcomeCode(lastTopic?.outcomeCode || '');
+    setModeKonu(true);
+    setModeSoru(false);
     setHomeworkTitle('');
-    setHomeworkDue('');
+    setHomeworkDue('Bir sonraki derse kadar');
     setParentComment('');
     setEveningQuestion('');
   }, [open, student?.code, lastTopic?.title, lastTopic?.outcomeCode]);
 
-  // Otomatik taslak kaydet
   useEffect(() => {
     if (!open || !student?.code) return;
     const draftKey = `${DRAFT_PREFIX}${student.code}`;
@@ -117,6 +150,8 @@ export default function FinishLessonModal({
           lessonDate,
           topicTitle,
           topicOutcomeCode,
+          modeKonu,
+          modeSoru,
           homeworkTitle,
           homeworkDue,
           parentComment,
@@ -134,6 +169,8 @@ export default function FinishLessonModal({
     lessonDate,
     topicTitle,
     topicOutcomeCode,
+    modeKonu,
+    modeSoru,
     homeworkTitle,
     homeworkDue,
     parentComment,
@@ -160,6 +197,40 @@ export default function FinishLessonModal({
     setEveningQuestion(`"${base}" konusunda bir soruyu kendi cümlelerinle bana anlatır mısın?`);
   };
 
+  const handleSelectPublisher = (pub) => {
+    setHomeworkTitle((prev) => {
+      const clean = prev.trim();
+      if (!clean) return `${pub} — `;
+      if (clean.toLowerCase().startsWith(pub.toLowerCase())) return prev;
+      return `${pub} — ${clean}`;
+    });
+  };
+
+  const handleAddCustomPublisher = () => {
+    const name = newPublisherName.trim();
+    if (!name) return;
+    const next = saveCustomPublisher(name);
+    setCustomPublishers(next);
+    handleSelectPublisher(name);
+    setNewPublisherName('');
+    setShowAddPublisher(false);
+    onNotify?.(`"${name}" yayın listesine eklendi.`);
+  };
+
+  const handleQuickAddNextTopic = async () => {
+    if (!suggestedNext?.title) return;
+    const nextDate = addDaysIso(lessonDate || getTodayIso(), 7);
+    if (onQuickPlanNextTopic) {
+      await onQuickPlanNextTopic(student, {
+        date: nextDate,
+        time: student?.plannedLessons?.[0]?.time || '18:00',
+        title: `Sonraki Konu: ${suggestedNext.title}`,
+      });
+    }
+    setNextAdded(true);
+    onNotify?.(`Haftaya (${formatIsoDateTr(nextDate)}) için "${suggestedNext.title}" eklendi.`);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
@@ -171,6 +242,20 @@ export default function FinishLessonModal({
       setErrorMsg('Lütfen işlenen konuyu yazın veya müfredattan seçin.');
       return;
     }
+
+    const modeTags = [];
+    if (modeKonu) modeTags.push('Konu Anlatımı');
+    if (modeSoru) modeTags.push('Soru Çözümü');
+    const cleanBaseTopic = topicTitle.trim();
+    const finalTopic =
+      modeTags.length > 0 && !cleanBaseTopic.includes('Konu Anlatımı') && !cleanBaseTopic.includes('Soru Çözümü')
+        ? `${cleanBaseTopic} (${modeTags.join(' + ')})`
+        : cleanBaseTopic;
+
+    const finalDue = /^\d{4}-\d{2}-\d{2}$/.test(homeworkDue)
+      ? formatIsoDateTr(homeworkDue)
+      : homeworkDue.trim() || 'Bir sonraki derse kadar';
+
     setSaving(true);
     try {
       await onSaveAndNotify({
@@ -178,10 +263,10 @@ export default function FinishLessonModal({
         lessonDate: lessonDate || getTodayIso(),
         attendance,
         understanding,
-        topicTitle: topicTitle.trim(),
+        topicTitle: finalTopic,
         topicOutcomeCode: topicOutcomeCode.trim(),
         homeworkTitle: homeworkTitle.trim(),
-        homeworkDue: homeworkDue.trim(),
+        homeworkDue: finalDue,
         parentComment: parentComment.trim(),
         eveningQuestion: eveningQuestion.trim(),
       });
@@ -192,7 +277,6 @@ export default function FinishLessonModal({
       }
       onClose();
     } catch (err) {
-      // Hata durumunda yazılanlar kaybolmaz
       const msg = err?.message || 'Ders kaydedilirken bir hata oluştu.';
       setErrorMsg(msg);
       onNotify?.(msg, 'error');
@@ -243,7 +327,7 @@ export default function FinishLessonModal({
             </div>
           )}
 
-          {/* 1. Katılım & Anlama (Önceden seçili değil) */}
+          {/* 1. Katılım & Anlama */}
           <div className="grid sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
@@ -292,8 +376,8 @@ export default function FinishLessonModal({
             </div>
           </div>
 
-          {/* 2. İşlenen Konu & Tarih */}
-          <div className="space-y-2">
+          {/* 2. İşlenen Konu + Konu Anlatımı / Soru Çözümü + Müfredat */}
+          <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                 <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
@@ -307,6 +391,7 @@ export default function FinishLessonModal({
                 {showCurriculum ? 'Müfredat listesini gizle' : 'Müfredattan konu seç'}
               </button>
             </div>
+
             <div className="grid sm:grid-cols-[150px_1fr] gap-2">
               <input
                 type="date"
@@ -321,26 +406,126 @@ export default function FinishLessonModal({
                 className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-sm text-slate-900 dark:text-white"
               />
             </div>
+
+            {/* Konu Anlatımı & Soru Çözümü seçenekleri */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setModeKonu((v) => !v)}
+                className={`min-h-[38px] px-3 rounded-xl border text-xs font-bold transition ${
+                  modeKonu
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {modeKonu ? '✓ ' : ''}Konu Anlatımı
+              </button>
+              <button
+                type="button"
+                onClick={() => setModeSoru((v) => !v)}
+                className={`min-h-[38px] px-3 rounded-xl border text-xs font-bold transition ${
+                  modeSoru
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {modeSoru ? '✓ ' : ''}Soru Çözümü
+              </button>
+            </div>
+
             {showCurriculum && (
               <div className="pt-1">
                 <CurriculumTopicPicker
+                  student={student}
                   studentGrade={student.grade}
-                  onSelectTopic={({ code, title }) => {
-                    setTopicTitle(title);
-                    setTopicOutcomeCode(code || '');
+                  onPick={(payload) => {
+                    setTopicTitle(payload.title);
+                    setTopicOutcomeCode(payload.code || '');
+                    setSuggestedNext(payload.nextOutcome || null);
+                    setNextAdded(false);
                     setShowCurriculum(false);
                   }}
                 />
               </div>
             )}
+
+            {/* Haftaya için otomatik önerilen sonraki konu */}
+            {suggestedNext && (
+              <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 p-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10.5px] font-extrabold text-indigo-700 dark:text-indigo-300 uppercase">
+                    Haftaya Önerilen Sonraki Konu
+                  </div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                    {suggestedNext.title}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={nextAdded}
+                  onClick={handleQuickAddNextTopic}
+                  className={`min-h-[38px] px-3 rounded-xl text-xs font-extrabold shrink-0 inline-flex items-center gap-1 ${
+                    nextAdded
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                  }`}
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>{nextAdded ? 'Haftaya Eklendi ✓' : '+ Haftaya Ekle'}</span>
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* 3. İsteğe Bağlı Ödev */}
-          <div className="space-y-2">
+          {/* 3. İsteğe Bağlı Ödev + Yayınlar + Son Tarih */}
+          <div className="space-y-2.5">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
               <ClipboardCheck className="w-3.5 h-3.5 text-indigo-600" />
               Ödev (İsteğe Bağlı)
             </label>
+
+            {/* Popüler & Özel Yayınlar */}
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {allPublishers.map((pub) => (
+                  <button
+                    key={pub}
+                    type="button"
+                    onClick={() => handleSelectPublisher(pub)}
+                    className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-indigo-400 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                  >
+                    + {pub}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setShowAddPublisher((v) => !v)}
+                  className="rounded-lg border border-dashed border-indigo-300 dark:border-indigo-700 px-2.5 py-1 text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Ek Yayın Ekle</span>
+                </button>
+              </div>
+
+              {showAddPublisher && (
+                <div className="flex gap-2">
+                  <input
+                    value={newPublisherName}
+                    onChange={(e) => setNewPublisherName(e.target.value)}
+                    placeholder="Yayın adı (Örn: Arı Yayıncılık)"
+                    className="flex-1 min-h-[38px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomPublisher}
+                    className="min-h-[38px] px-3 rounded-xl bg-indigo-600 text-white text-xs font-bold"
+                  >
+                    Ekle
+                  </button>
+                </div>
+              )}
+            </div>
+
             {hwTemplates.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {hwTemplates.map((tpl) => (
@@ -350,24 +535,43 @@ export default function FinishLessonModal({
                     onClick={() => setHomeworkTitle(tpl.content)}
                     className="rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300"
                   >
-                    + {tpl.title}
+                    ★ {tpl.title}
                   </button>
                 ))}
               </div>
             )}
-            <div className="grid sm:grid-cols-[1fr_160px] gap-2">
-              <input
-                value={homeworkTitle}
-                onChange={(e) => setHomeworkTitle(e.target.value)}
-                placeholder="Örn: Soru Bankası Test 4-5 (24 soru)"
-                className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-sm text-slate-900 dark:text-white"
-              />
-              <input
-                value={homeworkDue}
-                onChange={(e) => setHomeworkDue(e.target.value)}
-                placeholder="Son tarih (Örn: Cuma)"
-                className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-xs text-slate-900 dark:text-white"
-              />
+
+            <input
+              value={homeworkTitle}
+              onChange={(e) => setHomeworkTitle(e.target.value)}
+              placeholder="Örn: Fenomen — Test 4-5 (24 soru)"
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-sm text-slate-900 dark:text-white"
+            />
+
+            {/* Son Tarih: Bir sonraki derse kadar VEYA Takvim */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setHomeworkDue('Bir sonraki derse kadar')}
+                className={`min-h-[42px] px-3 rounded-xl border text-xs font-bold transition ${
+                  homeworkDue === 'Bir sonraki derse kadar'
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                Bir sonraki derse kadar
+              </button>
+              <div className="flex items-center gap-1.5 flex-1 min-w-[160px]">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                  veya Takvim:
+                </span>
+                <input
+                  type="date"
+                  value={/^\d{4}-\d{2}-\d{2}$/.test(homeworkDue) ? homeworkDue : ''}
+                  onChange={(e) => setHomeworkDue(e.target.value || 'Bir sonraki derse kadar')}
+                  className="flex-1 min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
             </div>
           </div>
 

@@ -254,96 +254,93 @@ export default function TeacherCalendarView({
         </button>
       </form>
 
-      {/* Haftalık / Günlük Saatler */}
-      <div className={viewMode === 'day' ? 'grid grid-cols-1 gap-3' : 'grid sm:grid-cols-2 lg:grid-cols-3 gap-3'}>
-        {visibleDays.map((dayObj) => (
-          <div
-            key={dayObj.day}
-            className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5"
-          >
-            <div className="flex items-center justify-between">
-              <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                {dayObj.day}
-              </h4>
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                {(dayObj.slots || []).filter((s) => s.status === 'musait').length} müsait
+      {/* EN BAŞTA: BUGÜNÜN TAKVİMİ */}
+      {(() => {
+        const todayDayName = getTurkishDayName(new Date().toISOString().slice(0, 10)) || 'Pazartesi';
+        const todayObj = (schedule || []).find((d) => d.day === todayDayName);
+        if (!todayObj) return null;
+        return (
+          <div className="rounded-3xl border-2 border-indigo-400/70 dark:border-indigo-700 bg-white dark:bg-slate-900 p-4 space-y-3 shadow-sm">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-600 text-white">
+                  Bugün
+                </span>
+                <h4 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                  {todayObj.day}
+                </h4>
+              </div>
+              <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                {(todayObj.slots || []).filter((s) => s.status === 'musait').length} müsait saat
               </span>
             </div>
 
-            {(dayObj.slots || []).length === 0 ? (
-              <p className="text-xs text-slate-400 py-2">Saat dilimi yok.</p>
+            {(todayObj.slots || []).length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400">Bugün için saat dilimi yok.</p>
             ) : (
-              <div className={viewMode === 'day' ? 'grid sm:grid-cols-2 gap-2' : 'space-y-1.5'}>
-                {(dayObj.slots || []).map((slot) => {
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {(todayObj.slots || []).map((slot) => {
                   const isAvailable = slot.status === 'musait';
-                  const assigned = findWeeklyLessonForSlot(dayObj.day, slot.time, slot.status);
+                  const assigned = findWeeklyLessonForSlot(todayObj.day, slot.time, slot.status);
                   return (
                     <div
-                      key={slot.id}
-                      className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${
+                      key={`today-${slot.id}`}
+                      className={`rounded-2xl border p-2.5 flex items-center justify-between gap-2 ${
                         isAvailable
-                          ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20'
-                          : 'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20'
+                          ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30'
+                          : 'border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/30'
                       }`}
                     >
                       <button
                         type="button"
-                        onClick={() => onToggleSlot(dayObj.day, slot.id)}
-                        className="text-left min-h-[36px] flex-1 min-w-0 flex items-center gap-2 flex-wrap"
+                        onClick={() => onToggleSlot(todayObj.day, slot.id)}
+                        className="text-left flex-1 min-w-0 space-y-1"
                         title="Durumu değiştir (Müsait / Dolu)"
                       >
-                        <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                          {slot.time}
-                        </span>
-                        <span
-                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                            isAvailable
-                              ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
-                          }`}
-                        >
-                          {isAvailable ? 'Müsait' : 'Dolu'}
-                        </span>
-                        {assigned?.studentName && !isAvailable && (
-                          <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-indigo-600 text-white truncate max-w-[140px]">
-                            {assigned.studentName}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                            {slot.time}
                           </span>
+                          <span
+                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                              isAvailable
+                                ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                            }`}
+                          >
+                            {isAvailable ? 'Müsait' : 'Dolu'}
+                          </span>
+                        </div>
+                        {assigned?.studentName && !isAvailable && (
+                          <div className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300 truncate">
+                            {assigned.studentName}
+                          </div>
                         )}
                       </button>
-
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={() =>
                             setEditingSlotName({
-                              day: dayObj.day,
+                              day: todayObj.day,
                               time: slot.time,
                               studentName: assigned?.studentName || '',
                             })
                           }
                           className="min-w-[36px] min-h-[36px] rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 flex items-center justify-center"
-                          title="Öğrenci adı yaz / düzenle"
-                          aria-label="Öğrenci adı düzenle"
+                          title="Öğrenci adı düzenle"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                         {isAvailable && (
                           <button
                             type="button"
-                            onClick={() => openPlanFromSlot(dayObj.day, slot)}
+                            onClick={() => openPlanFromSlot(todayObj.day, slot)}
                             className="min-h-[36px] px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold"
                           >
                             Planla
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => onDeleteSlot(dayObj.day, slot.id)}
-                          className="min-w-[36px] min-h-[36px] rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
-                          aria-label="Saati sil"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
                       </div>
                     </div>
                   );
@@ -351,7 +348,134 @@ export default function TeacherCalendarView({
               </div>
             )}
           </div>
-        ))}
+        );
+      })()}
+
+      {/* AŞAĞISINDA: ANA SAYFADAKİ GİBİ KAYDIRMALI & DOKUNMALI HAFTALIK TAKVİM */}
+      <div className="space-y-2">
+        <div
+          className={
+            viewMode === 'day'
+              ? 'grid grid-cols-1 gap-3'
+              : 'flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory [-webkit-overflow-scrolling:touch]'
+          }
+        >
+          {visibleDays.map((dayObj) => {
+            const isToday = dayObj.day === getTurkishDayName(new Date().toISOString().slice(0, 10));
+            return (
+              <div
+                key={dayObj.day}
+                className={`rounded-3xl border bg-white dark:bg-slate-900 p-3.5 space-y-2.5 snap-start ${
+                  viewMode === 'day' ? 'w-full' : 'min-w-[225px] sm:min-w-[240px] shrink-0'
+                } ${
+                  isToday
+                    ? 'border-indigo-400 dark:border-indigo-700'
+                    : 'border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                <div className="flex items-center justify-between pb-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    {dayObj.day} {isToday ? '• Bugün' : ''}
+                  </h4>
+                  <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                    {(dayObj.slots || []).filter((s) => s.status === 'musait').length} müsait
+                  </span>
+                </div>
+
+                {(dayObj.slots || []).length === 0 ? (
+                  <p className="text-xs text-slate-400 py-3 text-center">Saat dilimi yok.</p>
+                ) : (
+                  <div className={viewMode === 'day' ? 'grid sm:grid-cols-2 gap-2' : 'space-y-2'}>
+                    {(dayObj.slots || []).map((slot) => {
+                      const isAvailable = slot.status === 'musait';
+                      const assigned = findWeeklyLessonForSlot(dayObj.day, slot.time, slot.status);
+                      return (
+                        <div
+                          key={slot.id}
+                          className={`rounded-2xl border p-2.5 space-y-2 transition ${
+                            isAvailable
+                              ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/25'
+                              : 'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onToggleSlot(dayObj.day, slot.id)}
+                              className="text-left flex-1 min-w-0 space-y-1 active:scale-[0.98] transition"
+                              title="Dokunarak Müsait / Dolu değiştir"
+                            >
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                                    isAvailable
+                                      ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                                      : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                                  }`}
+                                >
+                                  {isAvailable ? 'Müsait' : 'Dolu'}
+                                </span>
+                                <span className="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums">
+                                  {slot.time}
+                                </span>
+                              </div>
+                              {assigned?.studentName && !isAvailable && (
+                                <div className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300 truncate">
+                                  {assigned.studentName}
+                                </div>
+                              )}
+                            </button>
+
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingSlotName({
+                                    day: dayObj.day,
+                                    time: slot.time,
+                                    studentName: assigned?.studentName || '',
+                                  })
+                                }
+                                className="min-w-[34px] min-h-[34px] rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 flex items-center justify-center"
+                                title="Öğrenci adı yaz / düzenle"
+                                aria-label="Öğrenci adı düzenle"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteSlot(dayObj.day, slot.id)}
+                                className="min-w-[34px] min-h-[34px] rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
+                                aria-label="Saati sil"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {isAvailable && (
+                            <button
+                              type="button"
+                              onClick={() => openPlanFromSlot(dayObj.day, slot)}
+                              className="w-full min-h-[36px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold active:scale-[0.98] transition"
+                            >
+                              Bu Saate Ders Planla
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {viewMode === 'week' && (
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-1">
+            ← Sağa-sola kaydırarak tüm haftayı inceleyin • Saate dokunup Müsait/Dolu değiştirin
+          </p>
+        )}
       </div>
 
       {/* Yaklaşan Planlı Öğrenci Dersleri */}
