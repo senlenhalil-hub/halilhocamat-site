@@ -86,6 +86,7 @@ import FocusPomodoroModal from './components/portal/FocusPomodoroModal';
 import ThemeSwitcher, { applyAppTheme, readStoredTheme } from './components/ThemeSwitcher';
 import DailyMathChallenge from './components/DailyMathChallenge';
 import FormulaSheetModal from './components/portal/FormulaSheetModal';
+import FormulaBoxSection from './components/formula-box/FormulaBoxSection';
 import ParentPortal from './components/portal/ParentPortal';
 import StudentPortal from './components/portal/StudentPortal';
 import DiagnosticTestModal from './components/portal/DiagnosticTestModal';
@@ -3312,7 +3313,7 @@ export default function App() {
           {homeTab === 'kaynaklar' && (
             <div className="space-y-4">
               <div className="max-w-6xl mx-auto px-4 pt-5">
-                <div className="inline-flex w-full sm:w-auto rounded-2xl bg-slate-200/80 dark:bg-slate-900/90 p-1.5 border border-slate-200 dark:border-slate-700">
+                <div className="inline-flex flex-wrap w-full sm:w-auto rounded-2xl bg-slate-200/80 dark:bg-slate-900/90 p-1.5 border border-slate-200 dark:border-slate-700 gap-1">
                   <button
                     type="button"
                     onClick={() => setResourcesSubTab('pdf')}
@@ -3323,6 +3324,17 @@ export default function App() {
                     }`}
                   >
                     📄 Ücretsiz PDF ({resources.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setResourcesSubTab('formul')}
+                    className={`flex-1 sm:flex-none rounded-xl px-5 py-2.5 text-xs font-extrabold active:scale-[0.98] transition ${
+                      resourcesSubTab === 'formul'
+                        ? 'bg-[#0b1230] dark:bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    🧊 3B Formül Kutusu
                   </button>
                   <button
                     type="button"
@@ -3338,7 +3350,11 @@ export default function App() {
                 </div>
               </div>
 
-              {resourcesSubTab === 'pdf' ? (
+              {resourcesSubTab === 'formul' ? (
+                <section id="formul-kutusu" className="max-w-6xl mx-auto px-4 pb-12">
+                  <FormulaBoxSection />
+                </section>
+              ) : resourcesSubTab === 'pdf' ? (
                 <>
       <section id="kaynaklar" className="bg-white border-y border-slate-200 py-16">
         <div className="max-w-6xl mx-auto px-4">
