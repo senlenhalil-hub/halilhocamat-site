@@ -2440,7 +2440,8 @@ export default function App() {
         <FormulaSheetModal
           open={showFormulaSheet}
           onClose={() => setShowFormulaSheet(false)}
-          grade={activeStudent?.grade}
+          studentGrade={activeStudent?.grade}
+          studentCode={activeStudent?.code}
         />
       </div>
     );

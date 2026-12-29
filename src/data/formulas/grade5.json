@@ -1,0 +1,50 @@
+{
+  "grade": 5,
+  "title": "5. Sınıf Formül Atölyesi",
+  "units": [
+    {
+      "id": "g5-geometri",
+      "unit": "Geometrik Şekiller & Çevre-Alan",
+      "cards": [
+        {
+          "id": "g5-dikdortgen-alan",
+          "title": "Dikdörtgenin Alanı ve Çevresi",
+          "formula": "Alan = a × b   |   Çevre = 2 × (a + b)",
+          "condition": "a > 0 ve b > 0 (aynı uzunluk biriminde)",
+          "interactiveType": null,
+          "svgType": "rectangle",
+          "why": "Bir kenarı a birim, diğer kenarı b birim olan dikdörtgenin içine a×b tane birim kare sığar; çevresi ise 4 kenarının toplamıdır.",
+          "example": "Kenarları 6 cm ve 4 cm olan dikdörtgenin alanı 6 × 4 = 24 cm², çevresi 2 × (6 + 4) = 20 cm'dir.",
+          "commonMistake": "Alan bulurken kenarları toplamak veya çevre bulurken çarpmak.",
+          "tryIt": {
+            "prompt": "Kenarları 8 cm ve 5 cm olan dikdörtgenin alanı kaç cm²'dir?",
+            "options": ["13", "26", "40", "20"],
+            "correctIndex": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "g5-yuzde",
+      "unit": "Kesirler ve Yüzdeler",
+      "cards": [
+        {
+          "id": "g5-yuzde-hesap",
+          "title": "Bir Çokluğun Yüzdesini Bulma",
+          "formula": "A sayısının %k'si = (A × k) ÷ 100",
+          "condition": "A ≥ 0, 0 ≤ k ≤ 100",
+          "interactiveType": null,
+          "svgType": "percent",
+          "why": "%k ifadesi, bütünü 100 eşit parçaya bölüp k parçasını almak demektir.",
+          "example": "200 TL'nin %15'i = (200 × 15) ÷ 100 = 30 TL.",
+          "commonMistake": "100'e bölmeyi unutup doğrudan çarpmak.",
+          "tryIt": {
+            "prompt": "300 sayısının %20'si kaçtır?",
+            "options": ["20", "40", "60", "80"],
+            "correctIndex": 2
+          }
+        }
+      ]
+    }
+  ]
+}

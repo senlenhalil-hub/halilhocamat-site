@@ -247,6 +247,23 @@ export default function StudentPortal({
             </button>
           </div>
 
+          {/* Formül Atölyesi Hızlı Giriş Kartı */}
+          <div className="rounded-2xl bg-gradient-to-r from-[#0b1230] via-indigo-950 to-slate-900 text-white p-3.5 flex items-center justify-between gap-3 shadow-sm">
+            <div className="min-w-0">
+              <div className="text-xs font-black">📐 Formül Atölyesi</div>
+              <div className="text-[11px] text-sky-200 truncate mt-0.5">
+                Ezberleme, mantığını öğren! Görsel & flaş kartlar
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenFormulaSheet}
+              className="shrink-0 min-h-[40px] rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 px-3 py-2 text-xs font-black"
+            >
+              Atölyeyi Aç
+            </button>
+          </div>
+
           {/* Hocandan Sana Mesajı */}
           <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200 p-4 space-y-1.5">
             <div className="text-xs font-black text-indigo-800 flex items-center gap-1.5">
@@ -606,9 +623,9 @@ export default function StudentPortal({
               className="rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white p-3.5 text-left shadow-md active:scale-[0.98] transition flex items-center justify-between gap-2"
             >
               <div>
-                <div className="text-xs sm:text-sm font-black">📐 Formül Kutusu</div>
+                <div className="text-xs sm:text-sm font-black">📐 Formül Atölyesi</div>
                 <div className="text-[10.5px] text-emerald-100 font-semibold mt-0.5">
-                  LGS & TYT-AYT özeti
+                  Görsel &amp; Flaş Kartlar
                 </div>
               </div>
               <BookOpen className="w-5 h-5 text-emerald-100 shrink-0" />

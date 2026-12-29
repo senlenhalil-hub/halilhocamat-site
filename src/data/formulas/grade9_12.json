@@ -1,0 +1,44 @@
+{
+  "grade": 12,
+  "title": "9–12. Sınıf TYT-AYT Formül Atölyesi",
+  "units": [
+    {
+      "id": "g12-temel",
+      "unit": "Logaritma, Trigonometri ve İntegral",
+      "cards": [
+        {
+          "id": "g12-integral-kuvvet",
+          "title": "Kuvvet Fonksiyonunun İntegrali",
+          "formula": "∫ xⁿ dx = xⁿ⁺¹ / (n + 1) + C",
+          "condition": "n ≠ −1 ve n ∈ ℝ (n = −1 için sonuç ln|x| + C olur)",
+          "interactiveType": null,
+          "svgType": "integral",
+          "why": "Türev alırken üs başa çarpım olarak gelip 1 azaldığı için, integralde ters işlem olarak üs 1 artırılır ve yeni üsse bölünür; payda sıfır olamayacağından n ≠ −1 şarttır.",
+          "example": "∫ x³ dx = x⁴ / 4 + C.",
+          "commonMistake": "n = −1 durumunda bu formülü kullanmaya çalışmak veya belirsiz integralde + C sabitini unutmak.",
+          "tryIt": {
+            "prompt": "∫ x⁴ dx belirsiz integrali aşağıdakilerden hangisidir?",
+            "options": ["4x³ + C", "x⁵ / 5 + C", "x⁵ + C", "x³ / 3 + C"],
+            "correctIndex": 1
+          }
+        },
+        {
+          "id": "g12-trigonometri-ozdeslik",
+          "title": "Pisagor Trigonometrik Özdeşliği",
+          "formula": "sin²x + cos²x = 1",
+          "condition": "Tüm x ∈ ℝ açıları için geçerlidir",
+          "interactiveType": "pythagoras",
+          "svgType": "pythagoras",
+          "why": "Birim çemberde yarıçap 1 olduğundan, x açısının apsis (cos x) ve ordinat (sin x) değerleri dik üçgen oluşturur: sin²x + cos²x = 1².",
+          "example": "sin x = 3/5 ise cos²x = 1 − 9/25 = 16/25 ⇒ cos x = ±4/5.",
+          "commonMistake": "sin x + cos x = 1 sanmak (kareleri toplamı 1'dir).",
+          "tryIt": {
+            "prompt": "sin²(40°) + cos²(40°) değeri kaçtır?",
+            "options": ["0", "1/2", "1", "2"],
+            "correctIndex": 2
+          }
+        }
+      ]
+    }
+  ]
+}
