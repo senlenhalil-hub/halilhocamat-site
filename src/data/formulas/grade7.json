@@ -1,0 +1,50 @@
+{
+  "grade": 7,
+  "title": "7. Sınıf Formül Atölyesi",
+  "units": [
+    {
+      "id": "g7-daire",
+      "unit": "Çember ve Dairenin Alanı",
+      "cards": [
+        {
+          "id": "g7-daire-alan",
+          "title": "Dairenin Alanı",
+          "formula": "Alan = π × r²",
+          "condition": "r > 0 (yarıçap)",
+          "interactiveType": "circle-slice",
+          "svgType": "circle-slice",
+          "why": "Daireyi çok ince dilimlere bölüp ters-düz yan yana dizersek, tabanı yarı çevre (πr) ve yüksekliği yarıçap (r) olan bir dikdörtgen elde ederiz: πr × r = πr².",
+          "example": "r = 4 cm ve π = 3 için Alan = 3 × 4² = 3 × 16 = 48 cm².",
+          "commonMistake": "r² yerine 2·r yazmak (alan ile çevreyi karıştırmak).",
+          "tryIt": {
+            "prompt": "Yarıçapı 5 cm olan dairenin alanı kaç cm²'dir? (π = 3)",
+            "options": ["30", "75", "15", "45"],
+            "correctIndex": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "g7-cokgen",
+      "unit": "Çokgenler",
+      "cards": [
+        {
+          "id": "g7-ic-aci-toplam",
+          "title": "n Kenarlı Çokgenin İç Açıları Toplamı",
+          "formula": "İç Açılar Toplamı = (n − 2) × 180°",
+          "condition": "n ≥ 3 (tam sayı kenar sayısı)",
+          "interactiveType": null,
+          "svgType": "polygon",
+          "why": "n kenarlı bir çokgenin bir köşesinden çizilen köşegenler çokgeni (n − 2) tane üçgene ayırır; her üçgen 180°'dir.",
+          "example": "Beşgen (n = 5) için: (5 − 2) × 180° = 3 × 180° = 540°.",
+          "commonMistake": "(n − 2) yerine doğrudan n × 180° almak.",
+          "tryIt": {
+            "prompt": "Altıgenin iç açıları toplamı kaç derecedir?",
+            "options": ["360°", "540°", "720°", "900°"],
+            "correctIndex": 2
+          }
+        }
+      ]
+    }
+  ]
+}

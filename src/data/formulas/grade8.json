@@ -1,0 +1,318 @@
+{
+  "grade": 8,
+  "title": "8. Sınıf LGS Formül Atölyesi",
+  "units": [
+    {
+      "id": "g8-carpanlar",
+      "unit": "1. Çarpanlar ve Katlar",
+      "cards": [
+        {
+          "id": "g8-ebob-ekok",
+          "title": "EBOB · EKOK Çarpım Özelliği",
+          "formula": "EBOB(a, b) × EKOK(a, b) = a × b",
+          "condition": "a, b ∈ ℤ⁺ (pozitif tam sayılar)",
+          "interactiveType": null,
+          "svgType": "ebob-ekok",
+          "why": "İki sayının ortak asal çarpanlarının en küçük üsleri EBOB'u, tüm çarpanların en büyük üsleri EKOK'u verir; çarpıldıklarında iki sayının tüm asal çarpanları eksiksiz birleşir.",
+          "example": "12 ve 18 için EBOB(12, 18) = 6, EKOK(12, 18) = 36 olur. Kontrol: 6 × 36 = 216 ve 12 × 18 = 216.",
+          "commonMistake": "Üç sayı (a, b, c) için EBOB × EKOK = a × b × c yazmak yanlıştır; bu kural yalnızca iki sayı için geçerlidir.",
+          "tryIt": {
+            "prompt": "EBOB(a, b) = 4 ve EKOK(a, b) = 60 ise a × b kaçtır?",
+            "options": ["64", "120", "240", "15"],
+            "correctIndex": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "g8-uslu",
+      "unit": "2. Üslü İfadeler",
+      "cards": [
+        {
+          "id": "g8-uslu-carpma",
+          "title": "Tabanları Aynı Üslü Çarpma",
+          "formula": "aᵐ × aⁿ = aᵐ⁺ⁿ",
+          "condition": "a ≠ 0; m, n ∈ ℤ",
+          "interactiveType": null,
+          "svgType": "exponents",
+          "why": "aᵐ demek m tane a'nın çarpımı, aⁿ demek n tane a'nın çarpımıdır; yan yana çarpıldıklarında toplam m + n tane a çarpılmış olur.",
+          "example": "2⁵ × 2⁻² = 2⁵⁺⁽⁻²⁾ = 2³ = 8.",
+          "commonMistake": "Üsleri toplamak yerine çarpmak (2³ × 2⁴ = 2¹² demek) en sık yapılan hatadır.",
+          "tryIt": {
+            "prompt": "3⁴ × 3⁻² ifadesinin değeri kaçtır?",
+            "options": ["3⁻⁸", "9", "27", "6"],
+            "correctIndex": 1
+          }
+        },
+        {
+          "id": "g8-uslu-bolme",
+          "title": "Tabanları Aynı Üslü Bölme",
+          "formula": "aᵐ ÷ aⁿ = aᵐ⁻ⁿ",
+          "condition": "a ≠ 0; m, n ∈ ℤ",
+          "interactiveType": null,
+          "svgType": "exponents",
+          "why": "Paydaki m tane a çarpanından paydadaki n tane a çarpanı sadeleşir; geriye m − n tane a kalır.",
+          "example": "5⁴ ÷ 5⁻¹ = 5⁴⁻⁽⁻¹⁾ = 5⁵.",
+          "commonMistake": "Paydadaki negatif üssü çıkarırken işareti terslemeyi unutmak (4 − 1 = 3 yazmak).",
+          "tryIt": {
+            "prompt": "2⁶ ÷ 2⁻² ifadesinin sonucu nedir?",
+            "options": ["2⁴", "2⁸", "2⁻³", "2¹²"],
+            "correctIndex": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "g8-karekok",
+      "unit": "3. Kareköklü İfadeler",
+      "cards": [
+        {
+          "id": "g8-kok-disina-cikarma",
+          "title": "Kök Dışına Çıkarma (a√b)",
+          "formula": "√(a² · b) = a√b",
+          "condition": "a ≥ 0 ve b ≥ 0",
+          "interactiveType": null,
+          "svgType": "sqrt",
+          "why": "Karekök içindeki tam kare çarpan (a²), kök dışına karekökü alınarak (a olarak) çıkar; tam kare olmayan b çarpanı kök içinde kalır.",
+          "example": "√72 = √(36 × 2) = √(6² × 2) = 6√2.",
+          "commonMistake": "Tam kare çarpanı karekökünü almadan dışarı çıkarmak (√72 = 36√2 yazmak).",
+          "tryIt": {
+            "prompt": "√50 ifadesinin a√b biçiminde yazılışı hangisidir?",
+            "options": ["25√2", "5√2", "2√5", "10√5"],
+            "correctIndex": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "g8-veri",
+      "unit": "4. Veri Analizi",
+      "cards": [
+        {
+          "id": "g8-daire-grafigi",
+          "title": "Daire Grafiği Merkez Açısı",
+          "formula": "Merkez Açı = (Parça ÷ Bütün) × 360°",
+          "condition": "Bütün > 0; tüm dilimlerin toplamı 360°",
+          "interactiveType": null,
+          "svgType": "pie-angle",
+          "why": "Tam daire 360° olduğu için bir verinin bütün içindeki oranı kaçsa, 360°'nin de o kadarlık dilimini alır.",
+          "example": "Toplam 90 öğrenciden 30'u matematik seçmişse açı = (30 ÷ 90) × 360° = 120°.",
+          "commonMistake": "Oranı 360° yerine 100 ile çarpmak (yüzde ile açıyı karıştırmak).",
+          "tryIt": {
+            "prompt": "72 kişilik grupta 18 kişi daire grafiğinde kaç derecelik açı ile gösterilir?",
+            "options": ["25°", "60°", "90°", "120°"],
+            "correctIndex": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "g8-olasilik",
+      "unit": "5. Basit Olayların Olma Olasılığı",
+      "cards": [
+        {
+          "id": "g8-olasilik-temel",
+          "title": "Olasılık Değeri",
+          "formula": "P(A) = İstenen Durum Sayısı ÷ Tüm Olası Durumlar",
+          "condition": "0 ≤ P(A) ≤ 1 (Tüm durumlar eş olasılıklı)",
+          "interactiveType": null,
+          "svgType": "probability",
+          "why": "Olasılık, beklenen sonucun tüm gerçekleşebilecek sonuçlar içindeki payını gösterir; kesin olay 1, imkânsız olay 0'dır.",
+          "example": "Bir zarda çift sayı gelme olasılığı: {2, 4, 6} / {1,2,3,4,5,6} = 3/6 = 1/2.",
+          "commonMistake": "Olasılığı 1'den büyük bulmak veya olmayan olayın olasılığını negatif yazmak.",
+          "tryIt": {
+            "prompt": "4 kırmızı, 6 mavi top arasından rastgele çekilen bir topun kırmızı olma olasılığı nedir?",
+            "options": ["4/6", "2/5", "3/5", "1/4"],
+            "correctIndex": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "g8-ozdeslik",
+      "unit": "6. Cebirsel İfadeler ve Özdeşlikler",
+      "cards": [
+        {
+          "id": "g8-tam-kare-toplam",
+          "title": "İki Terim Toplamının Karesi",
+          "formula": "(a + b)² = a² + 2ab + b²",
+          "condition": "Tüm reel sayılar a, b ∈ ℝ için geçerlidir",
+          "interactiveType": "square-area",
+          "svgType": "square-area",
+          "why": "Kenarı (a + b) olan bir kareyi böldüğümüzde 1 adet a×a kare, 1 adet b×b kare ve 2 adet a×b dikdörtgen elde ederiz.",
+          "example": "(x + 5)² = x² + 2·x·5 + 5² = x² + 10x + 25.",
+          "commonMistake": "Ortadaki 2ab terimini unutup (a + b)² = a² + b² yazmak.",
+          "tryIt": {
+            "prompt": "(x + 3)² ifadesinin açılımı hangisidir?",
+            "options": ["x² + 9", "x² + 3x + 9", "x² + 6x + 9", "2x + 6"],
+            "correctIndex": 2
+          }
+        },
+        {
+          "id": "g8-iki-kare-farki",
+          "title": "İki Kare Farkı Özdeşliği",
+          "formula": "a² − b² = (a − b)(a + b)",
+          "condition": "Tüm reel sayılar a, b ∈ ℝ için geçerlidir",
+          "interactiveType": null,
+          "svgType": "diff-squares",
+          "why": "Büyük kareden (a²) küçük kare (b²) kesilip çıkarıldığında kalan L şeklindeki alan (a − b) ve (a + b) kenarlı bir dikdörtgene dönüşür.",
+          "example": "101² − 99² = (101 − 99)(101 + 99) = 2 × 200 = 400.",
+          "commonMistake": "a² − b² ifadesini (a − b)² ile karıştırmak.",
+          "tryIt": {
+            "prompt": "x² − 49 ifadesinin çarpanlarına ayrılmış hali nedir?",
+            "options": ["(x − 7)²", "(x − 7)(x + 7)", "(x + 7)²", "x(x − 49)"],
+            "correctIndex": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "g8-dogrusal",
+      "unit": "7. Doğrusal Denklemler",
+      "cards": [
+        {
+          "id": "g8-egim",
+          "title": "Doğrunun Eğimi (m)",
+          "formula": "m = Dikey Değişim ÷ Yatay Değişim = (y₂ − y₁) ÷ (x₂ − x₁)",
+          "condition": "x₂ ≠ x₁ (dikey doğrunun eğimi tanımsızdır)",
+          "interactiveType": null,
+          "svgType": "slope",
+          "why": "Eğim, x ekseninde 1 birim sağa gidildiğinde y ekseninde kaç birim yükseldiğimizi (veya alçaldığımızı) ölçer.",
+          "example": "(1, 3) ve (3, 7) noktalarından geçen doğrunun eğimi: (7 − 3) ÷ (3 − 1) = 4 ÷ 2 = 2.",
+          "commonMistake": "Pay ile paydayı ters yazmak (yatay / dikey almak).",
+          "tryIt": {
+            "prompt": "y = −3x + 5 doğrusunun eğimi kaçtır?",
+            "options": ["5", "3", "−3", "−5"],
+            "correctIndex": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "g8-esitsizlik",
+      "unit": "8. Eşitsizlikler",
+      "cards": [
+        {
+          "id": "g8-esitsizlik-yon",
+          "title": "Negatif Sayı ile Çarpma / Bölme",
+          "formula": "a < b ve c < 0 ise a·c > b·c",
+          "condition": "c < 0 (negatif sayı ile çarpma veya bölmede yön değişir)",
+          "interactiveType": null,
+          "svgType": "inequality",
+          "why": "Sayı doğrusunda eksi ile çarpmak sayıları 0'a göre simetrik tarafa çevirir; sağdaki sayı sola, soldaki sayı sağa geçer.",
+          "example": "−2x < 10 eşitsizliğinin iki tarafı −2'ye bölünürse yön değişir: x > −5.",
+          "commonMistake": "Negatif sayıya bölerken eşitsizlik işaretini ters çevirmeyi unutmak.",
+          "tryIt": {
+            "prompt": "−3x ≥ 12 eşitsizliğinin çözümü nedir?",
+            "options": ["x ≥ −4", "x ≤ −4", "x ≥ 4", "x ≤ 4"],
+            "correctIndex": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "g8-ucgenler",
+      "unit": "9. Üçgenler",
+      "cards": [
+        {
+          "id": "g8-pisagor",
+          "title": "Pisagor Bağıntısı",
+          "formula": "a² + b² = c²",
+          "condition": "Dik üçgende a, b dik kenarlar; c hipotenüs (c > a, c > b)",
+          "interactiveType": "pythagoras",
+          "svgType": "pythagoras",
+          "why": "Dik kenarlar üzerine kurulan iki karenin alanları toplamı, hipotenüs üzerine kurulan büyük karenin alanına eşittir.",
+          "example": "Dik kenarları 6 cm ve 8 cm olan dik üçgende hipotenüs: c² = 6² + 8² = 36 + 64 = 100 ⇒ c = 10 cm.",
+          "commonMistake": "Karelerini alıp topladıktan sonra karekök almayı unutmak veya hipotenüsü dik kenar yerine koymak.",
+          "tryIt": {
+            "prompt": "Dik kenarları 5 cm ve 12 cm olan dik üçgenin hipotenüsü kaç cm'dir?",
+            "options": ["13", "15", "17", "169"],
+            "correctIndex": 0
+          }
+        },
+        {
+          "id": "g8-ucgen-esitsizligi",
+          "title": "Üçgen Eşitsizliği",
+          "formula": "|b − c| < a < b + c",
+          "condition": "a, b, c > 0 (her kenar diğer ikisinin farkından büyük, toplamından küçüktür)",
+          "interactiveType": null,
+          "svgType": "triangle-ineq",
+          "why": "İki kenarın toplamı üçüncü kenardan kısa veya eşit olursa kenarlar uç uca kapanamaz ve üçgen oluşmaz.",
+          "example": "Kenarları 4 cm ve 9 cm olan üçgende üçüncü kenar x için 5 < x < 13 olmalıdır.",
+          "commonMistake": "Eşitlik durumunu (< yerine ≤) kabul etmek.",
+          "tryIt": {
+            "prompt": "Kenarları 3 cm ve 7 cm olan üçgenin üçüncü kenarı en az kaç tam sayı cm olabilir?",
+            "options": ["4", "5", "6", "10"],
+            "correctIndex": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "g8-benzerlik",
+      "unit": "10. Eşlik ve Benzerlik",
+      "cards": [
+        {
+          "id": "g8-benzerlik-orani",
+          "title": "Benzerlik Oranı (k)",
+          "formula": "Çevre₁ / Çevre₂ = k   ve   Alan₁ / Alan₂ = k²",
+          "condition": "k > 0 benzerlik oranı",
+          "interactiveType": null,
+          "svgType": "similarity",
+          "why": "Tüm kenarlar k katına çıktığında çevre uzunluğu doğrusal olduğu için k katına, alan ise iki boyutlu (en × boy) olduğu için k² katına çıkar.",
+          "example": "Benzerlik oranı 2/3 olan iki üçgenin alanları oranı (2/3)² = 4/9 olur.",
+          "commonMistake": "Alan oranını k² yerine k olarak almak.",
+          "tryIt": {
+            "prompt": "Benzerlik oranı 1/4 olan iki karenin alanları oranı kaçtır?",
+            "options": ["1/4", "1/8", "1/16", "4"],
+            "correctIndex": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "g8-donusum",
+      "unit": "11. Dönüşüm Geometrisi",
+      "cards": [
+        {
+          "id": "g8-yansima",
+          "title": "Eksenlere Göre Yansıma",
+          "formula": "x-ekseni: (x, y) → (x, −y)  |  y-ekseni: (x, y) → (−x, y)",
+          "condition": "Koordinat düzleminde tüm (x, y) noktaları",
+          "interactiveType": null,
+          "svgType": "reflection",
+          "why": "x-ekseni boyunca katlandığında yatay konum (x) değişmez, dikey yön (y) tersine döner; y-ekseninde ise x tersine döner.",
+          "example": "A(3, −4) noktasının x-eksenine göre yansıması A'(3, 4) olur.",
+          "commonMistake": "x-eksenine göre yansımada x'in işaretini değiştirmek.",
+          "tryIt": {
+            "prompt": "P(−2, 5) noktasının y-eksenine göre yansıması hangisidir?",
+            "options": ["(−2, −5)", "(2, 5)", "(2, −5)", "(5, −2)"],
+            "correctIndex": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "g8-cisimler",
+      "unit": "12. Geometrik Cisimler",
+      "cards": [
+        {
+          "id": "g8-silindir-hacim",
+          "title": "Dik Dairesel Silindir Hacmi",
+          "formula": "V = π · r² · h",
+          "condition": "r > 0 (taban yarıçapı), h > 0 (yükseklik)",
+          "interactiveType": "circle-slice",
+          "svgType": "cylinder",
+          "why": "Tabandaki daire alanı (πr²) yükseklik (h) boyunca üst üste dizildiğinde silindirin kapladığı hacmi verir.",
+          "example": "r = 3 cm, h = 5 cm, π = 3 için V = 3 × 3² × 5 = 135 cm³.",
+          "commonMistake": "Taban alanı (πr²) yerine taban çevresini (2πr) yükseklikle çarpmak.",
+          "tryIt": {
+            "prompt": "Yarıçapı 2 cm, yüksekliği 10 cm olan silindirin hacmi kaç cm³'tür? (π = 3)",
+            "options": ["60", "120", "40", "180"],
+            "correctIndex": 1
+          }
+        }
+      ]
+    }
+  ]
+}

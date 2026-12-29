@@ -1,0 +1,50 @@
+{
+  "grade": 6,
+  "title": "6. Sınıf Formül Atölyesi",
+  "units": [
+    {
+      "id": "g6-alan",
+      "unit": "Alan Ölçme (Üçgen ve Paralelkenar)",
+      "cards": [
+        {
+          "id": "g6-ucgen-alan",
+          "title": "Üçgenin Alanı",
+          "formula": "Alan = (Taban × Yükseklik) ÷ 2 = (a × h) ÷ 2",
+          "condition": "a > 0 ve h > 0 (h, a tabanına ait dik yüksekliktir)",
+          "interactiveType": null,
+          "svgType": "triangle-area",
+          "why": "Her üçgen, aynı taban ve yüksekliğe sahip bir paralelkenarın (veya dikdörtgenin) tam yarısıdır.",
+          "example": "Tabanı 10 cm, yüksekliği 6 cm olan üçgenin alanı = (10 × 6) ÷ 2 = 30 cm².",
+          "commonMistake": "2'ye bölmeyi unutmak veya dik yükseklik yerine yan kenarı çarpmak.",
+          "tryIt": {
+            "prompt": "Tabanı 12 cm, yüksekliği 5 cm olan üçgenin alanı kaç cm²'dir?",
+            "options": ["60", "30", "17", "34"],
+            "correctIndex": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "g6-cember",
+      "unit": "Çember ve Çevre",
+      "cards": [
+        {
+          "id": "g6-cember-cevre",
+          "title": "Çemberin Çevresi",
+          "formula": "Çevre = 2 × π × r = π × d",
+          "condition": "r > 0 (yarıçap), d = 2r (çap)",
+          "interactiveType": null,
+          "svgType": "circle-circum",
+          "why": "Her çemberin çevresinin çapına oranı sabit olan π (pi ≈ 3,14 veya 3) sayısını verir.",
+          "example": "r = 4 cm ve π = 3 için Çevre = 2 × 3 × 4 = 24 cm.",
+          "commonMistake": "Çap (d) verilmişken bir daha 2 ile çarpmak.",
+          "tryIt": {
+            "prompt": "Yarıçapı 5 cm olan çemberin çevresi kaç cm'dir? (π = 3)",
+            "options": ["15", "30", "75", "10"],
+            "correctIndex": 1
+          }
+        }
+      ]
+    }
+  ]
+}
