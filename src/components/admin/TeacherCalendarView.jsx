@@ -11,32 +11,30 @@ import {
   X,
 } from 'lucide-react';
 import { extractStartTimeKey } from '../../data/teacherWeeklyLessons';
+import {
+  addDaysIstanbulIso,
+  getIstanbulTodayIso,
+  getIstanbulWeekdayName,
+} from '../../lib/dateTr';
 
 const DAYS_ORDER = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 
 function getTurkishDayName(dateIso) {
-  if (!dateIso) return '';
-  const dt = new Date(`${dateIso}T12:00:00`);
-  if (Number.isNaN(dt.getTime())) return '';
-  const idx = dt.getDay(); // 0=Pazar
-  return ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'][idx];
+  return getIstanbulWeekdayName(dateIso);
 }
 
 function getNextDateForDayName(dayName) {
-  const map = { Pazar: 0, Pazartesi: 1, Salı: 2, Çarşamba: 3, Perşembe: 4, Cuma: 5, Cumartesi: 6 };
-  const target = map[dayName];
-  const now = new Date();
-  if (target === undefined) return now.toISOString().slice(0, 10);
-  const diff = (target - now.getDay() + 7) % 7;
-  const d = new Date(now);
-  d.setDate(now.getDate() + diff);
-  return d.toISOString().slice(0, 10);
+  const todayIso = getIstanbulTodayIso();
+  const todayName = getIstanbulWeekdayName(todayIso);
+  const todayIdx = DAYS_ORDER.indexOf(todayName);
+  const targetIdx = DAYS_ORDER.indexOf(dayName);
+  if (todayIdx === -1 || targetIdx === -1) return todayIso;
+  const diff = (targetIdx - todayIdx + 7) % 7;
+  return addDaysIstanbulIso(todayIso, diff);
 }
 
 function addDaysIso(dateIso, days) {
-  const dt = new Date(`${dateIso}T12:00:00`);
-  dt.setDate(dt.getDate() + days);
-  return dt.toISOString().slice(0, 10);
+  return addDaysIstanbulIso(dateIso, days);
 }
 
 export default function TeacherCalendarView({
@@ -53,7 +51,9 @@ export default function TeacherCalendarView({
   onNotify,
 }) {
   const [viewMode, setViewMode] = useState('week'); // 'week' | 'day'
-  const [selectedDay, setSelectedDay] = useState(() => getTurkishDayName(new Date().toISOString().slice(0, 10)) || 'Pazartesi');
+  const [selectedDay, setSelectedDay] = useState(
+    () => getIstanbulWeekdayName(getIstanbulTodayIso()) || 'Pazartesi'
+  );
   const [newSlotDay, setNewSlotDay] = useState('Pazartesi');
   const [newSlotTime, setNewSlotTime] = useState('');
   const [editingSlotName, setEditingSlotName] = useState(null); // { day, time, studentName }
@@ -256,7 +256,7 @@ export default function TeacherCalendarView({
 
       {/* EN BAŞTA: BUGÜNÜN TAKVİMİ */}
       {(() => {
-        const todayDayName = getTurkishDayName(new Date().toISOString().slice(0, 10)) || 'Pazartesi';
+        const todayDayName = getTurkishDayName(getIstanbulTodayIso()) || 'Pazartesi';
         const todayObj = (schedule || []).find((d) => d.day === todayDayName);
         if (!todayObj) return null;
         return (
@@ -357,16 +357,16 @@ export default function TeacherCalendarView({
           className={
             viewMode === 'day'
               ? 'grid grid-cols-1 gap-3'
-              : 'flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory [-webkit-overflow-scrolling:touch]'
+              : 'flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory [-webkit-overflow-scrolling:touch] md:grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 md:overflow-visible md:pb-0'
           }
         >
           {visibleDays.map((dayObj) => {
-            const isToday = dayObj.day === getTurkishDayName(new Date().toISOString().slice(0, 10));
+            const isToday = dayObj.day === getTurkishDayName(getIstanbulTodayIso());
             return (
               <div
                 key={dayObj.day}
                 className={`rounded-3xl border bg-white dark:bg-slate-900 p-3.5 space-y-2.5 snap-start ${
-                  viewMode === 'day' ? 'w-full' : 'min-w-[225px] sm:min-w-[240px] shrink-0'
+                  viewMode === 'day' ? 'w-full' : 'min-w-[225px] md:min-w-0 shrink-0'
                 } ${
                   isToday
                     ? 'border-indigo-400 dark:border-indigo-700'

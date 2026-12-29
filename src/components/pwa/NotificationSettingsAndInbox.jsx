@@ -98,19 +98,24 @@ export default function NotificationSettingsAndInbox({
     }
     setInboxLoading(true);
     setInboxError('');
+    checkCurrentPushSubscriptionStatus(token)
+      .then((statusRes) => {
+        if (statusRes) setPushState(statusRes);
+      })
+      .catch(() => {});
+
     try {
-      const statusWithTimeout = Promise.race([
-        checkCurrentPushSubscriptionStatus(token).catch(() => null),
-        new Promise((resolve) => setTimeout(() => resolve(null), 4000)),
+      const inboxRes = await Promise.race([
+        fetchUserNotifications(token),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('Bildirimler zaman aşımına uğradı.')), 8000)
+        ),
       ]);
-      const inboxPromise = fetchUserNotifications(token).catch((err) => {
-        setInboxError(err?.message || 'Bildirimler şu an alınamadı.');
-        return { items: [], unreadCount: 0 };
-      });
-      const [statusRes, inboxRes] = await Promise.all([statusWithTimeout, inboxPromise]);
-      if (statusRes) setPushState(statusRes);
       setNotifications(inboxRes?.items || []);
       setUnreadCount(inboxRes?.unreadCount || 0);
+    } catch (err) {
+      setInboxError(err?.message || 'Bildirimler şu an alınamadı.');
+      setNotifications([]);
     } finally {
       setInboxLoading(false);
     }

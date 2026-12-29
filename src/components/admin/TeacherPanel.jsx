@@ -7,12 +7,14 @@ import {
   ClipboardCheck,
   Cloud,
   CloudOff,
+  CreditCard,
   Home,
   Lock,
   LogOut,
   MoreHorizontal,
   Plus,
   RotateCcw,
+  Sparkles,
   UserPlus,
   Users,
   X,
@@ -41,6 +43,8 @@ const NAV_TABS = [
   { id: 'bugun', label: 'Bugün', icon: Home },
   { id: 'ogrenciler', label: 'Öğrenciler', icon: Users },
   { id: 'takvim', label: 'Takvim', icon: Calendar },
+  { id: 'studio', label: 'Soru Stüdyosu', icon: Sparkles },
+  { id: 'finans', label: 'Finans', icon: CreditCard },
   { id: 'daha', label: 'Daha', icon: MoreHorizontal },
 ];
 
@@ -210,6 +214,18 @@ export default function TeacherPanel({
   }, [requests, students, reviews]);
 
   const goTab = (nextTab) => {
+    if (nextTab === 'studio') {
+      if (activeTab !== 'daha') setTabHistory((prev) => [...prev.slice(-10), activeTab]);
+      setActiveTab('daha');
+      setMoreSubSection('soru-uret');
+      return;
+    }
+    if (nextTab === 'finans') {
+      if (activeTab !== 'daha') setTabHistory((prev) => [...prev.slice(-10), activeTab]);
+      setActiveTab('daha');
+      setMoreSubSection('odemeler');
+      return;
+    }
     if (nextTab !== activeTab) {
       setTabHistory((prev) => [...prev.slice(-10), activeTab]);
       setActiveTab(nextTab);
@@ -330,6 +346,12 @@ export default function TeacherPanel({
             ]
           : s.homeworks || [];
 
+        const prevProgress = s.curriculumProgress || { themes: {}, outcomes: {} };
+        const nextOutcomes = { ...(prevProgress.outcomes || {}) };
+        if (topicOutcomeCode) {
+          nextOutcomes[topicOutcomeCode] = true;
+        }
+
         return {
           ...s,
           attendance,
@@ -342,6 +364,10 @@ export default function TeacherPanel({
             topic: topicTitle,
             understanding,
             homework: homeworkTitle || '',
+          },
+          curriculumProgress: {
+            themes: prevProgress.themes || {},
+            outcomes: nextOutcomes,
           },
           lessonLogs: [nextLog, ...(s.lessonLogs || [])],
           topics: nextTopics,
@@ -1363,13 +1389,32 @@ export default function TeacherPanel({
               </button>
             </div>
             <form onSubmit={handleAddStudentSubmit} className="space-y-3">
-              <input
-                required
-                value={newStudent.code}
-                onChange={(e) => setNewStudent((p) => ({ ...p, code: e.target.value }))}
-                placeholder="Öğrenci Kodu (Örn: KEREM-8A)"
-                className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-sm uppercase font-bold text-slate-900 dark:text-white"
-              />
+              <div className="flex gap-2">
+                <input
+                  required
+                  value={newStudent.code}
+                  onChange={(e) => setNewStudent((p) => ({ ...p, code: e.target.value }))}
+                  placeholder="Öğrenci Kodu (Örn: KEREM-8A-492X)"
+                  className="flex-1 min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-sm uppercase font-bold text-slate-900 dark:text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const baseName = (newStudent.name || 'OGR')
+                      .trim()
+                      .split(/\s+/)[0]
+                      .toUpperCase()
+                      .replace(/[^A-Z0-9]/g, '')
+                      .slice(0, 6) || 'OGR';
+                    const gr = (newStudent.grade || '8').match(/\d+/)?.[0] || '8';
+                    const suffix = Math.random().toString(36).substring(2, 6).toUpperCase();
+                    setNewStudent((p) => ({ ...p, code: `${baseName}-${gr}A-${suffix}` }));
+                  }}
+                  className="shrink-0 min-h-[44px] rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3 text-xs font-extrabold text-indigo-700"
+                >
+                  Güvenli Kod
+                </button>
+              </div>
               <input
                 required
                 value={newStudent.name}

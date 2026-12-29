@@ -1,7 +1,16 @@
 const STORAGE_PREFIX = 'hh_oyun_atolye_v1:';
 
 function getTodayKey() {
-  return new Date().toISOString().slice(0, 10);
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Istanbul',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
 }
 
 function keyFor(studentCode) {

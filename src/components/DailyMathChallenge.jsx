@@ -120,7 +120,7 @@ function saveQuizStats(stats) {
   }
 }
 
-export default function DailyMathChallenge() {
+export default function DailyMathChallenge({ onSaveMistake } = {}) {
   const initialDayIdx = useMemo(() => {
     const dayNumber = Math.floor(Date.now() / 86400000);
     return dayNumber % MATH_CHALLENGES.length;
@@ -259,13 +259,22 @@ export default function DailyMathChallenge() {
           }`}
         >
           <Lightbulb className="w-4 h-4 shrink-0 mt-0.5 text-amber-500 dark:text-amber-300" />
-          <div className="space-y-0.5">
+          <div className="space-y-1.5 flex-1">
             <div className={`font-black ${isCorrect ? 'text-emerald-900 dark:text-emerald-300' : 'text-amber-900 dark:text-amber-300'}`}>
               {isCorrect ? 'Harika! Doğru cevap 🎉' : 'Yaklaştın! Doğru çözüm:'}
             </div>
             <div className={`font-semibold leading-relaxed ${isCorrect ? 'text-emerald-900 dark:text-emerald-100' : 'text-amber-900 dark:text-amber-100'}`}>
               {current.hint}
             </div>
+            {!isCorrect && typeof onSaveMistake === 'function' && (
+              <button
+                type="button"
+                onClick={() => onSaveMistake(current)}
+                className="mt-1 inline-flex items-center gap-1 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 text-[11px] font-black"
+              >
+                + Hata Defterime Ekle
+              </button>
+            )}
           </div>
         </div>
       )}

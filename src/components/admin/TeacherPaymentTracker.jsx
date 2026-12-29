@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Clock, CreditCard, Plus, Trash2 } from 'lucide-react';
+import { getIstanbulTodayIso } from '../../lib/dateTr';
 
 function getCurrentMonthPrefix() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  return getIstanbulTodayIso().slice(0, 7);
 }
 
 export default function TeacherPaymentTracker({
@@ -19,7 +19,7 @@ export default function TeacherPaymentTracker({
   const [packageTotal, setPackageTotal] = useState('8');
   const [amount, setAmount] = useState('');
   const [status, setStatus] = useState('odendi');
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => getIstanbulTodayIso());
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
 

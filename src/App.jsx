@@ -532,10 +532,48 @@ function getRecommendation(answers) {
   return { frequency, splitSummary, focus, roadmap };
 }
 
+function classifyScoreItem(item, defaultUnit = 'Puan') {
+  const lbl = String(item?.label || '').toLocaleLowerCase('tr-TR');
+  const explicitUnit = String(item?.unit || '').trim();
+  if (explicitUnit === 'Puan' || /yazılı|sınav|okul/.test(lbl)) {
+    return { kind: 'exam', unitLabel: 'Puan', maxVal: 100 };
+  }
+  if (explicitUnit === 'Net' || /deneme|lgs|tyt|ayt|net/.test(lbl)) {
+    return { kind: 'mock', unitLabel: 'Net', maxVal: 20 };
+  }
+  const v = Number(item?.value || 0);
+  if (v > 20 || defaultUnit === 'Puan') {
+    return { kind: 'exam', unitLabel: 'Puan', maxVal: 100 };
+  }
+  return { kind: 'mock', unitLabel: 'Net', maxVal: 20 };
+}
+
 function ScoreChart({ scores, maxScore = 100, unit = 'Puan' }) {
+  const [seriesTab, setSeriesTab] = useState('all');
+
   if (!scores || scores.length === 0) {
     return <p className="text-sm text-slate-500">Henüz sınav/deneme verisi girilmedi.</p>;
   }
+
+  const enriched = scores.map((item) => ({
+    ...item,
+    ...classifyScoreItem(item, unit),
+  }));
+  const mockScores = enriched.filter((s) => s.kind === 'mock');
+  const examScores = enriched.filter((s) => s.kind === 'exam');
+  const hasBoth = mockScores.length > 0 && examScores.length > 0;
+
+  const activeSeries =
+    hasBoth && seriesTab === 'exam'
+      ? examScores
+      : hasBoth && seriesTab === 'mock'
+        ? mockScores
+        : hasBoth
+          ? mockScores
+          : enriched;
+
+  const activeUnit = activeSeries[0]?.unitLabel || unit;
+  const activeMax = activeUnit === 'Puan' ? 100 : Math.max(20, Number(maxScore || 20));
 
   const width = 520;
   const height = 190;
@@ -544,9 +582,10 @@ function ScoreChart({ scores, maxScore = 100, unit = 'Puan' }) {
   const innerW = width - padX * 2;
   const innerH = height - padY * 2;
 
-  const points = scores.map((item, idx) => {
-    const x = scores.length === 1 ? width / 2 : padX + (idx / (scores.length - 1)) * innerW;
-    const ratio = Math.min(1, Math.max(0, Number(item.value) / maxScore));
+  const points = activeSeries.map((item, idx) => {
+    const x =
+      activeSeries.length === 1 ? width / 2 : padX + (idx / (activeSeries.length - 1)) * innerW;
+    const ratio = Math.min(1, Math.max(0, Number(item.value) / activeMax));
     const y = height - padY - ratio * innerH;
     return { ...item, x, y };
   });
@@ -555,52 +594,81 @@ function ScoreChart({ scores, maxScore = 100, unit = 'Puan' }) {
   const areaPath = `${linePath} L ${points[points.length - 1].x} ${height - padY} L ${points[0].x} ${height - padY} Z`;
 
   return (
-    <div className="w-full overflow-x-auto">
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full min-w-[340px] h-48">
-        <defs>
-          <linearGradient id="scoreArea" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#2563eb" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#2563eb" stopOpacity="0.02" />
-          </linearGradient>
-        </defs>
-        {[0.25, 0.5, 0.75, 1].map((g) => {
-          const y = height - padY - g * innerH;
-          return (
-            <line
-              key={g}
-              x1={padX}
-              y1={y}
-              x2={width - padX}
-              y2={y}
-              className="stroke-slate-200 dark:stroke-slate-700"
-              strokeDasharray="4 4"
-            />
-          );
-        })}
-        <path d={areaPath} fill="url(#scoreArea)" />
-        <path d={linePath} fill="none" stroke="#3b82f6" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        {points.map((p, i) => (
-          <g key={i}>
-            <circle cx={p.x} cy={p.y} r="5.5" className="fill-white dark:fill-slate-900" stroke="#3b82f6" strokeWidth="3" />
-            <text
-              x={p.x}
-              y={p.y - 12}
-              textAnchor="middle"
-              className="fill-slate-800 dark:fill-slate-100 text-[11px] font-bold"
-            >
-              {p.value} {unit === 'Net' ? 'Net' : ''}
-            </text>
-            <text
-              x={p.x}
-              y={height - 6}
-              textAnchor="middle"
-              className="fill-slate-500 dark:fill-slate-300 text-[10px] font-medium"
-            >
-              {p.label}
-            </text>
-          </g>
-        ))}
-      </svg>
+    <div className="space-y-2.5">
+      {hasBoth && (
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSeriesTab('mock')}
+            className={`rounded-xl px-3 py-1 text-xs font-extrabold border transition ${
+              seriesTab !== 'exam'
+                ? 'bg-indigo-600 text-white border-indigo-600'
+                : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+            }`}
+          >
+            Deneme Netleri ({mockScores.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSeriesTab('exam')}
+            className={`rounded-xl px-3 py-1 text-xs font-extrabold border transition ${
+              seriesTab === 'exam'
+                ? 'bg-indigo-600 text-white border-indigo-600'
+                : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+            }`}
+          >
+            Okul Yazılıları ({examScores.length})
+          </button>
+        </div>
+      )}
+
+      <div className="w-full overflow-x-auto">
+        <svg viewBox={`0 0 ${width} ${height}`} className="w-full min-w-[340px] h-48">
+          <defs>
+            <linearGradient id="scoreArea" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#2563eb" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#2563eb" stopOpacity="0.02" />
+            </linearGradient>
+          </defs>
+          {[0.25, 0.5, 0.75, 1].map((g) => {
+            const y = height - padY - g * innerH;
+            return (
+              <line
+                key={g}
+                x1={padX}
+                y1={y}
+                x2={width - padX}
+                y2={y}
+                className="stroke-slate-200 dark:stroke-slate-700"
+                strokeDasharray="4 4"
+              />
+            );
+          })}
+          <path d={areaPath} fill="url(#scoreArea)" />
+          <path d={linePath} fill="none" stroke="#3b82f6" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+          {points.map((p, i) => (
+            <g key={i}>
+              <circle cx={p.x} cy={p.y} r="5.5" className="fill-white dark:fill-slate-900" stroke="#3b82f6" strokeWidth="3" />
+              <text
+                x={p.x}
+                y={p.y - 12}
+                textAnchor="middle"
+                className="fill-slate-800 dark:fill-slate-100 text-[11px] font-bold"
+              >
+                {p.value} {p.unitLabel}
+              </text>
+              <text
+                x={p.x}
+                y={height - 6}
+                textAnchor="middle"
+                className="fill-slate-500 dark:fill-slate-300 text-[10px] font-medium"
+              >
+                {p.label}
+              </text>
+            </g>
+          ))}
+        </svg>
+      </div>
     </div>
   );
 }
@@ -1275,10 +1343,11 @@ export default function App() {
     return ['Tümü', ...present];
   }, [resources]);
 
-  const filteredResources = useMemo(
-    () => (resourceFilter === 'Tümü' ? resources : resources.filter((r) => r.grade === resourceFilter)),
-    [resources, resourceFilter]
-  );
+  const filteredResources = useMemo(() => {
+    const base =
+      resourceFilter === 'Tümü' ? resources : resources.filter((r) => r.grade === resourceFilter);
+    return [...base].sort((a, b) => (parseInt(a.grade, 10) || 99) - (parseInt(b.grade, 10) || 99));
+  }, [resources, resourceFilter]);
 
   useEffect(() => {
     if (!portalSession?.token) {
@@ -2295,14 +2364,14 @@ export default function App() {
                       </div>
                       <div className="min-w-0">
                         <div className="font-extrabold text-xs sm:text-sm truncate">
-                          Öğrenci Girişi
+                          Öğrenci Akademi Girişi
                         </div>
                         <div
                           className={`text-[11px] truncate ${
                             portalRole === 'student' ? 'text-blue-100' : 'text-slate-500'
                           }`}
                         >
-                          Ödev & ders ekranım
+                          Oyunlar, Formül Atölyesi &amp; Ödevler
                         </div>
                       </div>
                     </button>
@@ -2834,54 +2903,14 @@ export default function App() {
               {/* 3. GÜNÜN MATEMATİK SORUSU — HEMEN ÜST BÖLÜMDE ETKİLEŞİM */}
               <DailyMathChallenge />
 
-              {/* 4. HIZLI DERS KESİTLERİ */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
-                    🎬 Derslerden Hızlı Kesitler
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => selectHomeTab('kaynaklar', { resourcesSubTab: 'kesitler' })}
-                    className="text-xs font-extrabold text-blue-600 hover:underline"
-                  >
-                    Tümünü Gör →
-                  </button>
-                </div>
-                <div className="flex gap-3 overflow-x-auto pb-2 snap-x md:grid md:grid-cols-2 md:overflow-visible md:pb-0">
-                  {videos.map((v) => (
-                    <a
-                      key={v.id}
-                      href={v.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="snap-start shrink-0 w-64 md:w-auto relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-[#111936] to-indigo-950 text-white p-4 border border-indigo-400/20 hover:border-sky-400/60 shadow-sm flex flex-col justify-between gap-3 active:scale-[0.98] transition"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-full bg-pink-500/20 border border-pink-400/30 text-pink-200 px-2.5 py-0.5 text-[10px] font-extrabold">
-                          {v.tag || 'Reels'}
-                        </span>
-                        <span className="w-7 h-7 rounded-full bg-emerald-400/20 border border-emerald-400/40 flex items-center justify-center">
-                          <Play className="w-3.5 h-3.5 text-emerald-300 fill-emerald-300" />
-                        </span>
-                      </div>
-                      <div>
-                        <div className="font-extrabold text-sm leading-snug line-clamp-2">{v.title}</div>
-                        <div className="text-[11px] text-slate-300 mt-1 line-clamp-1">{v.subtitle}</div>
-                      </div>
-                    </a>
-                  ))}
-                </div>
-              </div>
-
-              {/* 5. GÜNÜN MOTİVASYON SÖZÜ (+ Söz Yaz) */}
+              {/* 4. HAFTANIN MATEMATİK STRATEJİSİ / PÜF NOKTASI (Yalnızca öğretmen tarafından yönetilir) */}
               {quotes.length > 0 && (
                 <div className="rounded-3xl bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900 text-white p-4 sm:p-5 shadow-md space-y-3 border border-white/10">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div className="space-y-1.5 min-w-0">
                       <div className="inline-flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-blue-200">
                         <Quote className="w-3.5 h-3.5" />
-                        Günün Motivasyon Sözü
+                        Haftanın Matematik Stratejisi &amp; Püf Noktası
                       </div>
                       <p className="text-sm sm:text-base font-bold leading-snug">
                         “{quotes[quoteIdx % quotes.length]?.text}”
@@ -2898,38 +2927,8 @@ export default function App() {
                       >
                         Sonraki →
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowAddQuote((v) => !v)}
-                        className="rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 px-3 py-1.5 text-[11px] font-extrabold active:scale-[0.96] transition"
-                      >
-                        {showAddQuote ? 'Kapat' : '+ Söz Yaz'}
-                      </button>
                     </div>
                   </div>
-                  {showAddQuote && (
-                    <form onSubmit={handleAddQuote} className="hh-accordion-anim grid sm:grid-cols-12 gap-2 pt-2 border-t border-white/15">
-                      <input
-                        required
-                        value={newQuoteText}
-                        onChange={(e) => setNewQuoteText(e.target.value)}
-                        placeholder="Motive edici sözünüzü yazın..."
-                        className="sm:col-span-6 rounded-xl bg-slate-950/50 border border-white/25 px-3 py-2 text-xs text-white placeholder:text-slate-300"
-                      />
-                      <input
-                        value={newQuoteAuthor}
-                        onChange={(e) => setNewQuoteAuthor(e.target.value)}
-                        placeholder="Adınız / Sınıfınız"
-                        className="sm:col-span-4 rounded-xl bg-slate-950/50 border border-white/25 px-3 py-2 text-xs text-white placeholder:text-slate-300"
-                      />
-                      <button
-                        type="submit"
-                        className="sm:col-span-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs py-2"
-                      >
-                        Paylaş
-                      </button>
-                    </form>
-                  )}
                 </div>
               )}
 

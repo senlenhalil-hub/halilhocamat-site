@@ -249,6 +249,18 @@ export default function CurriculumProgressMap({
         </div>
 
         {/* Büyük Görsel İlerleme Kartı */}
+        {!isAdmin && stats.completedThemesCount === 0 && stats.completedOutcomesCount === 0 ? (
+          <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 text-white p-4 sm:p-5 space-y-2">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>MEB 2026–2027 Kazanım Haritası Hazır</span>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+              İlk kazanım taraması ve ders ilerlemesi bu hafta işlendikçe burada otomatik olarak
+              renklenecektir.
+            </p>
+          </div>
+        ) : (
         <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 text-white p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
@@ -334,6 +346,7 @@ export default function CurriculumProgressMap({
             );
           })()}
         </div>
+        )}
 
         {/* Filtre Sekmeleri */}
         <div className="flex flex-wrap items-center justify-between gap-2">

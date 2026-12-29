@@ -1045,8 +1045,11 @@ export default function LessonPackageTracker({
                   </div>
 
                   <div className="font-extrabold text-sm text-slate-900">
-                    {item.topicSummary || 'Ders Kaydı'}
-                    {item.subTopic && (
+                    {item.topicSummary ||
+                      item.subTopic ||
+                      (item.homework ? `Konu & Ödev: ${item.homework}` : '') ||
+                      `${item.subject || 'Matematik'} Dersi`}
+                    {item.subTopic && item.topicSummary && (
                       <span className="text-xs font-semibold text-indigo-600 ml-1.5">
                         • {item.subTopic}
                       </span>

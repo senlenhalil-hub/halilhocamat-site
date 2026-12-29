@@ -96,7 +96,17 @@ export default function ParentPortal({
   const plannedLessons = Array.isArray(activeStudent?.plannedLessons)
     ? activeStudent.plannedLessons
     : [];
-  const studentLogs = Array.isArray(activeStudent?.lessonLogs) ? activeStudent.lessonLogs : [];
+  const rawStudentLogs = Array.isArray(activeStudent?.lessonLogs) ? activeStudent.lessonLogs : [];
+  const studentLogs = React.useMemo(() => {
+    return [...rawStudentLogs].sort((a, b) => {
+      const dtA = parseLessonDateObj(a)?.getTime() || 0;
+      const dtB = parseLessonDateObj(b)?.getTime() || 0;
+      if (dtB !== dtA) return dtB - dtA;
+      const crA = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const crB = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return crB - crA;
+    });
+  }, [rawStudentLogs]);
   const studentMistakes = Array.isArray(activeStudent?.mistakes) ? activeStudent.mistakes : [];
   const nextPlannedLesson = plannedLessons[0] || null;
   const latestLog = studentLogs[0] || null;

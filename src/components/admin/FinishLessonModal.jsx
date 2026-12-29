@@ -29,18 +29,14 @@ const STATUS_CHOICES = [
   { id: 'red', label: 'Gelişmeli', activeClass: 'bg-rose-600 text-white border-rose-600' },
 ];
 
+import { addDaysIstanbulIso, getIstanbulTodayIso } from '../../lib/dateTr';
+
 function getTodayIso() {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return getIstanbulTodayIso();
 }
 
 function addDaysIso(iso, days) {
-  const dt = new Date(`${iso || getTodayIso()}T12:00:00`);
-  dt.setDate(dt.getDate() + days);
-  return dt.toISOString().slice(0, 10);
+  return addDaysIstanbulIso(iso || getTodayIso(), days);
 }
 
 export default function FinishLessonModal({
@@ -194,8 +190,18 @@ export default function FinishLessonModal({
 
   const suggestEveningQuestion = () => {
     const base = topicTitle.trim() || 'bugünkü matematik konusu';
-    setEveningQuestion(`"${base}" konusunda bir soruyu kendi cümlelerinle bana anlatır mısın?`);
+    setEveningQuestion(
+      `Bugün ${student?.name?.split(' ')[0] || 'öğrencimiz'} ile "${base}" konusunu işledik. Akşam ona "Bu konudaki en önemli mantık adımı neydi, bir örnekle anlatır mısın?" diye sorabilirsiniz.`
+    );
   };
+
+  useEffect(() => {
+    if (!open || !topicTitle.trim() || eveningQuestion.trim()) return;
+    const base = topicTitle.trim();
+    setEveningQuestion(
+      `Bugün "${base}" konusunu işledik. Akşam ona "Bu konuda öğrendiğin en pratik kuralı bir örnekle anlatır mısın?" diye sorabilirsiniz.`
+    );
+  }, [open, topicTitle]);
 
   const handleSelectPublisher = (pub) => {
     setHomeworkTitle((prev) => {
