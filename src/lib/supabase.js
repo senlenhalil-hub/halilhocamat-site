@@ -145,55 +145,26 @@ export async function saveStateKey(key, value) {
 }
 
 export async function createLessonRequest(reqData) {
-  const localItem = {
-    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-    ...reqData,
-    status: 'bekliyor',
-    createdAt: new Date().toISOString(),
-  };
-
-  if (!supabase) {
-    const existing = readLocal('requests', []);
-    writeLocal('requests', [localItem, ...existing]);
-    return { ok: true, item: localItem, mode: 'local' };
+  try {
+    const resp = await fetch('/api/requests', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(reqData || {}),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (resp.ok && data?.ok && data?.item) {
+      return { ok: true, mode: data.mode || 'cloud', item: data.item };
+    }
+    return {
+      ok: false,
+      error: data?.error || 'Kayıt veritabanına yazılamadı. Lütfen tekrar deneyin.',
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err?.message || 'Sunucuya bağlanılamadı. Lütfen internetinizi kontrol edin.',
+    };
   }
-
-  const { data, error } = await supabase
-    .from('lesson_requests')
-    .insert({
-      parent_name: reqData.parentName,
-      phone: reqData.phone,
-      grade: reqData.grade,
-      lesson_type: reqData.lessonType,
-      day: reqData.day,
-      time_slot: reqData.timeSlot,
-      note: reqData.note || '',
-      status: 'bekliyor',
-    })
-    .select()
-    .single();
-
-  if (error) {
-    console.error('Talep kaydetme hatası:', error);
-    return { ok: false, item: localItem, error: error.message };
-  }
-
-  return {
-    ok: true,
-    mode: 'cloud',
-    item: {
-      id: data.id,
-      parentName: data.parent_name,
-      phone: data.phone,
-      grade: data.grade,
-      lessonType: data.lesson_type,
-      day: data.day,
-      timeSlot: data.time_slot,
-      note: data.note || '',
-      status: data.status,
-      createdAt: data.created_at,
-    },
-  };
 }
 
 export async function updateLessonRequestStatus(id, status, allRequests) {

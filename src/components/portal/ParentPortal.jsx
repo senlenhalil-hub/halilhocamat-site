@@ -14,14 +14,27 @@ import LevelProgressCard from '../gamification/LevelProgressCard';
 import NotificationSettingsAndInbox from '../pwa/NotificationSettingsAndInbox';
 
 function statusBadge(level) {
-  const val = String(level || '').trim();
-  if (val === 'İyi' || val === 'Çok İyi' || val === 'Tam') {
-    return { dot: 'bg-emerald-500', pill: 'bg-emerald-50 border-emerald-200 text-emerald-800', label: val || 'İyi' };
+  const raw = String(level || '').trim();
+  const low = raw.toLocaleLowerCase('tr-TR');
+  if (low === 'green' || low === 'çok iyi' || low === 'iyi' || low === 'tam') {
+    const label = low === 'green' ? 'İyi' : raw || 'İyi';
+    return { dot: 'bg-emerald-500', pill: 'bg-emerald-50 border-emerald-200 text-emerald-800', label };
   }
-  if (val === 'Geliştirilmeli' || val === 'Eksik' || val === 'Düşük') {
-    return { dot: 'bg-rose-500', pill: 'bg-rose-50 border-rose-200 text-rose-800', label: val };
+  if (
+    low === 'red' ||
+    low === 'geliştirilmeli' ||
+    low === 'eksik' ||
+    low === 'düşük' ||
+    low === 'katılmadı'
+  ) {
+    const label = low === 'red' ? 'Geliştirilmeli' : raw;
+    return { dot: 'bg-rose-500', pill: 'bg-rose-50 border-rose-200 text-rose-800', label };
   }
-  return { dot: 'bg-amber-500', pill: 'bg-amber-50 border-amber-200 text-amber-800', label: val || 'Orta' };
+  if (low === 'yellow' || low === 'orta' || low === 'geç') {
+    const label = low === 'yellow' ? 'Orta' : raw || 'Orta';
+    return { dot: 'bg-amber-500', pill: 'bg-amber-50 border-amber-200 text-amber-800', label };
+  }
+  return { dot: 'bg-amber-500', pill: 'bg-amber-50 border-amber-200 text-amber-800', label: raw || 'Orta' };
 }
 
 export default function ParentPortal({
@@ -54,6 +67,7 @@ export default function ParentPortal({
 }) {
   const allHomeworks = Array.isArray(activeStudent?.homeworks) ? activeStudent.homeworks : [];
   const completedHomeworks = allHomeworks.filter((h) => h.status === 'Tamamlandı');
+  const pendingHomeworks = allHomeworks.filter((h) => h.status !== 'Tamamlandı');
   const hwRate =
     allHomeworks.length > 0
       ? Math.round((completedHomeworks.length / allHomeworks.length) * 100)
@@ -83,6 +97,7 @@ export default function ParentPortal({
     ? activeStudent.plannedLessons
     : [];
   const studentLogs = Array.isArray(activeStudent?.lessonLogs) ? activeStudent.lessonLogs : [];
+  const studentMistakes = Array.isArray(activeStudent?.mistakes) ? activeStudent.mistakes : [];
   const nextPlannedLesson = plannedLessons[0] || null;
   const latestLog = studentLogs[0] || null;
   const latestTopicItem = allTopics[0] || null;
@@ -116,11 +131,64 @@ export default function ParentPortal({
       ? allHomeworks.find((h) => h.title === latestLessonHomework)?.due || ''
       : '');
 
-  const attendanceBadge = statusBadge(activeStudent?.attendanceStatus || 'İyi');
+  const attendanceBadge = statusBadge(
+    latestLog?.attendance || activeStudent?.attendance || activeStudent?.attendanceStatus || 'İyi'
+  );
   const homeworkBadge = statusBadge(hwRate >= 75 ? 'İyi' : hwRate >= 45 ? 'Orta' : 'Geliştirilmeli');
   const understandingBadge = statusBadge(
-    latestLog?.understanding || latestLog?.understandingLevel || 'İyi'
+    latestLog?.understanding || latestLog?.understandingLevel || activeStudent?.understanding || 'İyi'
   );
+
+  // Gerçekten zorlanılan / geliştirilecek konular (henüz işlenmemiş planlanan konular hariç!)
+  const weakTopics = React.useMemo(() => {
+    const items = [];
+    const seen = new Set();
+    const pushItem = (title) => {
+      const clean = String(title || '').trim();
+      if (!clean) return;
+      const key = clean.toLocaleLowerCase('tr-TR');
+      if (seen.has(key)) return;
+      seen.add(key);
+      items.push(clean);
+    };
+
+    for (const log of studentLogs) {
+      const u = String(log?.understanding || log?.understandingLevel || '').toLocaleLowerCase('tr-TR');
+      if (u === 'red' || u === 'yellow' || u === 'geliştirilmeli' || u === 'düşük' || u === 'orta') {
+        pushItem(log.topicSummary);
+      }
+    }
+    for (const m of studentMistakes) {
+      if (!m?.resolved) pushItem(m?.topic);
+    }
+    if (Array.isArray(activeStudent?.diagnosticResult?.weakTopics)) {
+      for (const wt of activeStudent.diagnosticResult.weakTopics) {
+        pushItem(wt);
+      }
+    }
+    return items.slice(0, 8);
+  }, [studentLogs, studentMistakes, activeStudent?.diagnosticResult]);
+
+  // Bu ayın dersleri (Aylık tek sayfalık rapor için)
+  const nowDate = new Date();
+  const currentMonthLabel = nowDate.toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+  const monthlyLogsCount = studentLogs.filter((l) => {
+    const dt = parseLessonDateObj(l);
+    return dt && dt.getMonth() === nowDate.getMonth() && dt.getFullYear() === nowDate.getFullYear();
+  }).length;
+
+  const struggledText =
+    weakTopics.length > 0
+      ? `${weakTopics.slice(0, 2).join(', ')} konusunda ek pekiştirme gerekiyor.${
+          understandingBadge.label !== 'İyi' ? ` (Anlama: ${understandingBadge.label})` : ''
+        }`
+      : pendingHomeworks.some((h) => h.status === 'Eksik')
+        ? `Eksik ödev takibi gerekiyor (${pendingHomeworks.find((h) => h.status === 'Eksik')?.title}).`
+        : 'Bu hafta belirgin bir zorluk gözlenmedi; istikrarlı ilerliyor.';
+
+  const homeActionText = latestLessonHomework
+    ? `Verilen ödevin (“${latestLessonHomework}”) düzenli çözülmesi ve akşam sohbet sorusunun birlikte konuşulması önerilir.`
+    : 'İşlenen son konudan 10–15 dakikalık kısa tekrar yapılması ve akşam sohbet sorusunun sorulması faydalı olur.';
 
   const myRequests = requests.filter((req) => mySubmittedRequestIds.includes(req.id));
   const studentInitials = activeStudent?.name
@@ -142,44 +210,60 @@ export default function ParentPortal({
 
   return (
     <div className="space-y-4">
-      {/* SEKME 1: ÖZET (En fazla 4 net kart) */}
+      {/* SEKME 1: ÖZET */}
       {currentTab === 'summary' && (
         <div className="space-y-4">
-          {/* 1. Haftalık Karne + Öğretmenin Tek Cümlelik Yorumu */}
+          {/* 1. Haftalık Özet: Neyi öğrendi? Neyde zorlandı? Evde ne yapılmalı? */}
           <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <div className="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wide">
-                  Haftalık Karne
+                  Haftalık Veli Özeti
                 </div>
                 <h2 className="text-lg font-black text-slate-900 dark:text-white truncate">{activeStudent.name}</h2>
               </div>
-              <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                {activeStudent.grade}
-              </span>
+              <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10.5px] font-extrabold ${attendanceBadge.pill}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${attendanceBadge.dot}`} />
+                  Katılım: {attendanceBadge.label}
+                </span>
+                <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                  {activeStudent.grade}
+                </span>
+              </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { title: 'Derse Katılım', badge: attendanceBadge },
-                { title: 'Ödev Durumu', badge: homeworkBadge },
-                { title: 'Anlama Düzeyi', badge: understandingBadge },
-              ].map((item) => (
-                <div
-                  key={item.title}
-                  className={`rounded-2xl border p-2.5 text-center space-y-1 ${item.badge.pill}`}
-                >
-                  <div className="text-[10px] font-bold opacity-80">{item.title}</div>
-                  <div className="inline-flex items-center justify-center gap-1.5 text-xs font-black">
-                    <span className={`w-2 h-2 rounded-full ${item.badge.dot}`} />
-                    <span>{item.badge.label}</span>
-                  </div>
+            <div className="space-y-2 text-xs">
+              <div className="rounded-2xl bg-emerald-50/75 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 px-3.5 py-2.5">
+                <div className="text-[10.5px] font-black text-emerald-800 dark:text-emerald-300">
+                  1. Bu hafta neyi öğrendi?
                 </div>
-              ))}
+                <div className="font-bold text-slate-900 dark:text-slate-100 mt-0.5 leading-snug">
+                  {latestLessonTopic || 'Henüz bu haftaya ait işlenen konu kaydı girilmedi.'}
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-amber-50/75 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 px-3.5 py-2.5">
+                <div className="text-[10.5px] font-black text-amber-800 dark:text-amber-300">
+                  2. Neyde zorlandı?
+                </div>
+                <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5 leading-snug">
+                  {struggledText}
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-indigo-50/75 dark:bg-indigo-950/35 border border-indigo-200/80 dark:border-indigo-800/60 px-3.5 py-2.5">
+                <div className="text-[10.5px] font-black text-indigo-800 dark:text-indigo-300">
+                  3. Evde ne yapılmalı?
+                </div>
+                <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5 leading-snug">
+                  {homeActionText}
+                </div>
+              </div>
             </div>
 
             <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
-              <strong className="text-slate-900 dark:text-white">Öğretmen Yorumu: </strong>
+              <strong className="text-slate-900 dark:text-white">Öğretmen Notu: </strong>
               {activeStudent.weeklyNote ||
                 latestLog?.teacherNote ||
                 'Bu hafta için henüz öğretmen yorumu girilmedi.'}
@@ -406,10 +490,10 @@ export default function ParentPortal({
 
           {/* Güçlü & Geliştirilecek Konular */}
           <div className="grid sm:grid-cols-2 gap-3">
-            <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2">
-              <div className="text-xs font-black text-emerald-700">✅ Güçlü Konular</div>
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2">
+              <div className="text-xs font-black text-emerald-700 dark:text-emerald-400">✅ Güçlü Konular</div>
               {completedTopics.length === 0 ? (
-                <p className="text-xs text-slate-500">Tamamlanan konu kaydı henüz yok.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Tamamlanan konu kaydı henüz yok.</p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
                   {completedTopics.slice(0, 6).map((t) => (
@@ -424,22 +508,75 @@ export default function ParentPortal({
               )}
             </div>
 
-            <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2">
-              <div className="text-xs font-black text-amber-700">🎯 Geliştirilecek Konular</div>
-              {plannedTopics.length === 0 ? (
-                <p className="text-xs text-slate-500">Öncelikli tekrar bekleyen konu bulunmuyor.</p>
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2">
+              <div className="text-xs font-black text-amber-700 dark:text-amber-400">🎯 Geliştirilecek Konular</div>
+              {weakTopics.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Şu an için zorlanılan veya tekrar bekleyen zayıf konu tespit edilmedi.
+                </p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
-                  {plannedTopics.slice(0, 6).map((t) => (
+                  {weakTopics.map((title) => (
                     <span
-                      key={t.id}
+                      key={title}
                       className="rounded-xl bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-bold text-amber-800"
                     >
-                      {t.title}
+                      {title}
                     </span>
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+
+          {/* Aylık Tek Sayfalık Gelişim Raporu */}
+          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wide">
+                  Aylık Tek Sayfalık Gelişim Raporu
+                </div>
+                <div className="text-sm font-black text-slate-900 dark:text-white">
+                  {activeStudent.name} • {currentMonthLabel}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white px-3 py-1.5 text-xs font-extrabold active:scale-[0.97] transition"
+              >
+                Yazdır / PDF
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 p-2.5">
+                <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Bu Ay Ders</div>
+                <div className="text-base font-black text-slate-900 dark:text-white mt-0.5">{monthlyLogsCount}</div>
+              </div>
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 p-2.5">
+                <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Ödev Tamamlama</div>
+                <div className="text-base font-black text-emerald-600 dark:text-emerald-400 mt-0.5">%{hwRate}</div>
+              </div>
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 p-2.5">
+                <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Katılım</div>
+                <div className="text-xs font-black text-slate-900 dark:text-white mt-1">{attendanceBadge.label}</div>
+              </div>
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 p-2.5">
+                <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Anlama</div>
+                <div className="text-xs font-black text-slate-900 dark:text-white mt-1">{understandingBadge.label}</div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 p-3 text-xs text-slate-700 dark:text-slate-200 space-y-1">
+              <div>
+                <strong className="text-slate-900 dark:text-white">Son İşlenen Konu: </strong>
+                {latestLessonTopic || 'Henüz kayıt yok'}
+              </div>
+              <div>
+                <strong className="text-slate-900 dark:text-white">Öğretmen Değerlendirmesi: </strong>
+                {activeStudent.weeklyNote || latestLog?.teacherNote || 'Düzenli takip devam ediyor.'}
+              </div>
             </div>
           </div>
 

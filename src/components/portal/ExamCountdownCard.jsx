@@ -6,14 +6,17 @@ function resolveExamTarget(gradeText = '') {
   const year = now.getFullYear();
   const norm = String(gradeText || '').toLocaleLowerCase('tr-TR');
 
-  // 8. Sınıf -> LGS (Haziran ilk Pazar, saat 09:30 TR)
+  // 8. Sınıf -> LGS (2027: 13 Haziran Pazar, saat 09:30 TR)
   if (/\b8\b/.test(norm) || norm.includes('lgs')) {
     const getLgsDate = (y) => {
-      // Haziran 1'den itibaren ilk Pazar
+      if (y === 2027) {
+        return new Date('2027-06-13T09:30:00+03:00');
+      }
+      // Haziran'ın ikinci Pazar'ı
       const d = new Date(`${y}-06-01T09:30:00+03:00`);
       const dayOfWeek = d.getDay();
       const offset = (7 - dayOfWeek) % 7;
-      d.setDate(1 + offset);
+      d.setDate(1 + offset + 7);
       return d;
     };
     let target = getLgsDate(year);

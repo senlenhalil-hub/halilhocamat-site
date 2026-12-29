@@ -88,6 +88,7 @@ import DailyMathChallenge from './components/DailyMathChallenge';
 import FormulaSheetModal from './components/portal/FormulaSheetModal';
 import ParentPortal from './components/portal/ParentPortal';
 import StudentPortal from './components/portal/StudentPortal';
+import DiagnosticTestModal from './components/portal/DiagnosticTestModal';
 import AdminQuestionInbox from './components/admin/AdminQuestionInbox';
 import WorksheetGeneratorModal, {
   DEFAULT_QUESTION_POOL,
@@ -288,29 +289,7 @@ const DEFAULT_QUOTES = [
 
 const DEFAULT_STUDENTS = [];
 
-const DEFAULT_REVIEWS = [
-  {
-    id: 'r1',
-    author: 'Ayşe K.',
-    role: '8. Sınıf Velisi • Adana',
-    rating: 5,
-    text: 'Oğlum matematiğe karşı tamamen ön yargılıydı. Halil Hocamızın tablet üzerinden farklı yayınlardan soru çözmesi ve sakin, anlaşılır anlatımı sayesinde hem dersleri sevmeye başladı hem de deneme netleri kısa sürede yükseldi.',
-  },
-  {
-    id: 'r2',
-    author: 'Murat D.',
-    role: '7. Sınıf Velisi • Adana',
-    rating: 5,
-    text: 'Her dersten sonra ne işlendiğini ve ödev durumunu düzenli olarak takip edebilmek veli olarak çok güven veriyor. Ekstra kitap masrafı çıkmadan farklı kaynakları görmesi büyük avantaj.',
-  },
-  {
-    id: 'r3',
-    author: 'Zeynep T.',
-    role: '9. Sınıf Öğrencisi • Online',
-    rating: 5,
-    text: 'Online derste tablet ekranı o kadar net ve düzenli ki yüz yüze gibi verim alıyorum. Formülleri ezberletmek yerine mantığını gösterdiği için sınavda hiç panik yapmıyorum.',
-  },
-];
+const DEFAULT_REVIEWS = [];
 
 const PROCESS_STEPS = [
   {
@@ -753,6 +732,7 @@ export default function App() {
     level: '',
     mode: '',
   });
+  const [homeDiagnosticOpen, setHomeDiagnosticOpen] = useState(false);
 
   // FAQ
   const [openFaq, setOpenFaq] = useState(0);
@@ -1329,18 +1309,20 @@ export default function App() {
     };
 
     const res = await createLessonRequest(payload);
-    if (res.item) {
-      setRequests((prev) => [res.item, ...prev]);
-      setMySubmittedRequestIds((prev) => {
-        const next = [res.item.id, ...prev.filter((id) => id !== res.item.id)].slice(0, 30);
-        try {
-          localStorage.setItem('hh_my_lesson_req_ids_v1', JSON.stringify(next));
-        } catch {
-          // ignore
-        }
-        return next;
-      });
+    if (!res?.ok || !res.item) {
+      notify(res?.error || 'Talebiniz veritabanına kaydedilemedi, lütfen tekrar deneyin.', 'error');
+      return;
     }
+    setRequests((prev) => [res.item, ...prev]);
+    setMySubmittedRequestIds((prev) => {
+      const next = [res.item.id, ...prev.filter((id) => id !== res.item.id)].slice(0, 30);
+      try {
+        localStorage.setItem('hh_my_lesson_req_ids_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
     setBookingSuccess(payload);
     notify('Talebiniz kaydedildi! WhatsApp üzerinden hemen bilgi alabilirsiniz.');
 
@@ -1375,11 +1357,13 @@ export default function App() {
         note: userNote ? `${scenarioLabel} • ${userNote}` : `${scenarioLabel} • 3 Ocak ücretsiz yazılıya hazırlık dersi kaydı`,
       };
       const res = await createLessonRequest(payload);
-      if (res.item) {
-        setRequests((prev) => [res.item, ...prev]);
+      if (!res?.ok || !res.item) {
+        notify(res?.error || 'Kayıt veritabanına yazılamadı, lütfen tekrar deneyin.', 'error');
+        return;
       }
+      setRequests((prev) => [res.item, ...prev]);
       setExamCampSuccess(payload);
-      notify('3 Ocak Ücretsiz Yazılıya Hazırlık kaydınız alındı!');
+      notify('3 Ocak Ücretsiz Yazılıya Hazırlık kaydınız veritabanına kaydedildi!');
       notifyAdminNewLessonRequest({
         requestId: res.item?.id || '',
         parentName: payload.parentName,
@@ -1388,8 +1372,8 @@ export default function App() {
         timeSlot: payload.timeSlot,
         lessonType: payload.lessonType,
       });
-    } catch {
-      notify('Kayıt sırasında bir sorun oluştu, lütfen tekrar deneyin.', 'error');
+    } catch (err) {
+      notify(err?.message || 'Kayıt sırasında bir sorun oluştu, lütfen tekrar deneyin.', 'error');
     } finally {
       setExamCampBusy(false);
     }
@@ -2608,44 +2592,6 @@ export default function App() {
 
       {/* KAYDIRILABİLİR AKTİF SEKME EKRANI */}
       <main id="home-scroll" className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
-        {!isStandaloneApp && (
-          <div className="max-w-5xl mx-auto px-4 pt-3 pb-0">
-            <div className="rounded-2xl bg-gradient-to-r from-[#0b1230] via-indigo-950 to-slate-900 text-white px-3.5 py-2.5 border border-indigo-400/25 shadow-md flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0 text-xs font-extrabold">
-                <img
-                  src="/apple-touch-icon.png"
-                  alt="Halil Hoca Matematik"
-                  className="w-7 h-7 rounded-lg border border-white/20 shrink-0"
-                />
-                <span className="truncate">📲 Uygulamayı Telefonuna Yükle</span>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setOpenInstallModal('ios')}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-white text-slate-950 hover:bg-sky-50 font-extrabold px-3 py-1.5 text-[11px] sm:text-xs shadow-sm active:scale-[0.97] transition"
-                >
-                  <Smartphone className="w-3.5 h-3.5 text-indigo-700 shrink-0" />
-                  <span>iPhone’a Yükle</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (deferredInstallPrompt && !deviceInfo.isInAppBrowser) {
-                      await triggerNativeInstallPrompt();
-                      return;
-                    }
-                    setOpenInstallModal('android');
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold px-3 py-1.5 text-[11px] sm:text-xs shadow-sm active:scale-[0.97] transition"
-                >
-                  <Download className="w-3.5 h-3.5 shrink-0" />
-                  <span>Android’e Yükle</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
         <div key={homeTab} className="hh-tab-anim">
           {/* SEKME 1: ANA SAYFA (KEŞFET) */}
           {homeTab === 'kesfet' && (
@@ -2700,18 +2646,6 @@ export default function App() {
                         <span>📐</span>
                         <span>BİREBİR MATEMATİK & GEOMETRİ ÖZEL DERSİ</span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => selectHomeTab('takvim')}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 px-3 py-1 text-[11px] font-extrabold text-emerald-300 active:scale-[0.97] transition"
-                      >
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                        <span>
-                          {hasScheduleSnapshot
-                            ? `${availableSlotCount} Müsait Saat`
-                            : 'Canlı Takvim'}
-                        </span>
-                      </button>
                     </div>
 
                     <h1 className="text-2xl sm:text-4xl font-black tracking-tight leading-[1.12]">
@@ -2729,20 +2663,12 @@ export default function App() {
                     <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
                       <button
                         type="button"
-                        onClick={() => selectHomeTab('takvim')}
-                        className="inline-flex items-center gap-2 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black px-4 py-2.5 text-xs sm:text-sm shadow-lg shadow-emerald-500/20 active:scale-[0.97] transition"
+                        onClick={() => setHomeDiagnosticOpen(true)}
+                        className="inline-flex items-center gap-2 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black px-5 py-3 text-xs sm:text-sm shadow-lg shadow-emerald-500/20 active:scale-[0.97] transition"
                       >
-                        <Calendar className="w-4 h-4" />
-                        <span>Müsait Saatleri Gör</span>
+                        <Compass className="w-4 h-4" />
+                        <span>Ücretsiz Seviye Testi</span>
                         <ChevronRight className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => selectHomeTab('analiz')}
-                        className="inline-flex items-center gap-2 rounded-2xl bg-white/12 hover:bg-white/20 border border-white/20 text-white font-extrabold px-4 py-2.5 text-xs sm:text-sm active:scale-[0.97] transition"
-                      >
-                        <Compass className="w-4 h-4 text-sky-300" />
-                        <span>Program Analizi</span>
                       </button>
                     </div>
                   </div>
@@ -2860,7 +2786,7 @@ export default function App() {
                       <Calendar className="w-4 h-4" />
                     </span>
                     <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-black text-emerald-700">
-                      {hasScheduleSnapshot ? `${availableSlotCount} Açık` : 'Canlı'}
+                      Program
                     </span>
                   </div>
                   <div>
@@ -4671,6 +4597,17 @@ export default function App() {
           setShowWorksheetGenerator(true);
         }}
         onNotify={notify}
+      />
+      <DiagnosticTestModal
+        open={homeDiagnosticOpen}
+        onClose={() => setHomeDiagnosticOpen(false)}
+        defaultGrade="8. Sınıf (LGS)"
+        onStartWhatsApp={(res) => {
+          const msg = `Merhaba ${displayTeacherName} Hocam, sitedeki Ücretsiz Seviye Testini tamamladım.\nSınıf: ${res.grade}\nSeviye: ${res.level} (%${res.scorePercent})\nÖncelikli Konular: ${
+            res.weakTopics?.length ? res.weakTopics.join(', ') : 'Genel Pekiştirme'
+          }\nKişisel çalışma rotam için bilgi almak istiyorum.`;
+          window.open(buildWhatsAppUrl(displayWhatsapp, msg), '_blank', 'noopener,noreferrer');
+        }}
       />
     </div>
   );

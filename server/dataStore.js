@@ -2003,3 +2003,143 @@ export async function deleteAdminLessonRequest(id) {
   return { ok: true, mode: 'cloud' };
 }
 
+export async function createPublicLessonRequest(reqData = {}) {
+  const backend = requireConfiguredStore();
+  const parentName = String(reqData.parentName || '').trim().slice(0, 120);
+  const phone = String(reqData.phone || '').trim().slice(0, 40);
+  const grade = String(reqData.grade || '').trim().slice(0, 60);
+  const lessonType = String(reqData.lessonType || 'Online').trim().slice(0, 40);
+  const day = String(reqData.day || '').trim().slice(0, 60);
+  const timeSlot = String(reqData.timeSlot || '').trim().slice(0, 120);
+  const note = String(reqData.note || '').trim().slice(0, 600);
+
+  if (!parentName || !phone) {
+    const err = new Error('Ad soyad ve telefon numarası zorunludur.');
+    err.code = 'BAD_INPUT';
+    throw err;
+  }
+
+  if (backend.type === 'local_dev') {
+    const localItem = {
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+      parentName,
+      phone,
+      grade,
+      lessonType,
+      day,
+      timeSlot,
+      note,
+      status: 'bekliyor',
+      createdAt: new Date().toISOString(),
+    };
+    return { ok: true, mode: 'local_dev', item: localItem };
+  }
+
+  const { data, error } = await backend.sb
+    .from('lesson_requests')
+    .insert({
+      parent_name: parentName,
+      phone,
+      grade,
+      lesson_type: lessonType,
+      day,
+      time_slot: timeSlot,
+      note,
+      status: 'bekliyor',
+    })
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(`Veritabanına kayıt yazılamadı: ${error.message}`);
+  }
+
+  return {
+    ok: true,
+    mode: 'cloud',
+    item: {
+      id: data.id,
+      parentName: data.parent_name,
+      phone: data.phone,
+      grade: data.grade,
+      lessonType: data.lesson_type,
+      day: data.day,
+      timeSlot: data.time_slot,
+      note: data.note || '',
+      status: data.status,
+      createdAt: data.created_at,
+    },
+  };
+}
+
+export async function syncStudentPortalProgress({
+  teacherId = DEFAULT_TEACHER_ID,
+  studentCode,
+  mistakes,
+  gameStats,
+  spacedReviews,
+  diagnosticResult,
+  curriculumMastery,
+  clientHints = {},
+}) {
+  const backend = requireConfiguredStore();
+  const normCode = String(studentCode || '').trim().toUpperCase();
+  if (!normCode) {
+    const err = new Error('Öğrenci kodu eksik.');
+    err.code = 'BAD_INPUT';
+    throw err;
+  }
+
+  const { students } = await getAdminPinAndStudents(teacherId, clientHints);
+  let matchedStudent = null;
+
+  const nextStudents = (students || []).map((st) => {
+    if (String(st?.code || '').trim().toUpperCase() !== normCode) {
+      return st;
+    }
+    const updated = { ...st };
+    if (Array.isArray(mistakes)) {
+      updated.mistakes = mistakes.slice(0, 60);
+    }
+    if (gameStats && typeof gameStats === 'object') {
+      updated.gameStats = gameStats;
+    }
+    if (Array.isArray(spacedReviews)) {
+      updated.spacedReviews = spacedReviews.slice(0, 40);
+    }
+    if (diagnosticResult && typeof diagnosticResult === 'object') {
+      updated.diagnosticResult = diagnosticResult;
+    }
+    if (curriculumMastery && typeof curriculumMastery === 'object') {
+      updated.curriculumMastery = {
+        ...(st.curriculumMastery || {}),
+        ...curriculumMastery,
+      };
+    }
+    matchedStudent = updated;
+    return updated;
+  });
+
+  if (!matchedStudent) {
+    const err = new Error('Öğrenci kaydı bulunamadı.');
+    err.code = 'NOT_FOUND';
+    throw err;
+  }
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    store.site_state.students = nextStudents;
+    writeLocalDevStore(store);
+  } else {
+    const { error } = await backend.sb
+      .from('site_state')
+      .upsert(
+        { key: 'students', value: nextStudents, updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+    if (error) throw new Error(error.message);
+  }
+
+  return { ok: true, student: matchedStudent, students: nextStudents };
+}
+

@@ -14,6 +14,7 @@ import {
   markHomeworkSubmittedByStudent,
   setNotificationReadState,
   syncAllStudentAccounts,
+  syncStudentPortalProgress,
   updateNotificationRecord,
 } from '../server/dataStore.js';
 import { extractSessionFromReq } from '../server/authToken.js';
@@ -339,6 +340,35 @@ export default async function handler(req, res) {
         return sendJson(res, qErr?.code === 'NOT_FOUND' ? 404 : 400, {
           ok: false,
           error: qErr?.message || 'Soru kaydedilemedi.',
+        });
+      }
+    }
+
+    // 2C-2. Öğrenci / Veli -> Hata defteri, oyun ilerlemesi, tanı testi ve kazanım haritası senkronizasyonu
+    if (action === 'portal_sync_progress') {
+      if (session.role !== 'student' && session.role !== 'parent') {
+        return sendJson(res, 403, { ok: false, error: 'Öğrenci veya veli oturumu gerektirir.' });
+      }
+      const sessionCode = String(session.studentCode || '').trim().toUpperCase();
+      if (!sessionCode) {
+        return sendJson(res, 403, { ok: false, error: 'Geçersiz öğrenci oturumu.' });
+      }
+      try {
+        const result = await syncStudentPortalProgress({
+          teacherId: session.teacherId || 'halilhocamat_01',
+          studentCode: sessionCode,
+          mistakes: body?.mistakes,
+          gameStats: body?.gameStats,
+          spacedReviews: body?.spacedReviews,
+          diagnosticResult: body?.diagnosticResult,
+          curriculumMastery: body?.curriculumMastery,
+          clientHints: body?.clientHints || {},
+        });
+        return sendJson(res, 200, result);
+      } catch (syncErr) {
+        return sendJson(res, syncErr?.code === 'NOT_FOUND' ? 404 : 400, {
+          ok: false,
+          error: syncErr?.message || 'Öğrenci ilerlemesi sunucuya kaydedilemedi.',
         });
       }
     }

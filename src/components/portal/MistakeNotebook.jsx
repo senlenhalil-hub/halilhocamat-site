@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { normalizeTrSearch } from '../LessonPackageTracker';
+import { syncStudentPortalProgressApi } from '../../lib/portalProgressApi';
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -81,8 +82,20 @@ function formatDateShort(iso) {
   }
 }
 
-export default function MistakeNotebook({ studentCode, onNotify }) {
-  const [items, setItems] = useState(() => readMistakes(studentCode));
+export default function MistakeNotebook({
+  studentCode,
+  student,
+  portalSession,
+  onStudentsUpdated,
+  onNotify,
+}) {
+  const resolveInitialMistakes = () => {
+    const serverList = Array.isArray(student?.mistakes) ? student.mistakes : [];
+    if (serverList.length > 0) return serverList;
+    return readMistakes(studentCode);
+  };
+
+  const [items, setItems] = useState(resolveInitialMistakes);
   const [showForm, setShowForm] = useState(false);
   const [topic, setTopic] = useState('');
   const [note, setNote] = useState('');
@@ -94,14 +107,35 @@ export default function MistakeNotebook({ studentCode, onNotify }) {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
   useEffect(() => {
-    setItems(readMistakes(studentCode));
-  }, [studentCode]);
+    const serverList = Array.isArray(student?.mistakes) ? student.mistakes : [];
+    const localList = readMistakes(studentCode);
+    if (serverList.length > 0) {
+      setItems(serverList);
+      writeMistakes(studentCode, serverList);
+    } else if (localList.length > 0) {
+      setItems(localList);
+      if (portalSession?.token) {
+        syncStudentPortalProgressApi(portalSession.token, { mistakes: localList }).then((res) => {
+          if (res?.ok && Array.isArray(res.students)) onStudentsUpdated?.(res.students);
+        });
+      }
+    } else {
+      setItems([]);
+    }
+  }, [studentCode, student?.mistakes]);
 
   const persist = (next) => {
     setItems(next);
     const ok = writeMistakes(studentCode, next);
     if (!ok) {
       onNotify?.('Cihaz depolama alanı dolu. Eski görselleri silerek yer açabilirsiniz.', 'error');
+    }
+    if (portalSession?.token) {
+      syncStudentPortalProgressApi(portalSession.token, { mistakes: next }).then((res) => {
+        if (res?.ok && Array.isArray(res.students)) {
+          onStudentsUpdated?.(res.students);
+        }
+      });
     }
   };
 

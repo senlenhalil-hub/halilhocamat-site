@@ -333,6 +333,7 @@ export default function TeacherPanel({
         return {
           ...s,
           attendance,
+          attendanceStatus: attendance,
           understanding,
           weeklyNote: parentComment || s.weeklyNote || '',
           parentQuestion: eveningQuestion || s.parentQuestion || '',

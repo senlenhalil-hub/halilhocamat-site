@@ -19,6 +19,9 @@ import AskQuestionSection from './AskQuestionSection';
 import StudentGames, { GRADE_THEMES, getGradeTier } from './StudentGames';
 import LevelProgressCard from '../gamification/LevelProgressCard';
 import NotificationSettingsAndInbox from '../pwa/NotificationSettingsAndInbox';
+import MistakeNotebook from './MistakeNotebook';
+import DiagnosticTestModal from './DiagnosticTestModal';
+import { syncStudentPortalProgressApi } from '../../lib/portalProgressApi';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -77,8 +80,13 @@ export default function StudentPortal({
   const tier = useMemo(() => getGradeTier(activeStudent?.grade), [activeStudent?.grade]);
   const gradeTheme = GRADE_THEMES[tier];
 
-  const [reviewItems, setReviewItems] = useState(() => readReviewItems(activeStudent?.code));
+  const [reviewItems, setReviewItems] = useState(() =>
+    Array.isArray(activeStudent?.spacedReviews) && activeStudent.spacedReviews.length > 0
+      ? activeStudent.spacedReviews
+      : readReviewItems(activeStudent?.code)
+  );
   const [newReviewText, setNewReviewText] = useState('');
+  const [diagnosticOpen, setDiagnosticOpen] = useState(false);
 
   const allHomeworks = Array.isArray(activeStudent?.homeworks) ? activeStudent.homeworks : [];
   const activeHomeworks = allHomeworks
@@ -113,6 +121,18 @@ export default function StudentPortal({
     ? portalNavTab
     : 'summary';
 
+  const persistReviews = (next) => {
+    setReviewItems(next);
+    writeReviewItems(activeStudent?.code, next);
+    if (portalSession?.token) {
+      syncStudentPortalProgressApi(portalSession.token, { spacedReviews: next }).then((res) => {
+        if (res?.ok && Array.isArray(res.students)) {
+          setStudents?.(res.students);
+        }
+      });
+    }
+  };
+
   const handleAddReview = (e) => {
     e.preventDefault();
     if (!newReviewText.trim()) return;
@@ -126,8 +146,7 @@ export default function StudentPortal({
       },
       ...reviewItems,
     ];
-    setReviewItems(next);
-    writeReviewItems(activeStudent?.code, next);
+    persistReviews(next);
     setNewReviewText('');
     notify?.('Tekrar listene eklendi (1, 3 ve 7. gün hatırlatmalı).');
   };
@@ -138,15 +157,23 @@ export default function StudentPortal({
         ? { ...it, stage: Math.min(2, Number(it.stage || 0) + 1), lastReviewedAt: Date.now() }
         : it
     );
-    setReviewItems(next);
-    writeReviewItems(activeStudent?.code, next);
+    persistReviews(next);
     notify?.('Harika! Bir sonraki tekrar günü güncellendi.');
   };
 
   const handleDeleteReview = (id) => {
     const next = reviewItems.filter((it) => it.id !== id);
-    setReviewItems(next);
-    writeReviewItems(activeStudent?.code, next);
+    persistReviews(next);
+  };
+
+  const handleDiagnosticComplete = (result) => {
+    if (!portalSession?.token || !result) return;
+    syncStudentPortalProgressApi(portalSession.token, { diagnosticResult: result }).then((res) => {
+      if (res?.ok && Array.isArray(res.students)) {
+        setStudents?.(res.students);
+        notify?.(`Tanı testi tamamlandı: ${result.level} seviye kişisel rotan kaydedildi!`);
+      }
+    });
   };
 
   return (
@@ -177,6 +204,46 @@ export default function StudentPortal({
                 {portalUnreadCount}
               </div>
               <div className="text-[10px] font-bold text-white/90 mt-1">Bildirim</div>
+            </button>
+          </div>
+
+          {/* Tek Büyük Ana Düğme: Çalışmaya Başla */}
+          <button
+            type="button"
+            onClick={() => {
+              if (activeHomeworks.length > 0) {
+                onChangeTab('assignments');
+              } else if (!activeStudent?.diagnosticResult) {
+                setDiagnosticOpen(true);
+              } else {
+                onChangeTab('games');
+              }
+            }}
+            className="w-full min-h-[54px] rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-base shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 active:scale-[0.98] transition"
+          >
+            <span>🚀 Çalışmaya Başla</span>
+            <ChevronRight className="w-5 h-5" />
+          </button>
+
+          {/* Tanı Testi / Kişisel Rota Kartı */}
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-black text-slate-900 dark:text-white">
+                {activeStudent?.diagnosticResult
+                  ? `🧭 Kişisel Rotan (${activeStudent.diagnosticResult.level} Seviye)`
+                  : '🧭 Tanı Testi → Kişisel Rota'}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                {activeStudent?.diagnosticResult?.route?.[0] ||
+                  '5 soruda seviyeni ölç, sana özel çalışma planını gör.'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDiagnosticOpen(true)}
+              className="shrink-0 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 px-3 py-2 text-xs font-extrabold"
+            >
+              {activeStudent?.diagnosticResult ? 'Tekrar Çöz' : 'Testi Aç'}
             </button>
           </div>
 
@@ -476,6 +543,14 @@ export default function StudentPortal({
               </div>
             )}
           </div>
+          {/* Hata Defterim (Sunucu Senkronlu) */}
+          <MistakeNotebook
+            studentCode={activeStudent.code}
+            student={activeStudent}
+            portalSession={portalSession}
+            onStudentsUpdated={(nextStudents) => setStudents?.(nextStudents)}
+            onNotify={notify}
+          />
         </div>
       )}
 
@@ -491,7 +566,13 @@ export default function StudentPortal({
       )}
 
       {/* SEKME 4: OYUN */}
-      {currentTab === 'games' && <StudentGames student={activeStudent} />}
+      {currentTab === 'games' && (
+        <StudentGames
+          student={activeStudent}
+          portalSession={portalSession}
+          onStudentsUpdated={(nextStudents) => setStudents?.(nextStudents)}
+        />
+      )}
 
       {/* SEKME 5: BEN */}
       {currentTab === 'profile' && (
@@ -543,6 +624,13 @@ export default function StudentPortal({
           />
         </div>
       )}
+
+      <DiagnosticTestModal
+        open={diagnosticOpen}
+        onClose={() => setDiagnosticOpen(false)}
+        defaultGrade={activeStudent?.grade || '8. Sınıf (LGS)'}
+        onComplete={handleDiagnosticComplete}
+      />
     </div>
   );
 }

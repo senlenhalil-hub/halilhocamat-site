@@ -286,6 +286,53 @@ export default function CurriculumProgressMap({
               style={{ width: `${Math.max(stats.overallPercent > 0 ? 4 : 0, stats.overallPercent)}%` }}
             />
           </div>
+
+          {/* 4 Aşamalı Kazanım Hakimiyet Haritası (Test Sonuçlarına Göre) */}
+          {(() => {
+            const masteryMap = student?.curriculumMastery || {};
+            const diagWeak = new Set(
+              (student?.diagnosticResult?.weakTopics || []).map((t) => String(t).toLocaleLowerCase('tr-TR'))
+            );
+            const diagStrong = new Set(
+              (student?.diagnosticResult?.strongTopics || []).map((t) => String(t).toLocaleLowerCase('tr-TR'))
+            );
+            let notStarted = 0;
+            let learning = 0;
+            let known = 0;
+            let permanent = 0;
+            for (const theme of stats.themeItems || []) {
+              const key = String(theme.id || theme.title || '');
+              const titleLow = String(theme.title || '').toLocaleLowerCase('tr-TR');
+              const explicit = masteryMap[key];
+              if (explicit === 'mastered' || explicit === 'kalici') permanent += 1;
+              else if (explicit === 'known' || explicit === 'biliyor') known += 1;
+              else if (explicit === 'learning' || explicit === 'ogreniyor') learning += 1;
+              else if (diagStrong.has(titleLow)) known += 1;
+              else if (diagWeak.has(titleLow) || theme.effectiveStatus === 'in_progress') learning += 1;
+              else if (theme.effectiveStatus === 'completed') known += 1;
+              else notStarted += 1;
+            }
+            return (
+              <div className="grid grid-cols-4 gap-1.5 pt-1 text-center text-[10.5px]">
+                <div className="rounded-xl bg-white/10 border border-white/10 py-1.5 px-1">
+                  <div className="font-black text-slate-200">{notStarted}</div>
+                  <div className="text-slate-300/90 font-bold">Başlamadı</div>
+                </div>
+                <div className="rounded-xl bg-amber-500/20 border border-amber-400/30 py-1.5 px-1">
+                  <div className="font-black text-amber-200">{learning}</div>
+                  <div className="text-amber-100 font-bold">Öğreniyor</div>
+                </div>
+                <div className="rounded-xl bg-sky-500/20 border border-sky-400/30 py-1.5 px-1">
+                  <div className="font-black text-sky-200">{known}</div>
+                  <div className="text-sky-100 font-bold">Biliyor</div>
+                </div>
+                <div className="rounded-xl bg-emerald-500/20 border border-emerald-400/30 py-1.5 px-1">
+                  <div className="font-black text-emerald-200">{permanent}</div>
+                  <div className="text-emerald-100 font-bold">Kalıcı</div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Filtre Sekmeleri */}

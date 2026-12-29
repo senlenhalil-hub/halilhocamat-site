@@ -98,29 +98,7 @@ export const DEFAULT_QUOTES = [
 
 export const DEFAULT_STUDENTS = [];
 
-export const DEFAULT_REVIEWS = [
-  {
-    id: 'r1',
-    author: 'Ayşe K.',
-    role: '8. Sınıf Velisi • Adana',
-    rating: 5,
-    text: 'Oğlum matematiğe karşı tamamen ön yargılıydı. Halil Hocamızın tablet üzerinden farklı yayınlardan soru çözmesi ve sakin, anlaşılır anlatımı sayesinde hem dersleri sevmeye başladı hem de deneme netleri kısa sürede yükseldi.',
-  },
-  {
-    id: 'r2',
-    author: 'Murat D.',
-    role: '7. Sınıf Velisi • Adana',
-    rating: 5,
-    text: 'Her dersten sonra ne işlendiğini ve ödev durumunu düzenli olarak takip edebilmek veli olarak çok güven veriyor. Ekstra kitap masrafı çıkmadan farklı kaynakları görmesi büyük avantaj.',
-  },
-  {
-    id: 'r3',
-    author: 'Zeynep T.',
-    role: '9. Sınıf Öğrencisi • Online',
-    rating: 5,
-    text: 'Online derste tablet ekranı o kadar net ve düzenli ki yüz yüze gibi verim alıyorum. Formülleri ezberletmek yerine mantığını gösterdiği için sınavda hiç panik yapmıyorum.',
-  },
-];
+export const DEFAULT_REVIEWS = [];
 
 export const PROCESS_STEPS = [
   {

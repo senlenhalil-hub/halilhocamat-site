@@ -328,6 +328,37 @@ export default function TeacherTodayView({
                   <div className="text-xs text-slate-600 dark:text-slate-300 truncate">
                     {ls.title || 'Birebir Matematik Dersi'}
                   </div>
+                  {ls.student && (() => {
+                    const unresolvedMistake = (ls.student.mistakes || []).find((m) => !m?.solved);
+                    const pendingHws = (ls.student.homeworks || []).filter((h) => h.status !== 'Tamamlandı');
+                    const missingHw = pendingHws.find((h) => h.status === 'Eksik') || pendingHws[0];
+                    const todayQ =
+                      ls.student.parentQuestion ||
+                      ls.student.eveningQuestion ||
+                      ls.student.lessonLogs?.[0]?.topicSummary ||
+                      '';
+                    return (
+                      <div className="mt-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 px-3 py-2 text-[11px] space-y-1">
+                        <div className="font-extrabold text-indigo-700 dark:text-indigo-300">
+                          ⚡ Ders Öncesi 30 sn Özet
+                        </div>
+                        <div className="text-slate-700 dark:text-slate-200">
+                          <span className="font-bold">Son Hata:</span>{' '}
+                          {unresolvedMistake
+                            ? `${unresolvedMistake.topic}${unresolvedMistake.note ? ` (${unresolvedMistake.note})` : ''}`
+                            : 'Açık hata kaydı yok'}
+                        </div>
+                        <div className="text-slate-700 dark:text-slate-200">
+                          <span className="font-bold">Eksik / Bekleyen Ödev:</span>{' '}
+                          {missingHw ? `${missingHw.title} (${pendingHws.length} adet)` : 'Eksik ödev yok'}
+                        </div>
+                        <div className="text-slate-700 dark:text-slate-200">
+                          <span className="font-bold">Bugün Sorulacak:</span>{' '}
+                          {todayQ || 'Son dersin kısa mantık sorusu'}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">

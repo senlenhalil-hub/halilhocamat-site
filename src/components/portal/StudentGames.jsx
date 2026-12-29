@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Award, CheckCircle2, Clock, Flame, Gamepad2, Play, RotateCcw, Star, Trophy, XCircle } from 'lucide-react';
+import { syncStudentPortalProgressApi } from '../../lib/portalProgressApi';
 
 const DAILY_XP_LIMIT = 60;
 
@@ -196,10 +197,24 @@ function generateQuestionForGame(tier, gameId) {
   return bank[Math.floor(Math.random() * bank.length)];
 }
 
-export default function StudentGames({ student }) {
+export default function StudentGames({ student, portalSession, onStudentsUpdated }) {
   const tier = useMemo(() => getGradeTier(student?.grade), [student?.grade]);
   const theme = GRADE_THEMES[tier];
-  const [stats, setStats] = useState(() => readGameStats(student?.code));
+  const resolveStats = () => {
+    const today = getTodayKey();
+    const srv = student?.gameStats;
+    if (srv && typeof srv === 'object') {
+      return {
+        date: today,
+        dailyXp: srv.date === today ? Number(srv.dailyXp || 0) : 0,
+        bestScore: Number(srv.bestScore || 0),
+        stars: Number(srv.stars || 0),
+        totalPlayed: Number(srv.totalPlayed || 0),
+      };
+    }
+    return readGameStats(student?.code);
+  };
+  const [stats, setStats] = useState(resolveStats);
   const [activeGame, setActiveGame] = useState(null);
   const [questionIdx, setQuestionIdx] = useState(0);
   const [score, setScore] = useState(0);
@@ -212,8 +227,8 @@ export default function StudentGames({ student }) {
   const remainingDailyXp = Math.max(0, DAILY_XP_LIMIT - stats.dailyXp);
 
   useEffect(() => {
-    setStats(readGameStats(student?.code));
-  }, [student?.code]);
+    setStats(resolveStats());
+  }, [student?.code, student?.gameStats]);
 
   useEffect(() => {
     if (!activeGame || finished) return undefined;
@@ -252,6 +267,13 @@ export default function StudentGames({ student }) {
     };
     setStats(nextStats);
     saveGameStats(student?.code, nextStats);
+    if (portalSession?.token) {
+      syncStudentPortalProgressApi(portalSession.token, { gameStats: nextStats }).then((res) => {
+        if (res?.ok && Array.isArray(res.students)) {
+          onStudentsUpdated?.(res.students);
+        }
+      });
+    }
   };
 
   const handleAnswer = (idx) => {
