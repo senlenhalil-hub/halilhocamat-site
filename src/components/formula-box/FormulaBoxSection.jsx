@@ -80,7 +80,7 @@ export default function FormulaBoxSection({ initialGrade = '' }) {
     return baseByGrade.filter((c) => {
       if (unitFilter !== 'Tümü' && c.unit !== unitFilter) return false;
       if (highPriorityOnly && !c.isHighPriority) return false;
-      if (only3dVisuals && !c.visualType) return false;
+      if (only3dVisuals && !c.is3D) return false;
       if (q) {
         const hay = normalizeTr(
           [c.title, c.unit, c.formulaLatex, c.halilHocaNote, c.examTrap, ...(c.keywords || [])].join(' ')
@@ -159,7 +159,7 @@ export default function FormulaBoxSection({ initialGrade = '' }) {
         )}
 
         {/* Sınıf Sekmeleri */}
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div className="flex flex-wrap gap-1.5">
           {FORMULA_GRADE_TABS.map((t) => (
             <button
               key={t.id}
@@ -215,23 +215,23 @@ export default function FormulaBoxSection({ initialGrade = '' }) {
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Sadece 3B Görselliler 🧊</span>
+              <span>Sadece 3B Cisimler 🧊 ({ALL_FORMULAS.filter((c) => c.is3D).length})</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* Ünite Çipleri */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
+      {/* Ünite Çipleri (Taşmayan flex-wrap düzeni) */}
+      <div className="flex flex-wrap gap-1.5">
         {units.map((u) => (
           <button
             key={u}
             type="button"
             onClick={() => setUnitFilter(u)}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-extrabold border transition ${
+            className={`rounded-full px-3 py-1.5 text-xs font-extrabold border transition ${
               unitFilter === u
                 ? 'bg-slate-900 text-white border-slate-900 dark:bg-indigo-600 dark:border-indigo-600'
-                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
             }`}
           >
             {u}

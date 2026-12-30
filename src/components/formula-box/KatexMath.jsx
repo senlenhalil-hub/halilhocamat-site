@@ -2,22 +2,38 @@ import React, { useMemo } from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 
-export function KatexBlock({ latex, className = '' }) {
+/**
+ * KaTeX'te math modunda yanlışlıkla \text{...} dışında kalan Türkçe karakterleri
+ * ve sedil kaçışlarını güvenli biçimde temizler.
+ */
+function sanitizeLatex(raw) {
+  let s = String(raw || '');
+  // Yaygın sedil/Türkçe karakter hatalarını düzelt
+  s = s.replace(/\\c\{?([cCsS])\}?/g, (_, ch) => {
+    if (ch === 'c') return '\\text{ç}';
+    if (ch === 'C') return '\\text{Ç}';
+    if (ch === 's') return '\\text{ş}';
+    return '\\text{Ş}';
+  });
+  return s;
+}
+
+export function KatexBlock({ latex, className = '', displayMode = false }) {
   const html = useMemo(() => {
     try {
-      return katex.renderToString(String(latex || ''), {
-        displayMode: false,
+      return katex.renderToString(sanitizeLatex(latex), {
+        displayMode,
         throwOnError: false,
         strict: false,
       });
     } catch {
       return String(latex || '');
     }
-  }, [latex]);
+  }, [latex, displayMode]);
 
   return (
     <span
-      className={`inline-block max-w-full overflow-x-auto align-middle ${className}`}
+      className={`inline-block max-w-full overflow-x-auto align-middle [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${className}`}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );

@@ -53,10 +53,11 @@ export default function FormulaCard({
           {card.title}
         </h3>
 
-        {/* 2. 3B Etkileşimli Görsel Sahnesi */}
+        {/* 2. Etkileşimli Görsel Sahnesi */}
         <Formula3DVisual
           visualType={card.visualType}
           visualConfig={card.visualConfig}
+          is3D={card.is3D}
           compact
           onOpenFullScreen={() => onOpenDetail?.(card)}
         />

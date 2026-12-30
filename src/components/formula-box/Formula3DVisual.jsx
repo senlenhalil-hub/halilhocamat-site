@@ -1,133 +1,184 @@
-import React, { useRef, useState } from 'react';
-import { Maximize2, RotateCcw } from 'lucide-react';
+import React, { Suspense, lazy } from 'react';
+import { Maximize2 } from 'lucide-react';
+import Preview3DCardSVG from './visuals/Preview3DCardSVG';
 import {
-  CircleSector3DScene,
-  Cone3DScene,
-  Cube3DScene,
-  Cylinder3DScene,
-  ParallelLines3DScene,
-  Polygon3DScene,
-  Pyramid3DScene,
-  Pythagoras3DScene,
-  RectPrism3DScene,
-  Similarity3DScene,
-  TriangleAngles3DScene,
-  TriangularPrism3DScene,
-} from './visuals/Geometry3DScenes';
+  AngleProtractor2D,
+  Circle2D,
+  CoordPlane2D,
+  ParallelLines2D,
+  Parallelogram2D,
+  Polygon2D,
+  Pythagoras2D,
+  RectGrid2D,
+  Rhombus2D,
+  Similarity2D,
+  Trapezoid2D,
+  TriangleAngles2D,
+  TriangleArea2D,
+} from './visuals/Interactive2DGeometry';
 import {
-  AlgebraTiles3DScene,
-  CoordinatePlane3DScene,
-  FractionBar3DScene,
-  NumberLine3DScene,
-} from './visuals/AlgebraAndNumber3DScenes';
-import {
-  ProbabilityDice3DScene,
-  UnitStairs3DScene,
-} from './visuals/DataAndMeasure3DScenes';
+  AlgebraExprLab,
+  AlgebraTiles2D,
+  BalanceScale,
+  BarChart2D,
+  ClockTime2D,
+  DivisibilityLab,
+  ExponentLab,
+  FactorTreeLab,
+  FractionBar2D,
+  InequalityLine,
+  MentalMathBoard,
+  OrderOfOpsTree,
+  PieChart2D,
+  PlaceValueTable,
+  ProbabilityLab,
+  SignedNumberLine,
+  SqrtLab,
+  UnitStairs2D,
+  VennEbobEkok,
+} from './visuals/ConceptAndDataLabs';
+
+const WebGL3DLab = lazy(() => import('./visuals/WebGL3DLab'));
+
+const TRUE_3D_TYPES = new Set([
+  'cube_3d',
+  'rect_prism_3d',
+  'triangular_prism_3d',
+  'cylinder_3d',
+  'cone_3d',
+  'pyramid_3d',
+  'unit_cubes_3d',
+]);
 
 export default function Formula3DVisual({
   visualType,
   visualConfig = {},
+  is3D = false,
   onOpenFullScreen,
   compact = false,
+  useWebGL = false,
+  onAlgebraChange,
 }) {
-  const [rot, setRot] = useState({ x: 8, y: -12 });
-  const dragRef = useRef(null);
-
-  const handlePointerDown = (e) => {
-    dragRef.current = { x: e.clientX, y: e.clientY, rx: rot.x, ry: rot.y };
-  };
-
-  const handlePointerMove = (e) => {
-    if (!dragRef.current) return;
-    const dx = e.clientX - dragRef.current.x;
-    const dy = e.clientY - dragRef.current.y;
-    setRot({
-      x: Math.max(-35, Math.min(35, dragRef.current.rx - dy * 0.35)),
-      y: Math.max(-45, Math.min(45, dragRef.current.ry + dx * 0.35)),
-    });
-  };
-
-  const handlePointerUp = () => {
-    dragRef.current = null;
-  };
+  const real3D = is3D || TRUE_3D_TYPES.has(visualType);
 
   const renderScene = () => {
-    const props = { config: visualConfig, rot };
+    const props = { config: visualConfig, compact, onAlgebraChange };
+
+    if (real3D) {
+      if (useWebGL) {
+        return (
+          <Suspense
+            fallback={
+              <div className="h-[420px] rounded-2xl bg-slate-950/90 border border-indigo-400/30 flex items-center justify-center text-xs font-extrabold text-sky-300">
+                3B WebGL Laboratuvarı yükleniyor...
+              </div>
+            }
+          >
+            <WebGL3DLab
+              visualType={visualType}
+              visualConfig={visualConfig}
+              onAlgebraChange={onAlgebraChange}
+            />
+          </Suspense>
+        );
+      }
+      return <Preview3DCardSVG visualType={visualType} config={visualConfig} />;
+    }
+
     switch (visualType) {
-      case 'cube_3d':
-        return <Cube3DScene {...props} />;
-      case 'rect_prism_3d':
-        return <RectPrism3DScene {...props} />;
-      case 'triangular_prism_3d':
-        return <TriangularPrism3DScene {...props} />;
-      case 'cylinder_3d':
-        return <Cylinder3DScene {...props} />;
-      case 'cone_3d':
-        return <Cone3DScene {...props} />;
-      case 'pyramid_3d':
-        return <Pyramid3DScene {...props} />;
-      case 'pythagoras_3d':
-        return <Pythagoras3DScene {...props} />;
-      case 'triangle_angles_3d':
-        return <TriangleAngles3DScene {...props} />;
-      case 'polygon_3d':
-        return <Polygon3DScene {...props} />;
-      case 'circle_sector_3d':
-        return <CircleSector3DScene {...props} />;
-      case 'parallel_lines_3d':
-        return <ParallelLines3DScene {...props} />;
-      case 'similarity_3d':
-        return <Similarity3DScene {...props} />;
-      case 'coordinate_plane_3d':
-        return <CoordinatePlane3DScene {...props} />;
-      case 'fraction_bar_3d':
-        return <FractionBar3DScene {...props} />;
-      case 'number_line_3d':
-        return <NumberLine3DScene {...props} />;
-      case 'algebra_tiles_3d':
-        return <AlgebraTiles3DScene {...props} />;
-      case 'probability_dice_3d':
-        return <ProbabilityDice3DScene {...props} />;
-      case 'unit_stairs_3d':
-        return <UnitStairs3DScene {...props} />;
+      case 'coord_plane_2d':
+        return <CoordPlane2D {...props} />;
+      case 'rect_grid_2d':
+        return <RectGrid2D {...props} />;
+      case 'parallelogram_2d':
+        return <Parallelogram2D {...props} />;
+      case 'triangle_area_2d':
+        return <TriangleArea2D {...props} />;
+      case 'rhombus_2d':
+        return <Rhombus2D {...props} />;
+      case 'trapezoid_2d':
+        return <Trapezoid2D {...props} />;
+      case 'angle_protractor_2d':
+        return <AngleProtractor2D {...props} />;
+      case 'triangle_angles_2d':
+        return <TriangleAngles2D {...props} />;
+      case 'polygon_2d':
+        return <Polygon2D {...props} />;
+      case 'circle_2d':
+        return <Circle2D {...props} />;
+      case 'parallel_lines_2d':
+        return <ParallelLines2D {...props} />;
+      case 'pythagoras_2d':
+        return <Pythagoras2D {...props} />;
+      case 'similarity_2d':
+        return <Similarity2D {...props} />;
+      case 'place_value_table':
+        return <PlaceValueTable {...props} />;
+      case 'order_of_ops_tree':
+        return <OrderOfOpsTree {...props} />;
+      case 'mental_math_board':
+        return <MentalMathBoard {...props} />;
+      case 'divisibility_lab':
+        return <DivisibilityLab {...props} />;
+      case 'factor_tree_lab':
+        return <FactorTreeLab {...props} />;
+      case 'venn_ebob_ekok':
+        return <VennEbobEkok {...props} />;
+      case 'signed_number_line':
+        return <SignedNumberLine {...props} />;
+      case 'inequality_line':
+        return <InequalityLine {...props} />;
+      case 'exponent_lab':
+        return <ExponentLab {...props} />;
+      case 'sqrt_lab':
+        return <SqrtLab {...props} />;
+      case 'balance_scale':
+        return <BalanceScale {...props} />;
+      case 'algebra_expr_lab':
+        return <AlgebraExprLab {...props} />;
+      case 'algebra_tiles_2d':
+        return <AlgebraTiles2D {...props} />;
+      case 'fraction_bar_2d':
+        return <FractionBar2D {...props} />;
+      case 'bar_chart_2d':
+        return <BarChart2D {...props} />;
+      case 'pie_chart_2d':
+        return <PieChart2D {...props} />;
+      case 'probability_lab':
+        return <ProbabilityLab {...props} />;
+      case 'unit_stairs_2d':
+        return <UnitStairs2D {...props} />;
+      case 'clock_time_2d':
+        return <ClockTime2D {...props} />;
       default:
-        return <Cube3DScene {...props} />;
+        return (
+          <div className="rounded-xl bg-slate-950/70 border border-white/10 p-4 text-center text-xs text-slate-300">
+            Etkileşimli model hazırlanıyor.
+          </div>
+        );
     }
   };
 
   return (
     <div
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
       className={`rounded-2xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#1E1B4B] border border-indigo-400/30 ${
         compact ? 'p-3' : 'p-4'
-      } select-none touch-pan-y space-y-2`}
+      } space-y-2.5`}
     >
-      <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-300">
-        <span>🧊 3B Sahne (Sürükleyerek döndür)</span>
-        <div className="flex items-center gap-1">
+      <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-slate-300">
+        <span>
+          {real3D ? '🧊 3B WebGL Geometri Sahnesi' : '📐 Etkileşimli Model'}
+        </span>
+        {typeof onOpenFullScreen === 'function' && (
           <button
             type="button"
-            onClick={() => setRot({ x: 8, y: -12 })}
-            className="rounded-lg bg-white/10 hover:bg-white/20 px-1.5 py-0.5 text-slate-200 inline-flex items-center gap-1"
-            title="Açıyı Sıfırla"
+            onClick={onOpenFullScreen}
+            className="rounded-lg bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/30 px-2.5 py-1 text-sky-200 inline-flex items-center gap-1 font-extrabold transition"
           >
-            <RotateCcw className="w-3 h-3" />
+            <Maximize2 className="w-3 h-3" />
+            <span>{real3D ? '3B İncele' : 'Geniş İncele'}</span>
           </button>
-          {typeof onOpenFullScreen === 'function' && (
-            <button
-              type="button"
-              onClick={onOpenFullScreen}
-              className="rounded-lg bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/30 px-2 py-0.5 text-sky-200 inline-flex items-center gap-1 font-extrabold"
-            >
-              <Maximize2 className="w-3 h-3" />
-              <span>3B İncele</span>
-            </button>
-          )}
-        </div>
+        )}
       </div>
       {renderScene()}
     </div>
