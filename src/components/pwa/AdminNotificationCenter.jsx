@@ -154,7 +154,7 @@ export default function AdminNotificationCenter({
     try {
       const [centerData, myPush] = await Promise.all([
         fetchAdminNotificationCenterData(token),
-        checkCurrentPushSubscriptionStatus(token),
+        checkCurrentPushSubscriptionStatus(token, { autoResync: true, isAdmin: true }),
       ]);
       setHistory(centerData.history || []);
       setSubscriberStats(centerData.subscriberStats || {});
@@ -243,14 +243,16 @@ export default function AdminNotificationCenter({
     setAdminDeviceBusy(true);
     try {
       const isSub = Boolean(
-        adminDeviceSub?.isSubscribedOnServer || adminDeviceSub?.hasBrowserSubscription
+        adminDeviceSub?.isSubscribedOnServer ||
+          adminDeviceSub?.hasBrowserSubscription ||
+          (adminDeviceSub?.subscriptionsCount > 0 && adminDeviceSub?.device?.permission === 'granted')
       );
       if (isSub) {
-        await disablePushNotificationsForUser(token);
+        await disablePushNotificationsForUser(token, { isAdmin: true });
         onNotifyToast?.('Yönetici cihaz bildirimi kapatıldı.');
       } else {
-        await enablePushNotificationsForUser(token);
-        onNotifyToast?.('Harika! Yeni özel ders talepleri anında bu cihaza bildirim gelecek.');
+        await enablePushNotificationsForUser(token, { isAdmin: true });
+        onNotifyToast?.('Harika! Bildirim onayınız kalıcı olarak kaydedildi; tüm bildirimler bu cihaza düşecek.');
       }
       await loadDashboard();
     } catch (err) {
@@ -269,7 +271,7 @@ export default function AdminNotificationCenter({
         adminDeviceSub?.isSubscribedOnServer && adminDeviceSub?.hasBrowserSubscription
       );
       if (!isSub) {
-        await enablePushNotificationsForUser(token);
+        await enablePushNotificationsForUser(token, { isAdmin: true });
       }
 
       onNotifyToast?.(
@@ -603,7 +605,9 @@ export default function AdminNotificationCenter({
   }
 
   const adminIsSubscribed = Boolean(
-    adminDeviceSub?.isSubscribedOnServer || adminDeviceSub?.hasBrowserSubscription
+    adminDeviceSub?.isSubscribedOnServer ||
+      adminDeviceSub?.hasBrowserSubscription ||
+      (adminDeviceSub?.subscriptionsCount > 0 && adminDeviceSub?.device?.permission === 'granted')
   );
 
   const selectedAudienceLabel =

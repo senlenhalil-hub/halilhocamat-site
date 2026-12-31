@@ -66,12 +66,18 @@ export default async function handler(req, res) {
   const ip = getClientIp(req);
 
   try {
-    // Çıkış yaparken cihaz aboneliği ile hesap bağını güvenli şekilde ayır
+    // Çıkış yaparken yalnızca çıkış yapan veli/öğrenci hesabının kendi aboneliğini ayır (admin aboneliğini ASLA silme)
     if (action === 'detach_on_logout') {
       const endpoint = String(body?.endpoint || '').trim();
-      if (endpoint && isValidPushEndpoint(endpoint) && configStatus.mode !== 'unconfigured') {
+      if (
+        session?.userId &&
+        session?.role !== 'admin' &&
+        endpoint &&
+        isValidPushEndpoint(endpoint) &&
+        configStatus.mode !== 'unconfigured'
+      ) {
         await deactivatePushSubscription({
-          userId: session?.userId || null,
+          userId: session.userId,
           endpoint,
         });
       }

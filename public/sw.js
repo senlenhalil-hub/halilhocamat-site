@@ -7,7 +7,7 @@
  *   öğrenci/veli kişisel verileri KESİNLİKLE cache içine kaydedilmez.
  * ============================================================================ */
 
-const STATIC_CACHE = 'halilhocamat-static-v62';
+const STATIC_CACHE = 'halilhocamat-static-v63';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
@@ -274,3 +274,30 @@ self.addEventListener('message', (event) => {
     self.skipWaiting();
   }
 });
+
+// Tarayıcı / iOS APNs push anahtarını arka planda yenilediğinde aboneliği otomatik yenile
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        const appServerKey = event.oldSubscription?.options?.applicationServerKey;
+        if (appServerKey && self.registration?.pushManager) {
+          await self.registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: appServerKey,
+          });
+        }
+        const clientsList = await self.clients.matchAll({
+          type: 'window',
+          includeUncontrolled: true,
+        });
+        for (const client of clientsList) {
+          client.postMessage({ type: 'HALILHOCAMAT_PUSH_SUBSCRIPTION_CHANGED' });
+        }
+      } catch {
+        // İstemci bir sonraki açılışta sessizce yeniden senkronize eder
+      }
+    })()
+  );
+});
+

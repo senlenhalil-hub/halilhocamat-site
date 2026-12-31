@@ -5,7 +5,28 @@
 
 const PORTAL_SESSION_KEY = 'halilhocamat_portal_session_v1';
 const ADMIN_SESSION_KEY = 'halilhocamat_admin_session_v1';
+const ADMIN_PUSH_OPT_IN_KEY = 'halilhocamat_admin_push_opt_in_v1';
 const INSTALL_DISMISSED_KEY = 'halilhocamat_install_dismissed_at_v1';
+
+export function isAdminPushOptedIn() {
+  try {
+    return localStorage.getItem(ADMIN_PUSH_OPT_IN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setAdminPushOptIn(enabled) {
+  try {
+    if (enabled) {
+      localStorage.setItem(ADMIN_PUSH_OPT_IN_KEY, '1');
+    } else {
+      localStorage.removeItem(ADMIN_PUSH_OPT_IN_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
 
 let swRegistrationPromise = null;
 
@@ -63,11 +84,23 @@ export function registerPwaServiceWorker({
 
 export async function getServiceWorkerRegistration() {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null;
-  if (swRegistrationPromise) {
-    const reg = await swRegistrationPromise;
-    if (reg) return reg;
+  try {
+    if (swRegistrationPromise) {
+      const reg = await swRegistrationPromise;
+      if (reg && reg.active) return reg;
+    }
+    const existing = await navigator.serviceWorker.getRegistration('/');
+    if (existing && existing.active) return existing;
+    // Soğuk başlatmada (özellikle iOS Standalone PWA) SW active olana kadar kısa süre bekle
+    const readyReg = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((resolve) => setTimeout(() => resolve(existing || null), 2500)),
+    ]);
+    if (readyReg) return readyReg;
+    return await registerPwaServiceWorker();
+  } catch {
+    return null;
   }
-  return navigator.serviceWorker.getRegistration('/');
 }
 
 export function detectDeviceAndPwaState() {
@@ -331,21 +364,31 @@ export async function loginAdminOnServer({ pin, studentsHint = [] }) {
 
 export async function logoutPortalSessionSafely() {
   const existing = getSavedPortalSession();
+  const savedAdmin = getSavedAdminSession();
+  const keepAdminPush = isAdminPushOptedIn() && Boolean(savedAdmin?.token);
+
   try {
     const reg = await getServiceWorkerRegistration();
     const browserSub = await reg?.pushManager?.getSubscription();
     if (browserSub?.endpoint) {
-      await fetch('/api/push', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(existing?.token ? { Authorization: `Bearer ${existing.token}` } : {}),
-        },
-        body: JSON.stringify({
-          action: 'detach_on_logout',
-          endpoint: browserSub.endpoint,
-        }),
-      }).catch(() => undefined);
+      if (keepAdminPush) {
+        // Bu cihazda öğretmen bildirimi açık: aboneliği silmek yerine öğretmene bağlı tut
+        await syncPushSubscriptionSilently(savedAdmin.token, { isAdmin: true }).catch(
+          () => undefined
+        );
+      } else {
+        await fetch('/api/push', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(existing?.token ? { Authorization: `Bearer ${existing.token}` } : {}),
+          },
+          body: JSON.stringify({
+            action: 'detach_on_logout',
+            endpoint: browserSub.endpoint,
+          }),
+        }).catch(() => undefined);
+      }
     }
   } catch {
     // ignore
@@ -361,7 +404,79 @@ export async function logoutPortalSessionSafely() {
  * WEB PUSH İZİN VE CİHAZ ABONELİĞİ YÖNETİMİ
  * ÖNEMLİ: enablePushNotifications YALNIZCA KULLANICI BUTON TIKLAMASI İLE ÇAĞRILIR!
  * ============================================================================ */
-export async function checkCurrentPushSubscriptionStatus(token) {
+
+/**
+ * Kullanıcı daha önce bildirim izni verdiyse (`Notification.permission === 'granted'`),
+ * uygulama soğuk başlatıldığında, SW güncellendiğinde veya iOS endpoint yenilediğinde
+ * tarayıcı aboneliğini sessizce kontrol edip sunucuyla eşitler (izin penceresi açmaz).
+ */
+export async function syncPushSubscriptionSilently(token, { isAdmin = false } = {}) {
+  if (!token || typeof window === 'undefined') return { synced: false };
+  const device = detectDeviceAndPwaState();
+  if (!device.pushSupported) return { synced: false };
+  if (device.isIOS && !device.isStandalone) return { synced: false };
+  if (!('Notification' in window) || window.Notification.permission !== 'granted') {
+    return { synced: false };
+  }
+
+  try {
+    const reg = (await getServiceWorkerRegistration()) || (await registerPwaServiceWorker());
+    if (!reg || !reg.pushManager) return { synced: false };
+
+    let subscription = await reg.pushManager.getSubscription();
+    if (!subscription) {
+      const statusRes = await apiJson('/api/push', { token });
+      const vapidPublicKey = (
+        statusRes.vapidPublicKey ||
+        import.meta.env.VITE_VAPID_PUBLIC_KEY ||
+        ''
+      ).trim();
+      if (!vapidPublicKey) return { synced: false };
+      subscription = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+      });
+    }
+
+    const subJson = subscription.toJSON();
+    if (!subJson?.endpoint || !subJson?.keys?.p256dh || !subJson?.keys?.auth) {
+      return { synced: false };
+    }
+
+    const saveRes = await apiJson('/api/push', {
+      method: 'POST',
+      token,
+      body: {
+        action: 'subscribe',
+        subscription: subJson,
+        deviceInfo: {
+          platform: window.navigator.platform || '',
+          label: device.deviceLabel,
+          isIOS: device.isIOS,
+          isStandalone: device.isStandalone,
+          userAgentShort: device.userAgentShort,
+        },
+      },
+    });
+
+    if (isAdmin || getSavedAdminSession()?.token === token) {
+      setAdminPushOptIn(true);
+    }
+
+    return {
+      synced: true,
+      endpoint: subJson.endpoint,
+      subscriptionsCount: saveRes?.subscriptionsCount || 1,
+    };
+  } catch {
+    return { synced: false };
+  }
+}
+
+export async function checkCurrentPushSubscriptionStatus(
+  token,
+  { autoResync = false, isAdmin = false } = {}
+) {
   const device = detectDeviceAndPwaState();
   let browserSubscription = null;
 
@@ -382,21 +497,47 @@ export async function checkCurrentPushSubscriptionStatus(token) {
     devices: [],
   };
 
+  const fetchServerStatus = async (ep) => {
+    const endpointParam = ep ? `?endpoint=${encodeURIComponent(ep)}` : '';
+    const res = await apiJson(`/api/push${endpointParam}`, { token });
+    return {
+      vapidPublicKey: res.vapidPublicKey || serverInfo.vapidPublicKey,
+      vapidConfigured: Boolean(res.vapidConfigured),
+      subscriptionsCount: res.subscriptionsCount || 0,
+      currentEndpointSubscribed: Boolean(res.currentEndpointSubscribed),
+      devices: res.devices || [],
+    };
+  };
+
   if (token) {
     try {
-      const endpointParam = browserSubscription?.endpoint
-        ? `?endpoint=${encodeURIComponent(browserSubscription.endpoint)}`
-        : '';
-      const res = await apiJson(`/api/push${endpointParam}`, { token });
-      serverInfo = {
-        vapidPublicKey: res.vapidPublicKey || serverInfo.vapidPublicKey,
-        vapidConfigured: Boolean(res.vapidConfigured),
-        subscriptionsCount: res.subscriptionsCount || 0,
-        currentEndpointSubscribed: Boolean(res.currentEndpointSubscribed),
-        devices: res.devices || [],
-      };
+      serverInfo = await fetchServerStatus(browserSubscription?.endpoint || null);
     } catch {
       // Sunucu erişilemezse yerel durumla devam et
+    }
+  }
+
+  // Kullanıcı daha önce izin verdiyse (permission === 'granted') ve cihazda ya da sunucuda kopukluk varsa
+  // sessizce yeniden senkronize et — böylece uygulamadan çıkıp girince asla kapalıya düşmez!
+  const shouldAutoResync =
+    autoResync &&
+    token &&
+    device.pushSupported &&
+    device.permission === 'granted' &&
+    (!device.isIOS || device.isStandalone) &&
+    (isAdminPushOptedIn() || Boolean(browserSubscription) || serverInfo.subscriptionsCount > 0) &&
+    (!browserSubscription || !serverInfo.currentEndpointSubscribed);
+
+  if (shouldAutoResync) {
+    const resynced = await syncPushSubscriptionSilently(token, { isAdmin });
+    if (resynced?.synced) {
+      try {
+        const reg = await getServiceWorkerRegistration();
+        browserSubscription = (await reg?.pushManager?.getSubscription()) || browserSubscription;
+        serverInfo = await fetchServerStatus(resynced.endpoint || browserSubscription?.endpoint);
+      } catch {
+        // ignore
+      }
     }
   }
 
@@ -410,7 +551,7 @@ export async function checkCurrentPushSubscriptionStatus(token) {
   };
 }
 
-export async function enablePushNotificationsForUser(token) {
+export async function enablePushNotificationsForUser(token, { isAdmin = false } = {}) {
   if (!token) {
     throw new Error('Bildirimleri etkinleştirmek için önce giriş yapmalısınız.');
   }
@@ -499,10 +640,18 @@ export async function enablePushNotificationsForUser(token) {
     },
   });
 
+  if (isAdmin || getSavedAdminSession()?.token === token) {
+    setAdminPushOptIn(true);
+  }
+
   return saveRes;
 }
 
-export async function disablePushNotificationsForUser(token) {
+export async function disablePushNotificationsForUser(token, { isAdmin = false } = {}) {
+  if (isAdmin || getSavedAdminSession()?.token === token) {
+    setAdminPushOptIn(false);
+  }
+
   const reg = await getServiceWorkerRegistration();
   const existingSub = await reg?.pushManager?.getSubscription();
   const endpoint = existingSub?.endpoint || null;

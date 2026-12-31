@@ -33,7 +33,11 @@ import {
   saveTeacherPrivateData,
   updateLessonRequestViaApi,
 } from '../../lib/teacherApi';
-import { triggerAutomaticNotificationFromAdmin } from '../../lib/pwaClient';
+import {
+  isAdminPushOptedIn,
+  syncPushSubscriptionSilently,
+  triggerAutomaticNotificationFromAdmin,
+} from '../../lib/pwaClient';
 import {
   loadTeacherWeeklyLessons,
   saveTeacherWeeklyLessons,
@@ -117,6 +121,29 @@ export default function TeacherPanel({
   useEffect(() => {
     setQuickMenuOpen(false);
   }, [activeTab, moreSubSection]);
+
+  // Öğretmen bir kez bildirim onayı verdiyse uygulamadan çıkıp girince veya ön plana dönünce aboneliği sessizce tazele
+  useEffect(() => {
+    const token = adminSession?.token;
+    if (!open || !token) return undefined;
+
+    const runSilentSync = () => {
+      if (typeof window === 'undefined' || !('Notification' in window)) return;
+      if (window.Notification.permission !== 'granted') return;
+      if (!isAdminPushOptedIn()) return;
+      syncPushSubscriptionSilently(token, { isAdmin: true }).catch(() => undefined);
+    };
+
+    runSilentSync();
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        runSilentSync();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [open, adminSession?.token]);
 
   useEffect(() => {
     if (!quickMenuOpen) return undefined;
