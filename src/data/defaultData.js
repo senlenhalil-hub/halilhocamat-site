@@ -57,18 +57,21 @@ export const DEFAULT_SCHEDULE = [
   {
     day: 'Cumartesi',
     slots: [
-      { id: 'cmt-10', time: '10:00 – 11:00', status: 'dolu' },
-      { id: 'cmt-1130', time: '11:30 – 12:30', status: 'musait' },
-      { id: 'cmt-14', time: '14:00 – 15:00', status: 'musait' },
-      { id: 'cmt-16', time: '16:00 – 17:00', status: 'musait' },
+      { id: 'cmt-1000', time: '10:00 – 12:00', status: 'musait' },
+      { id: 'cmt-1230', time: '12:30 – 14:30', status: 'dolu' },
+      { id: 'cmt-1500', time: '15:00 – 17:00', status: 'musait' },
+      { id: 'cmt-1730', time: '17:30 – 19:30', status: 'musait' },
+      { id: 'cmt-2000', time: '20:00 – 22:00', status: 'musait' },
     ],
   },
   {
     day: 'Pazar',
     slots: [
-      { id: 'paz-11', time: '11:00 – 12:00', status: 'musait' },
-      { id: 'paz-1330', time: '13:30 – 14:30', status: 'dolu' },
-      { id: 'paz-1530', time: '15:30 – 16:30', status: 'musait' },
+      { id: 'paz-1000', time: '10:00 – 12:00', status: 'musait' },
+      { id: 'paz-1230', time: '12:30 – 14:30', status: 'musait' },
+      { id: 'paz-1500', time: '15:00 – 17:00', status: 'musait' },
+      { id: 'paz-1730', time: '17:30 – 19:30', status: 'musait' },
+      { id: 'paz-2000', time: '20:00 – 22:00', status: 'musait' },
     ],
   },
 ];

@@ -177,23 +177,21 @@ const DEFAULT_SCHEDULE = [
   {
     day: 'Cumartesi',
     slots: [
-      { id: 'cmt-1000', time: '10:00 – 11:30', status: 'musait' },
-      { id: 'cmt-1200', time: '12:00 – 13:30', status: 'dolu' },
-      { id: 'cmt-1400', time: '14:00 – 15:30', status: 'musait' },
-      { id: 'cmt-1600', time: '16:00 – 17:30', status: 'musait' },
-      { id: 'cmt-1800', time: '18:00 – 19:30', status: 'musait' },
-      { id: 'cmt-2000', time: '20:00 – 21:30', status: 'musait' },
+      { id: 'cmt-1000', time: '10:00 – 12:00', status: 'musait' },
+      { id: 'cmt-1230', time: '12:30 – 14:30', status: 'dolu' },
+      { id: 'cmt-1500', time: '15:00 – 17:00', status: 'musait' },
+      { id: 'cmt-1730', time: '17:30 – 19:30', status: 'musait' },
+      { id: 'cmt-2000', time: '20:00 – 22:00', status: 'musait' },
     ],
   },
   {
     day: 'Pazar',
     slots: [
-      { id: 'paz-1000', time: '10:00 – 11:30', status: 'musait' },
-      { id: 'paz-1200', time: '12:00 – 13:30', status: 'musait' },
-      { id: 'paz-1400', time: '14:00 – 15:30', status: 'musait' },
-      { id: 'paz-1600', time: '16:00 – 17:30', status: 'musait' },
-      { id: 'paz-1800', time: '18:00 – 19:30', status: 'musait' },
-      { id: 'paz-2000', time: '20:00 – 21:30', status: 'musait' },
+      { id: 'paz-1000', time: '10:00 – 12:00', status: 'musait' },
+      { id: 'paz-1230', time: '12:30 – 14:30', status: 'musait' },
+      { id: 'paz-1500', time: '15:00 – 17:00', status: 'musait' },
+      { id: 'paz-1730', time: '17:30 – 19:30', status: 'musait' },
+      { id: 'paz-2000', time: '20:00 – 22:00', status: 'musait' },
     ],
   },
 ];
@@ -250,19 +248,61 @@ function slotStartMinutes(timeStr) {
   return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
 }
 
+const NEW_WEEKEND_SLOTS = {
+  Cumartesi: [
+    { id: 'cmt-1000', time: '10:00 – 12:00', status: 'musait' },
+    { id: 'cmt-1230', time: '12:30 – 14:30', status: 'dolu' },
+    { id: 'cmt-1500', time: '15:00 – 17:00', status: 'musait' },
+    { id: 'cmt-1730', time: '17:30 – 19:30', status: 'musait' },
+    { id: 'cmt-2000', time: '20:00 – 22:00', status: 'musait' },
+  ],
+  Pazar: [
+    { id: 'paz-1000', time: '10:00 – 12:00', status: 'musait' },
+    { id: 'paz-1230', time: '12:30 – 14:30', status: 'musait' },
+    { id: 'paz-1500', time: '15:00 – 17:00', status: 'musait' },
+    { id: 'paz-1730', time: '17:30 – 19:30', status: 'musait' },
+    { id: 'paz-2000', time: '20:00 – 22:00', status: 'musait' },
+  ],
+};
+
+function isLegacyWeekendSlots(slots) {
+  if (!Array.isArray(slots) || slots.length === 0) return true;
+  const times = slots.map((s) => normalizeSlotTime(s?.time));
+  const hasNewSlots = times.includes('10:00 – 12:00') || times.includes('12:30 – 14:30');
+  if (hasNewSlots) return false;
+  return times.some(
+    (t) =>
+      t === '10:00 – 11:30' ||
+      t === '12:00 – 13:30' ||
+      t === '14:00 – 15:30' ||
+      t === '16:00 – 17:30' ||
+      t === '18:00 – 19:30' ||
+      t === '20:00 – 21:30' ||
+      t === '10:00 – 11:00' ||
+      t === '11:00 – 12:00'
+  );
+}
+
 function normalizeAndSortSchedule(scheduleList) {
   if (!Array.isArray(scheduleList)) return [];
-  return scheduleList.map((dayObj) => ({
-    ...dayObj,
-    slots: Array.isArray(dayObj?.slots)
-      ? [...dayObj.slots]
-          .map((slot) => ({
-            ...slot,
-            time: normalizeSlotTime(slot.time),
-          }))
-          .sort((a, b) => slotStartMinutes(a.time) - slotStartMinutes(b.time))
-      : [],
-  }));
+  return scheduleList.map((dayObj) => {
+    let rawSlots = Array.isArray(dayObj?.slots) ? dayObj.slots : [];
+    if (
+      (dayObj?.day === 'Cumartesi' || dayObj?.day === 'Pazar') &&
+      isLegacyWeekendSlots(rawSlots)
+    ) {
+      rawSlots = NEW_WEEKEND_SLOTS[dayObj.day];
+    }
+    return {
+      ...dayObj,
+      slots: [...rawSlots]
+        .map((slot) => ({
+          ...slot,
+          time: normalizeSlotTime(slot.time),
+        }))
+        .sort((a, b) => slotStartMinutes(a.time) - slotStartMinutes(b.time)),
+    };
+  });
 }
 
 const DEFAULT_QUOTES = [
