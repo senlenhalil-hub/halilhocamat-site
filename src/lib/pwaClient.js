@@ -6,11 +6,26 @@
 const PORTAL_SESSION_KEY = 'halilhocamat_portal_session_v1';
 const ADMIN_SESSION_KEY = 'halilhocamat_admin_session_v1';
 const ADMIN_PUSH_OPT_IN_KEY = 'halilhocamat_admin_push_opt_in_v1';
+const ADMIN_PUSH_OPT_OUT_KEY = 'halilhocamat_admin_push_opt_out_v1';
 const INSTALL_DISMISSED_KEY = 'halilhocamat_install_dismissed_at_v1';
 
 export function isAdminPushOptedIn() {
   try {
-    return localStorage.getItem(ADMIN_PUSH_OPT_IN_KEY) === '1';
+    if (localStorage.getItem(ADMIN_PUSH_OPT_OUT_KEY) === '1') return false;
+    return (
+      localStorage.getItem(ADMIN_PUSH_OPT_IN_KEY) === '1' ||
+      (typeof window !== 'undefined' &&
+        'Notification' in window &&
+        window.Notification.permission === 'granted')
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function isAdminPushOptedOut() {
+  try {
+    return localStorage.getItem(ADMIN_PUSH_OPT_OUT_KEY) === '1';
   } catch {
     return false;
   }
@@ -20,8 +35,10 @@ export function setAdminPushOptIn(enabled) {
   try {
     if (enabled) {
       localStorage.setItem(ADMIN_PUSH_OPT_IN_KEY, '1');
+      localStorage.removeItem(ADMIN_PUSH_OPT_OUT_KEY);
     } else {
       localStorage.removeItem(ADMIN_PUSH_OPT_IN_KEY);
+      localStorage.setItem(ADMIN_PUSH_OPT_OUT_KEY, '1');
     }
   } catch {
     // ignore
@@ -517,15 +534,15 @@ export async function checkCurrentPushSubscriptionStatus(
     }
   }
 
-  // Kullanıcı daha önce izin verdiyse (permission === 'granted') ve cihazda ya da sunucuda kopukluk varsa
-  // sessizce yeniden senkronize et — böylece uygulamadan çıkıp girince asla kapalıya düşmez!
+  // Kullanıcı daha önce izin verdiyse (permission === 'granted') ve bilerek kapatmadıysa,
+  // cihazda ya da sunucuda kopukluk varsa sessizce yeniden senkronize et!
   const shouldAutoResync =
     autoResync &&
     token &&
     device.pushSupported &&
     device.permission === 'granted' &&
     (!device.isIOS || device.isStandalone) &&
-    (isAdminPushOptedIn() || Boolean(browserSubscription) || serverInfo.subscriptionsCount > 0) &&
+    !(isAdmin && isAdminPushOptedOut()) &&
     (!browserSubscription || !serverInfo.currentEndpointSubscribed);
 
   if (shouldAutoResync) {
@@ -773,13 +790,19 @@ export async function triggerAutomaticNotificationFromAdmin(token, payload) {
 
 export async function notifyAdminNewLessonRequest(payload) {
   try {
-    return await apiJson('/api/notifications', {
+    const res = await fetch('/api/notifications', {
       method: 'POST',
-      body: {
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      keepalive: true,
+      body: JSON.stringify({
         action: 'notify_lesson_request',
         ...payload,
-      },
+      }),
     });
+    return await res.json().catch(() => ({ ok: res.ok }));
   } catch {
     return { ok: false };
   }

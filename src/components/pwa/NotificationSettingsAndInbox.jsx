@@ -98,7 +98,7 @@ export default function NotificationSettingsAndInbox({
     }
     setInboxLoading(true);
     setInboxError('');
-    checkCurrentPushSubscriptionStatus(token)
+    checkCurrentPushSubscriptionStatus(token, { autoResync: true })
       .then((statusRes) => {
         if (statusRes) setPushState(statusRes);
       })

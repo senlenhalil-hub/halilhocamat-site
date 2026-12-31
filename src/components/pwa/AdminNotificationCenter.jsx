@@ -654,12 +654,18 @@ export default function AdminNotificationCenter({
         </div>
         <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 flex flex-col justify-between gap-2">
           <div className="text-[11px] text-slate-600 font-bold">
-            Öğretmen Bildirimi ({adminIsSubscribed ? 'Açık' : 'Kapalı'})
+            Öğretmen Bildirimi (
+            {loading && !adminDeviceSub
+              ? 'Kontrol ediliyor...'
+              : adminIsSubscribed
+                ? 'Açık ✓'
+                : 'Kapalı'}
+            )
           </div>
           <div className="space-y-1.5">
             <button
               type="button"
-              disabled={selfTestBusy || adminDeviceBusy}
+              disabled={selfTestBusy || adminDeviceBusy || (loading && !adminDeviceSub)}
               onClick={handleSendAdminSelfTest}
               className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-3 py-2 text-xs font-extrabold transition shadow-sm"
             >
@@ -669,7 +675,7 @@ export default function AdminNotificationCenter({
             </button>
             <button
               type="button"
-              disabled={adminDeviceBusy || selfTestBusy}
+              disabled={adminDeviceBusy || selfTestBusy || (loading && !adminDeviceSub)}
               onClick={handleToggleAdminOwnPush}
               className={`w-full rounded-xl px-3 py-1.5 text-[11px] font-bold transition ${
                 adminIsSubscribed
@@ -677,8 +683,8 @@ export default function AdminNotificationCenter({
                   : 'bg-emerald-600 text-white hover:bg-emerald-700'
               }`}
             >
-              {adminDeviceBusy
-                ? 'İşleniyor...'
+              {adminDeviceBusy || (loading && !adminDeviceSub)
+                ? 'Kontrol ediliyor...'
                 : adminIsSubscribed
                   ? 'Bu Cihazda Kapat'
                   : 'Talepleri Cihazıma Gönder'}
