@@ -42,6 +42,7 @@ import {
   loadTeacherWeeklyLessons,
   saveTeacherWeeklyLessons,
 } from '../../data/teacherWeeklyLessons';
+import { buildLessonRequestApprovalMessage } from '../../lib/whatsappTemplates';
 
 const NAV_TABS = [
   { id: 'bugun', label: 'Bugün', icon: Home },
@@ -166,7 +167,16 @@ export default function TeacherPanel({
   }, [quickMenuOpen]);
 
   // Form durumları (hata halinde silinmez)
-  const [newStudent, setNewStudent] = useState({ code: '', name: '', grade: '8. Sınıf', target: '' });
+  const [newStudent, setNewStudent] = useState({
+    code: '',
+    name: '',
+    grade: '8. Sınıf',
+    target: '',
+    parentName: '',
+    parentTitle: 'Hanım',
+    parentPhone: '',
+    studentPhone: '',
+  });
   const [addingStudent, setAddingStudent] = useState(false);
 
   const [bulkStudentCodes, setBulkStudentCodes] = useState([]);
@@ -559,6 +569,10 @@ export default function TeacherPanel({
         name,
         grade: newStudent.grade.trim() || '8. Sınıf',
         target: newStudent.target.trim() || 'Matematik Başarısını Artırmak',
+        parentName: newStudent.parentName.trim(),
+        parentTitle: newStudent.parentTitle || 'Hanım',
+        parentPhone: newStudent.parentPhone.trim(),
+        studentPhone: newStudent.studentPhone.trim(),
         homeworkRate: 100,
         weeklyNote: 'Yeni kayıt oluşturuldu.',
         topics: [],
@@ -571,7 +585,16 @@ export default function TeacherPanel({
       };
       await persistStudentsSafe([created, ...(students || [])]);
       setEditingStudentCode(code);
-      setNewStudent({ code: '', name: '', grade: '8. Sınıf', target: '' });
+      setNewStudent({
+        code: '',
+        name: '',
+        grade: '8. Sınıf',
+        target: '',
+        parentName: '',
+        parentTitle: 'Hanım',
+        parentPhone: '',
+        studentPhone: '',
+      });
       setAddStudentOpen(false);
       setActiveTab('ogrenciler');
       notify(`${name} (${code}) eklendi.`);
@@ -935,7 +958,16 @@ export default function TeacherPanel({
                         .toUpperCase()
                         .replace(/[^A-Z0-9]/g, '')
                         .slice(0, 8) || 'OGRENCI';
-                      setNewStudent({ code: `${codeBase}-1`, name: name || '', grade: '8. Sınıf', target: '' });
+                      setNewStudent({
+                        code: `${codeBase}-1`,
+                        name: name || '',
+                        grade: '8. Sınıf',
+                        target: '',
+                        parentName: '',
+                        parentTitle: 'Hanım',
+                        parentPhone: '',
+                        studentPhone: '',
+                      });
                       setAddStudentOpen(true);
                     }}
                     onRescheduleLesson={(st, ls) => {
@@ -946,6 +978,20 @@ export default function TeacherPanel({
                     onApproveRequest={async (req) => {
                       const prevReqs = [...requests];
                       const prevSched = [...schedule];
+                      // Veli telefonu varsa tıklama anında senkron olarak WhatsApp onay mesajını aç (iOS Safari popup engelini aşar)
+                      if (req?.phone && typeof window !== 'undefined' && typeof buildWhatsAppUrl === 'function') {
+                        const cleanReqPhone = String(req.phone).replace(/\D/g, '').slice(-10);
+                        const matchedStudent = (students || []).find(
+                          (s) => cleanReqPhone && String(s.parentPhone || '').replace(/\D/g, '').slice(-10) === cleanReqPhone
+                        );
+                        const waUrl = buildWhatsAppUrl(
+                          req.phone,
+                          buildLessonRequestApprovalMessage(req, matchedStudent)
+                        );
+                        if (waUrl && waUrl.startsWith('http')) {
+                          window.open(waUrl, '_blank', 'noopener,noreferrer');
+                        }
+                      }
                       scheduleUndo({
                         label: `${req.parentName} talebi onaylandı`,
                         applyImmediate: async () => {
@@ -1388,6 +1434,8 @@ export default function TeacherPanel({
           await handlePlanLessonsBulk([st.code], [entry]);
         }}
         onNotify={notify}
+        buildWhatsAppUrl={buildWhatsAppUrl}
+        settings={settings}
       />
 
       {/* ŞABLONLAR MODALI */}
@@ -1402,7 +1450,7 @@ export default function TeacherPanel({
       {/* + ÖĞRENCİ MODALI */}
       {addStudentOpen && (
         <div className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4">
+          <div className="w-full sm:max-w-md max-h-[92dvh] overflow-y-auto bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
                 Yeni Öğrenci Ekle
@@ -1446,21 +1494,68 @@ export default function TeacherPanel({
                 required
                 value={newStudent.name}
                 onChange={(e) => setNewStudent((p) => ({ ...p, name: e.target.value }))}
-                placeholder="Ad Soyad"
+                placeholder="Öğrenci Ad Soyad"
                 className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-sm text-slate-900 dark:text-white"
               />
-              <input
-                value={newStudent.grade}
-                onChange={(e) => setNewStudent((p) => ({ ...p, grade: e.target.value }))}
-                placeholder="Sınıf (Örn: 8. Sınıf)"
-                className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-sm text-slate-900 dark:text-white"
-              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  value={newStudent.grade}
+                  onChange={(e) => setNewStudent((p) => ({ ...p, grade: e.target.value }))}
+                  placeholder="Sınıf (Örn: 8. Sınıf)"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-sm text-slate-900 dark:text-white"
+                />
+                <input
+                  type="tel"
+                  value={newStudent.studentPhone}
+                  onChange={(e) => setNewStudent((p) => ({ ...p, studentPhone: e.target.value }))}
+                  placeholder="Öğrenci Tel (05XX...)"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-sm text-slate-900 dark:text-white"
+                />
+              </div>
               <input
                 value={newStudent.target}
                 onChange={(e) => setNewStudent((p) => ({ ...p, target: e.target.value }))}
                 placeholder="Hedef (Örn: LGS Fen Lisesi)"
                 className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-sm text-slate-900 dark:text-white"
               />
+
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-2.5">
+                <div className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                  Veli Bilgileri (WhatsApp Bilgilendirme İçin)
+                </div>
+                <div className="grid grid-cols-[1fr_auto] gap-2">
+                  <input
+                    value={newStudent.parentName}
+                    onChange={(e) => setNewStudent((p) => ({ ...p, parentName: e.target.value }))}
+                    placeholder="Veli Adı Soyadı (Örn: Ayşe Yılmaz)"
+                    className="min-w-0 min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-sm text-slate-900 dark:text-white"
+                  />
+                  <div className="grid grid-cols-2 gap-1">
+                    {['Hanım', 'Bey'].map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setNewStudent((p) => ({ ...p, parentTitle: t }))}
+                        className={`min-h-[44px] px-2.5 rounded-xl border text-xs font-bold transition ${
+                          newStudent.parentTitle === t
+                            ? 'bg-indigo-600 border-indigo-600 text-white'
+                            : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <input
+                  type="tel"
+                  value={newStudent.parentPhone}
+                  onChange={(e) => setNewStudent((p) => ({ ...p, parentPhone: e.target.value }))}
+                  placeholder="Veli Telefonu (Örn: 05XX XXX XX XX)"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-sm text-slate-900 dark:text-white"
+                />
+              </div>
+
               <button
                 type="submit"
                 disabled={addingStudent}

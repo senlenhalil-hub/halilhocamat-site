@@ -13,6 +13,7 @@ import {
   CreditCard,
   LineChart,
   MessageSquare,
+  Phone,
   Pin,
   Plus,
   Printer,
@@ -34,6 +35,11 @@ import {
   loadCustomPublishers,
   saveCustomPublisher,
 } from '../../data/homeworkPublishers';
+import {
+  buildParentStatusMessage,
+  formatParentSalutation,
+  getParentPhone,
+} from '../../lib/whatsappTemplates';
 
 function trNorm(str) {
   return String(str || '')
@@ -123,6 +129,10 @@ export default function TeacherStudentsView({
   const [profileName, setProfileName] = useState('');
   const [profileGrade, setProfileGrade] = useState('');
   const [profileTarget, setProfileTarget] = useState('');
+  const [profileParentName, setProfileParentName] = useState('');
+  const [profileParentTitle, setProfileParentTitle] = useState('Hanım');
+  const [profileParentPhone, setProfileParentPhone] = useState('');
+  const [profileStudentPhone, setProfileStudentPhone] = useState('');
   const [editingProfile, setEditingProfile] = useState(false);
 
   const grades = useMemo(() => {
@@ -407,15 +417,19 @@ export default function TeacherStudentsView({
                 </button>
                 <a
                   href={buildWhatsAppUrl(
-                    settings?.whatsappNumber,
-                    `Merhaba, ${activeStudent.name} öğrencimizin ders durumu hakkında bilgi paylaşmak isterim.`
+                    getParentPhone(activeStudent, settings?.whatsappNumber),
+                    buildParentStatusMessage(activeStudent)
                   )}
                   target="_blank"
                   rel="noreferrer"
-                  className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
+                  className={`min-h-[44px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 ${
+                    activeStudent.parentPhone
+                      ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  }`}
                 >
                   <MessageSquare className="w-4 h-4" />
-                  <span>WhatsApp</span>
+                  <span>Veliye WhatsApp</span>
                 </a>
                 <button
                   type="button"
@@ -1074,24 +1088,71 @@ export default function TeacherStudentsView({
                   </div>
 
                   {!editingProfile ? (
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
-                      <div className="text-xs text-slate-600 dark:text-slate-300 space-y-0.5">
-                        <div><strong>Ad:</strong> {activeStudent.name}</div>
-                        <div><strong>Sınıf:</strong> {activeStudent.grade}</div>
-                        <div><strong>Hedef:</strong> {activeStudent.target || '-'}</div>
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
+                          <div><strong>Öğrenci:</strong> {activeStudent.name}</div>
+                          <div><strong>Sınıf:</strong> {activeStudent.grade}</div>
+                          <div><strong>Hedef:</strong> {activeStudent.target || '-'}</div>
+                          <div><strong>Öğrenci Tel:</strong> {activeStudent.studentPhone || '-'}</div>
+                          <div>
+                            <strong>Veli:</strong>{' '}
+                            {activeStudent.parentName
+                              ? `${activeStudent.parentName}${activeStudent.parentTitle ? ` ${activeStudent.parentTitle}` : ''}`
+                              : '-'}
+                          </div>
+                          <div><strong>Veli Tel:</strong> {activeStudent.parentPhone || '-'}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProfileName(activeStudent.name || '');
+                            setProfileGrade(activeStudent.grade || '');
+                            setProfileTarget(activeStudent.target || '');
+                            setProfileParentName(activeStudent.parentName || '');
+                            setProfileParentTitle(activeStudent.parentTitle || 'Hanım');
+                            setProfileParentPhone(activeStudent.parentPhone || '');
+                            setProfileStudentPhone(activeStudent.studentPhone || '');
+                            setEditingProfile(true);
+                          }}
+                          className="min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 shrink-0"
+                        >
+                          Düzenle
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProfileName(activeStudent.name || '');
-                          setProfileGrade(activeStudent.grade || '');
-                          setProfileTarget(activeStudent.target || '');
-                          setEditingProfile(true);
-                        }}
-                        className="min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200"
-                      >
-                        Düzenle
-                      </button>
+
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <a
+                          href={buildWhatsAppUrl(
+                            getParentPhone(activeStudent, settings?.whatsappNumber),
+                            buildParentStatusMessage(activeStudent)
+                          )}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="min-h-[42px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                        >
+                          <MessageSquare className="w-4 h-4" />
+                          <span>
+                            {activeStudent.parentPhone
+                              ? `Veliye WhatsApp (${formatParentSalutation(activeStudent.parentName, activeStudent.parentTitle).replace(/^Merhaba\s*/, '') || 'Veli'})`
+                              : 'Veliye WhatsApp'}
+                          </span>
+                        </a>
+                        {activeStudent.studentPhone && (
+                          <a
+                            href={buildWhatsAppUrl(
+                              activeStudent.studentPhone,
+                              `Merhaba ${activeStudent.name}, matematik çalışmalarınla ilgili ulaşmak istedim. – Halil Hoca`
+                            )}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="min-h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
+                          >
+                            <Phone className="w-4 h-4" />
+                            <span>Öğrenciye WhatsApp</span>
+                          </a>
+                        )}
+                      </div>
                     </div>
                   ) : (
                     <form
@@ -1101,22 +1162,26 @@ export default function TeacherStudentsView({
                           name: profileName.trim() || activeStudent.name,
                           grade: profileGrade.trim() || activeStudent.grade,
                           target: profileTarget.trim(),
+                          parentName: profileParentName.trim(),
+                          parentTitle: profileParentTitle || 'Hanım',
+                          parentPhone: profileParentPhone.trim(),
+                          studentPhone: profileStudentPhone.trim(),
                         });
                         setEditingProfile(false);
                       }}
-                      className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2"
+                      className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5"
                     >
-                      <div className="grid sm:grid-cols-3 gap-2">
+                      <div className="grid sm:grid-cols-2 gap-2">
                         <input
                           value={profileName}
                           onChange={(e) => setProfileName(e.target.value)}
-                          placeholder="Ad Soyad"
+                          placeholder="Öğrenci Ad Soyad"
                           className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
                         />
                         <input
                           value={profileGrade}
                           onChange={(e) => setProfileGrade(e.target.value)}
-                          placeholder="Sınıf"
+                          placeholder="Sınıf (Örn: 8. Sınıf)"
                           className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
                         />
                         <input
@@ -1125,7 +1190,52 @@ export default function TeacherStudentsView({
                           placeholder="Hedef"
                           className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
                         />
+                        <input
+                          type="tel"
+                          value={profileStudentPhone}
+                          onChange={(e) => setProfileStudentPhone(e.target.value)}
+                          placeholder="Öğrenci Telefonu (05XX...)"
+                          className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+                        />
                       </div>
+
+                      <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 p-2.5 space-y-2">
+                        <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                          Veli İletişim Bilgileri
+                        </div>
+                        <div className="grid sm:grid-cols-[1fr_auto] gap-2">
+                          <input
+                            value={profileParentName}
+                            onChange={(e) => setProfileParentName(e.target.value)}
+                            placeholder="Veli Adı Soyadı (Örn: Ayşe Yılmaz)"
+                            className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+                          />
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {['Hanım', 'Bey'].map((t) => (
+                              <button
+                                key={t}
+                                type="button"
+                                onClick={() => setProfileParentTitle(t)}
+                                className={`min-h-[44px] px-3 rounded-xl border text-xs font-bold transition ${
+                                  profileParentTitle === t
+                                    ? 'bg-indigo-600 border-indigo-600 text-white'
+                                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                                }`}
+                              >
+                                {t}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <input
+                          type="tel"
+                          value={profileParentPhone}
+                          onChange={(e) => setProfileParentPhone(e.target.value)}
+                          placeholder="Veli Telefonu (Örn: 05XX XXX XX XX)"
+                          className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+                        />
+                      </div>
+
                       <div className="flex gap-2">
                         <button
                           type="submit"

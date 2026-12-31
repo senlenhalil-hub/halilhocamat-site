@@ -18,6 +18,10 @@ import {
   extractStartTimeKey,
   getTurkishDayNameFromDate,
 } from '../../data/teacherWeeklyLessons';
+import {
+  buildTodayLessonReminderMessage,
+  getParentPhone,
+} from '../../lib/whatsappTemplates';
 
 function getTodayIso() {
   const d = new Date();
@@ -376,15 +380,19 @@ export default function TeacherTodayView({
                   </button>
                   <a
                     href={buildWhatsAppUrl(
-                      settings?.whatsappNumber,
-                      `Merhaba, ${ls.studentName} ile bugün saat ${ls.time} dersimizi hatırlatmak istedim.`
+                      getParentPhone(ls.student, settings?.whatsappNumber),
+                      buildTodayLessonReminderMessage(ls.student, ls.studentName, ls.time)
                     )}
                     target="_blank"
                     rel="noreferrer"
-                    className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
+                    className={`min-h-[44px] px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 ${
+                      ls.student?.parentPhone
+                        ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                    }`}
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
-                    <span>WhatsApp</span>
+                    <span>Veliye WhatsApp</span>
                   </a>
                   {ls.student && !ls.isWeekly && (
                     <button
@@ -544,9 +552,10 @@ export default function TeacherTodayView({
                       <button
                         type="button"
                         onClick={() => onApproveRequest(req)}
-                        className="min-h-[44px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                        className="min-h-[44px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
                       >
-                        Onayla & Saati Doldur
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Onayla & WhatsApp Gönder</span>
                       </button>
                       <a
                         href={buildWhatsAppUrl(

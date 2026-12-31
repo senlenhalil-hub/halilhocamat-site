@@ -7,6 +7,7 @@ import {
   Copy,
   HelpCircle,
   Loader2,
+  MessageSquare,
   Plus,
   Send,
   Sparkles,
@@ -20,6 +21,10 @@ import {
   loadCustomPublishers,
   saveCustomPublisher,
 } from '../../data/homeworkPublishers';
+import {
+  buildFinishLessonWhatsAppMessage,
+  getParentPhone,
+} from '../../lib/whatsappTemplates';
 
 const DRAFT_PREFIX = 'halilhocamat_finish_lesson_draft_v1_';
 
@@ -47,6 +52,8 @@ export default function FinishLessonModal({
   onSaveAndNotify,
   onQuickPlanNextTopic,
   onNotify,
+  buildWhatsAppUrl,
+  settings,
 }) {
   const [attendance, setAttendance] = useState('');
   const [understanding, setUnderstanding] = useState('');
@@ -647,6 +654,30 @@ export default function FinishLessonModal({
             >
               Vazgeç
             </button>
+            {buildWhatsAppUrl && (
+              <a
+                href={buildWhatsAppUrl(
+                  getParentPhone(student, settings?.whatsappNumber),
+                  buildFinishLessonWhatsAppMessage(student, {
+                    topicTitle: topicTitle.trim(),
+                    attendance,
+                    understanding,
+                    homeworkTitle: homeworkTitle.trim(),
+                    homeworkDue: /^\d{4}-\d{2}-\d{2}$/.test(homeworkDue)
+                      ? formatIsoDateTr(homeworkDue)
+                      : homeworkDue.trim(),
+                    parentComment: parentComment.trim(),
+                    eveningQuestion: eveningQuestion.trim(),
+                  })
+                )}
+                target="_blank"
+                rel="noreferrer"
+                className="min-h-[48px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-sm"
+              >
+                <MessageSquare className="w-4 h-4" />
+                <span>WhatsApp&apos;tan Veliye Gönder</span>
+              </a>
+            )}
             <button
               type="submit"
               disabled={saving}
