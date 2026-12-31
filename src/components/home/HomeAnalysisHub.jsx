@@ -526,34 +526,42 @@ export default function HomeAnalysisHub({
                       { id: 'hard', label: 'Zor (1.5)' },
                       { id: 'very_hard', label: 'Çok Zor (1.75)' },
                     ].map((d) => (
-                      <div key={d.id} className="space-y-1">
+                      <div key={d.id} className="space-y-1.5">
                         <div className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300">{d.label}</div>
-                        <input
-                          type="number"
-                          min={0}
-                          placeholder="Top."
-                          value={diffInputs[d.id].total}
-                          onChange={(e) =>
-                            setDiffInputs((p) => ({
-                              ...p,
-                              [d.id]: { ...p[d.id], total: Number(e.target.value) },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs"
-                        />
-                        <input
-                          type="number"
-                          min={0}
-                          placeholder="Doğru"
-                          value={diffInputs[d.id].correct}
-                          onChange={(e) =>
-                            setDiffInputs((p) => ({
-                              ...p,
-                              [d.id]: { ...p[d.id], correct: Number(e.target.value) },
-                            }))
-                          }
-                          className="w-full rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 px-2 py-1 text-xs"
-                        />
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
+                            Toplam Soru
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={diffInputs[d.id].total}
+                            onChange={(e) =>
+                              setDiffInputs((p) => ({
+                                ...p,
+                                [d.id]: { ...p[d.id], total: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 mb-0.5">
+                            Doğru Sayısı
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={diffInputs[d.id].correct}
+                            onChange={(e) =>
+                              setDiffInputs((p) => ({
+                                ...p,
+                                [d.id]: { ...p[d.id], correct: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 px-2 py-1 text-xs"
+                          />
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -644,7 +652,7 @@ export default function HomeAnalysisHub({
                     <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3 text-center">
                       <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">Net (3Y=1D)</div>
                       <div className="text-2xl font-black text-emerald-900 dark:text-white">{result.net3to1}</div>
-                      <div className="text-[10px] font-bold text-slate-500">{result.confidence.label}</div>
+                      <div className="text-[10px] font-bold text-slate-500">3 yanlış 1 doğruyu götürür</div>
                     </div>
                   </div>
 

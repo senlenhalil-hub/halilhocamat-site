@@ -68,6 +68,41 @@ const round2 = (n) => Math.round(n * 100) / 100;
 const clamp100 = (n) => Math.max(0, Math.min(100, n));
 
 /**
+ * Sınıf etiketlerini tek standartta birleştirir ("6" -> "6. Sınıf", "8. Sınıf (LGS)" korunur).
+ */
+export function normalizeGradeLabel(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^\d{1,2}$/.test(s)) return `${s}. Sınıf`;
+  const m = s.match(/^(\d{1,2})\s*\.?\s*s[ıi]n[ıi]f/i);
+  if (m) return `${m[1]}. Sınıf`;
+  return s;
+}
+
+/**
+ * Türkçe yüzde iyelik ekini doğru yazar (%50'si, %40'ı, %60'ı, %70'i, %80'i, %100'ü).
+ */
+export function formatPctWithSuffix(val) {
+  const n = Math.round(Number(val) || 0);
+  const last = n % 10;
+  const lastTwo = n % 100;
+  let suffix = 'i';
+  if (last === 0) {
+    if (lastTwo === 20 || lastTwo === 50) suffix = 'si';
+    else if (lastTwo === 40 || lastTwo === 60 || lastTwo === 90) suffix = 'ı';
+    else if (lastTwo === 10 || lastTwo === 30) suffix = 'u';
+    else if (lastTwo === 70 || lastTwo === 80) suffix = 'i';
+    else if (n === 100 || n === 0) suffix = 'ü';
+    else suffix = 'ı';
+  } else if (last === 1 || last === 5 || last === 8) suffix = 'i';
+  else if (last === 2 || last === 7) suffix = 'si';
+  else if (last === 3 || last === 4) suffix = 'ü';
+  else if (last === 6) suffix = 'sı';
+  else if (last === 9) suffix = 'u';
+  return `%${val}’${suffix}`;
+}
+
+/**
  * Tarih dizisini güvenli Date nesnesine çevirir (ISO veya GG.AA.YYYY).
  */
 export function parseSafeDate(raw) {
@@ -826,7 +861,7 @@ export function analyzeStudent(student, { rangeFilter = { preset: 'all' }, now =
       'low_homework_completion',
       'high',
       'Ödev tamamlama oranı düşük',
-      `${homeworks.length} ödevin yalnızca %${hwCompletionRate}’i tamamlandı.`
+      `${homeworks.length} ödevin yalnızca ${formatPctWithSuffix(hwCompletionRate)} tamamlandı.`
     );
   }
 
@@ -889,15 +924,57 @@ export function analyzeStudent(student, { rangeFilter = { preset: 'all' }, now =
     totalErrorCount,
   ].join('|');
 
-  const overallConfidence = evaluateConfidence(
-    difficultyMetrics.totalQuestions,
-    new Set(assessments.map((a) => a.date).filter(Boolean)).size
-  );
+  // Genel analiz güven düzeyi: soru verisi + sınav sayısı + ödev + ders kaydı birlikte değerlendirilir
+  const distinctExamDates = new Set(assessments.map((a) => a.date).filter(Boolean)).size;
+  let overallConfidence;
+  if (difficultyMetrics.totalQuestions > 0) {
+    overallConfidence = evaluateConfidence(difficultyMetrics.totalQuestions, distinctExamDates);
+  } else if (assessments.length > 0 || homeworks.length > 0 || lessonLogs.length > 0) {
+    const examScorePts = Math.min(50, assessments.length * 14);
+    const hwPts = Math.min(25, homeworks.length * 8);
+    const logPts = Math.min(25, lessonLogs.length * 8);
+    const pct = Math.min(100, examScorePts + hwPts + logPts);
+    if (assessments.length >= 3 || pct >= 70) {
+      overallConfidence = {
+        level: 'higher',
+        label: `Yüksek güven (%${pct})`,
+        warning: `${assessments.length} sınav, ${homeworks.length} ödev ve ${lessonLogs.length} ders kaydına dayalı güvenilir profil.`,
+        isLow: false,
+      };
+    } else if (assessments.length >= 1 || pct >= 40) {
+      overallConfidence = {
+        level: 'medium',
+        label: `Orta güven (%${pct})`,
+        warning: `${assessments.length} sınav, ${homeworks.length} ödev ve ${lessonLogs.length} ders kaydı mevcut; soru bazlı detay eklendikçe kesinlik artar.`,
+        isLow: false,
+      };
+    } else {
+      overallConfidence = {
+        level: 'low',
+        label: `Düşük güven (%${pct})`,
+        warning: 'Henüz sınav kaydı bulunmuyor; yalnızca ödev/ders kayıtları üzerinden ön değerlendirme yapıldı.',
+        isLow: true,
+      };
+    }
+  } else {
+    overallConfidence = evaluateConfidence(0, 0);
+  }
+
+  // Son işlenen gerçek konu (ders planı ve ödev önerisinde jenerik metin yerine kullanılır)
+  const latestRealTopic =
+    topicAnalyses.find((t) => t.topic !== 'Konu Belirtilmemiş')?.topic ||
+    sortedLogs[0]?.topicSummary ||
+    (student.topics || []).find((t) => t.title)?.title ||
+    '';
 
   return {
     studentCode: student.code,
     studentName: student.name,
-    grade: student.grade || '',
+    grade: normalizeGradeLabel(student.grade || ''),
+    parentName: student.parentName || '',
+    parentTitle: student.parentTitle || '',
+    parentPhone: student.parentPhone || '',
+    latestRealTopic,
     hbe,
     hbeLowConfidence,
     coverageRatio,
@@ -950,11 +1027,17 @@ export function analyzeCohort(students = [], options = {}) {
   const profiles = activeList.map((s) => analyzeStudent(s, options)).filter(Boolean);
 
   const withHbe = profiles.filter((p) => p.hbe !== null);
+  const withExams = profiles.filter((p) => p.assessments.length > 0);
   const avgHbe =
     withHbe.length > 0 ? round1(withHbe.reduce((a, p) => a + p.hbe, 0) / withHbe.length) : null;
 
   const risingCount = profiles.filter((p) => p.growth.trendSignal === 'rising').length;
-  const supportNeededCount = withHbe.filter((p) => p.hbe < 70).length;
+
+  // Destek gereken ve öncelikli takip edilen öğrenciler birebir aynı kritere bağlıdır
+  const needsSupportProfiles = profiles.filter(
+    (p) => (p.hbe !== null && p.hbe < 65) || p.growth.trendSignal === 'falling' || p.alerts.length > 0
+  );
+  const supportNeededCount = needsSupportProfiles.length;
 
   const withHw = profiles.filter((p) => p.homework.completionRate !== null);
   const avgHwCompletion =
@@ -998,20 +1081,19 @@ export function analyzeCohort(students = [], options = {}) {
   const severityRank = { critical: 0, high: 1, medium: 2, info: 3 };
   allAlerts.sort((a, b) => severityRank[a.severity] - severityRank[b.severity]);
 
-  // Öncelikli takip edilmesi gereken öğrenciler (en düşük HBE veya kritik uyarılı)
-  const priorityStudents = [...profiles]
-    .filter((p) => p.hbe !== null || p.alerts.length > 0)
+  // Öncelikli takip edilmesi gereken öğrenciler (Destek Gereken KPI ile %100 tutarlı)
+  const priorityStudents = [...needsSupportProfiles]
     .sort((a, b) => {
       const aCrit = a.alerts.some((al) => al.severity === 'critical') ? 1 : 0;
       const bCrit = b.alerts.some((al) => al.severity === 'critical') ? 1 : 0;
       if (bCrit !== aCrit) return bCrit - aCrit;
       return (a.hbe ?? 999) - (b.hbe ?? 999);
     })
-    .slice(0, 6);
+    .slice(0, 8);
 
   return {
     totalStudents: activeList.length,
-    measuredStudents: withHbe.length,
+    measuredStudents: withExams.length,
     avgHbe,
     risingCount,
     supportNeededCount,
@@ -1403,8 +1485,12 @@ export function buildPersonalizedStudyPlan(profile, student, options = {}) {
 /**
  * Öğrencinin gerçek eksiklerine göre dinamik 45 dakikalık ders planı.
  */
-export function buildAutoLessonPlan45Min(profile) {
-  const topTopic = profile?.topicAnalyses?.[0]?.topic || 'Öncelikli Konu';
+export function buildAutoLessonPlan45Min(profile, overrideTopic = '') {
+  const topTopic =
+    overrideTopic ||
+    profile?.topicAnalyses?.find((t) => t.topic !== 'Konu Belirtilmemiş')?.topic ||
+    profile?.latestRealTopic ||
+    (profile?.grade ? `${profile.grade} Matematik` : 'Hedef Konu');
   const hasCalcErr = profile?.errorAnalysis?.topErrorReason?.id === 'calculation_error';
   const hasHardGap = profile?.difficultyMetrics?.easyVsHardGap?.detected;
 
@@ -1438,9 +1524,13 @@ export function buildAutoLessonPlan45Min(profile) {
 /**
  * Öğrencinin eksik kazanımına göre otomatik ödev önerisi (öğretmen onayıyla ödev sistemine aktarılır).
  */
-export function buildAutoHomeworkSuggestion(profile) {
-  const top = profile?.topicAnalyses?.[0];
-  const topic = top?.topic || 'Genel Matematik Tekrarı';
+export function buildAutoHomeworkSuggestion(profile, overrideTopic = '') {
+  const top = profile?.topicAnalyses?.find((t) => t.topic !== 'Konu Belirtilmemiş');
+  const topic =
+    overrideTopic ||
+    top?.topic ||
+    profile?.latestRealTopic ||
+    (profile?.grade ? `${profile.grade} Matematik Pekiştirme` : 'Konu Pekiştirme');
   const weakOutcome = (top?.outcomes || []).find((o) => !o.isMissingOutcome && (o.successRate ?? 100) < 80);
   const outcomeCode = weakOutcome?.outcomeCode || '';
   const hbe = profile?.hbe;
@@ -1459,4 +1549,80 @@ export function buildAutoHomeworkSuggestion(profile) {
     title: `${topic}${outcomeCode ? ` (${outcomeCode})` : ''} — ${questionCount} Soru (${difficulty})`,
   };
 }
+
+/**
+ * Gemini API erişilemezse veya anahtar tanımlı değilse mevcut gerçek öğrenci
+ * metriklerinden yapılandırılmış, eksiksiz deterministik öğretmen/veli raporu üretir.
+ */
+export function buildDeterministicAcademicReport(profile, reportPeriod = 'monthly') {
+  if (!profile) return null;
+  const periodLabel = reportPeriod === 'weekly' ? 'haftalık' : 'aylık';
+  const lessonPlan45Min = buildAutoLessonPlan45Min(profile);
+  const hw = buildAutoHomeworkSuggestion(profile);
+
+  const strengths = [];
+  if (profile.examScore !== null && profile.examScore >= 75) {
+    strengths.push(`Son sınav ağırlıklı ortalaması %${profile.examScore} ile güçlü seyrediyor.`);
+  }
+  if (profile.homework.completionRate !== null && profile.homework.completionRate >= 75) {
+    strengths.push(`Ödev tamamlama oranı %${profile.homework.completionRate} ile düzenli çalışma alışkanlığını gösteriyor.`);
+  }
+  if (profile.attendanceScore !== null && profile.attendanceScore >= 85) {
+    strengths.push(`Ders katılım performansı (${profile.attendanceScore}/100) yüksek.`);
+  }
+  profile.strongTopics.slice(0, 3).forEach((t) => {
+    strengths.push(`${t.topic} konusunda %${t.successRate} başarı (${t.total} soru).`);
+  });
+  if (strengths.length === 0) {
+    strengths.push('Öğrencinin ders düzeni ve yeni ölçüm kayıtlarıyla güçlü yönleri netleştirilmektedir.');
+  }
+
+  const improvementAreas = [];
+  profile.weakTopics.slice(0, 3).forEach((t) => {
+    improvementAreas.push(`${t.topic} konusunda %${t.successRate} başarı — öncelikli tekrar önerilir.`);
+  });
+  if (profile.homework.completionRate !== null && profile.homework.completionRate < 65) {
+    improvementAreas.push(`Ödev tamamlama oranı (%${profile.homework.completionRate}) hedeflenen bandın altında.`);
+  }
+  if (profile.errorAnalysis.topErrorReason && profile.errorAnalysis.topErrorReason.id !== 'unknown') {
+    improvementAreas.push(`En sık görülen hata türü: ${profile.errorAnalysis.topErrorReason.label}.`);
+  }
+  if (profile.alerts.length > 0) {
+    improvementAreas.push(profile.alerts[0].title + ': ' + profile.alerts[0].evidence);
+  }
+  if (improvementAreas.length === 0) {
+    improvementAreas.push('Belirgin bir risk sinyali yok; yeni nesil soru çeşitliliği artırılarak pekiştirme sürdürülebilir.');
+  }
+
+  const teacherRecommendations = [
+    `Bir sonraki derste "${hw.topic}" konusuna odaklanıp kademeli soru çözümü uygulayın.`,
+    profile.growth.trendSignal === 'falling'
+      ? 'Son ölçümlerdeki düşüşü tersine çevirmek için ders başında 5 dakikalık kısa teşhis sorusu yapın.'
+      : 'Mevcut ivmeyi korumak için her ders sonunda 1 adet yeni nesil kontrol sorusu ekleyin.',
+    'Soru bazlı zorluk ve hata nedeni etiketleri girildikçe ZBP ve kazanım analizi daha da derinleşecektir.',
+  ];
+
+  const generalEvaluation =
+    profile.hbe !== null
+      ? `${profile.grade || 'Öğrenci'} için ${periodLabel} değerlendirmede Akademik Başarı Endeksi ${profile.hbe}/100 (${profile.successLevel.teacherLabel}) olarak hesaplandı. ${profile.assessments.length} sınav ve ${profile.homework.total} ödev kaydı üzerinden analiz edildi.${profile.growth.deltaPoints !== null ? ` Ölçümler arası değişim ${profile.growth.deltaPoints >= 0 ? '+' : ''}${profile.growth.deltaPoints} yüzde puan.` : ''}`
+      : `Henüz yeterli ölçüm verisi bulunmuyor; ilk sınav ve ödev kayıtları girildiğinde kapsamlı değerlendirme otomatik güncellenecektir.`;
+
+  const parentReport = `${profile.studentName} için ${periodLabel} matematik değerlendirmemizde ${profile.successLevel.parentLabel.toLowerCase()}. ${
+    profile.assessments.length > 0
+      ? `Son dönemde ${profile.assessments.length} ölçüm kaydı incelendi${profile.growth.deltaPoints !== null ? ` ve ${profile.growth.deltaPoints >= 0 ? '+' : ''}${profile.growth.deltaPoints} yüzde puanlık değişim gözlendi` : ''}. `
+      : ''
+  }Önümüzdeki süreçte "${hw.topic}" konusuna ağırlık vererek düzenli pratikle kalıcı ilerleme hedefliyoruz.`;
+
+  return {
+    generalEvaluation,
+    strengths,
+    improvementAreas,
+    teacherRecommendations,
+    lessonPlan45Min,
+    homeworkSuggestion: `${hw.title} (Teslim: ${hw.dueDate}, Hedef Başarı: %${hw.targetRate})`,
+    parentReport,
+    dataSufficiencyNote: `${profile.overallConfidence.label} — ${profile.overallConfidence.warning}`,
+  };
+}
+
 

@@ -12,8 +12,10 @@ import {
   FileCheck2,
   Filter,
   Loader2,
+  MessageCircle,
   PieChart,
   Plus,
+  Printer,
   RefreshCw,
   Search,
   Send,
@@ -33,18 +35,23 @@ import {
   analyzeCohort,
   analyzeStudent,
   buildAnonymizedAiPayload,
+  buildDeterministicAcademicReport,
+  normalizeGradeLabel,
 } from '../../lib/academicAnalysisEngine';
+import { formatParentSalutation, getParentPhone } from '../../lib/whatsappTemplates';
 import { getIstanbulTodayIso } from '../../lib/dateTr';
 import AcademicAssessmentModal from './AcademicAssessmentModal';
+import HomeAnalysisHub, { printHtmlReport } from '../home/HomeAnalysisHub';
 
 const TABS = [
-  { id: 'overview', label: 'Genel Bakış', icon: BarChart3 },
+  { id: 'overview', label: 'Genel', icon: BarChart3 },
   { id: 'students', label: 'Öğrenciler', icon: Users },
-  { id: 'topics', label: 'Konu ve Kazanımlar', icon: BookOpen },
-  { id: 'exams', label: 'Sınav Analizi', icon: FileCheck2 },
-  { id: 'errors', label: 'Hata Analizi', icon: PieChart },
-  { id: 'alerts', label: 'Akademik Uyarılar', icon: ShieldAlert },
-  { id: 'ai', label: 'Yapay Zekâ Raporları', icon: Sparkles },
+  { id: 'topics', label: 'Konular', icon: BookOpen },
+  { id: 'exams', label: 'Sınavlar', icon: FileCheck2 },
+  { id: 'errors', label: 'Hatalar', icon: PieChart },
+  { id: 'alerts', label: 'Uyarılar', icon: ShieldAlert },
+  { id: 'ai', label: 'AI Rapor', icon: Sparkles },
+  { id: 'quick', label: 'Hızlı Analiz', icon: Target },
 ];
 
 const RANGE_PRESETS = [
@@ -93,6 +100,13 @@ function severityBadge(sev) {
   return 'bg-slate-600 text-white';
 }
 
+function formatShortTrDate(raw) {
+  if (!raw) return '';
+  const d = new Date(String(raw).includes('T') ? raw : `${raw}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return String(raw).slice(0, 10);
+  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+}
+
 function MiniLineChart({ assessments = [] }) {
   if (!assessments || assessments.length === 0) {
     return (
@@ -101,28 +115,31 @@ function MiniLineChart({ assessments = [] }) {
       </div>
     );
   }
-  const w = 440;
-  const h = 160;
-  const padX = 32;
-  const padY = 20;
+  const w = Math.max(460, assessments.length * 86);
+  const h = 196;
+  const padX = 38;
+  const padTop = 22;
+  const padBottom = 42;
   const innerW = w - padX * 2;
-  const innerH = h - padY * 2;
+  const innerH = h - padTop - padBottom;
   const pts = assessments.map((a, idx) => {
     const x =
       assessments.length === 1
         ? w / 2
         : padX + (idx / (assessments.length - 1)) * innerW;
-    const y = padY + innerH - (Math.max(0, Math.min(100, a.scorePct)) / 100) * innerH;
-    return { x, y, label: a.title, pct: a.scorePct, date: a.date };
+    const y = padTop + innerH - (Math.max(0, Math.min(100, a.scorePct)) / 100) * innerH;
+    const shortTitle = String(a.title || `Ölçüm ${idx + 1}`).slice(0, 13);
+    const shortDate = formatShortTrDate(a.date);
+    return { x, y, label: a.title, shortTitle, shortDate, pct: a.scorePct, date: a.date };
   });
 
   const pathD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
 
   return (
     <div className="w-full overflow-x-auto">
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-44 min-w-[280px]">
+      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-52 min-w-[320px]">
         {[0, 25, 50, 75, 100].map((v) => {
-          const y = padY + innerH - (v / 100) * innerH;
+          const y = padTop + innerH - (v / 100) * innerH;
           return (
             <g key={v}>
               <line x1={padX} y1={y} x2={w - padX} y2={y} stroke="currentColor" className="text-slate-200 dark:text-slate-800" strokeDasharray="3 3" />
@@ -132,15 +149,25 @@ function MiniLineChart({ assessments = [] }) {
             </g>
           );
         })}
+        <line x1={padX} y1={padTop + innerH} x2={w - padX} y2={padTop + innerH} stroke="currentColor" className="text-slate-300 dark:text-slate-700" />
         {pts.length > 1 && (
           <path d={pathD} fill="none" stroke="#6366f1" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
         )}
         {pts.map((p, idx) => (
           <g key={idx}>
-            <circle cx={p.x} cy={p.y} r="5" fill="#4f46e5" stroke="#ffffff" strokeWidth="2" />
-            <text x={p.x} y={p.y - 9} textAnchor="middle" fontSize="9.5" className="fill-slate-800 dark:fill-slate-100 font-extrabold">
+            <title>{`${p.label}${p.date ? ` (${p.date})` : ''}: %${p.pct}`}</title>
+            <circle cx={p.x} cy={p.y} r="5.5" fill="#4f46e5" stroke="#ffffff" strokeWidth="2" className="cursor-pointer" />
+            <text x={p.x} y={p.y - 10} textAnchor="middle" fontSize="10" className="fill-slate-800 dark:fill-slate-100 font-extrabold">
               %{p.pct}
             </text>
+            <text x={p.x} y={padTop + innerH + 15} textAnchor="middle" fontSize="9" className="fill-slate-600 dark:fill-slate-300 font-bold">
+              {p.shortTitle}
+            </text>
+            {p.shortDate && (
+              <text x={p.x} y={padTop + innerH + 27} textAnchor="middle" fontSize="8.5" className="fill-slate-400 font-semibold">
+                {p.shortDate}
+              </text>
+            )}
           </g>
         ))}
       </svg>
@@ -217,6 +244,8 @@ export default function AcademicAnalysisCenter({
   adminSession,
   onUpdateStudent,
   onNotify,
+  buildWhatsAppUrl,
+  settings,
 }) {
   const [subTab, setSubTab] = useState('overview');
   const [rangePreset, setRangePreset] = useState('all');
@@ -260,15 +289,21 @@ export default function AcademicAnalysisCenter({
 
   const activeStudents = useMemo(() => (students || []).filter((s) => !s.archived), [students]);
 
-  const grades = useMemo(
-    () => Array.from(new Set(activeStudents.map((s) => s.grade).filter(Boolean))),
-    [activeStudents]
-  );
+  const grades = useMemo(() => {
+    const unique = Array.from(
+      new Set(activeStudents.map((s) => normalizeGradeLabel(s.grade)).filter(Boolean))
+    );
+    return unique.sort((a, b) => {
+      const na = parseInt(a, 10) || 99;
+      const nb = parseInt(b, 10) || 99;
+      return na - nb;
+    });
+  }, [activeStudents]);
 
   const filteredStudents = useMemo(() => {
     const q = search.trim().toLocaleLowerCase('tr-TR');
     return activeStudents.filter((s) => {
-      if (gradeFilter !== 'all' && s.grade !== gradeFilter) return false;
+      if (gradeFilter !== 'all' && normalizeGradeLabel(s.grade) !== gradeFilter) return false;
       if (q) {
         const hay = `${s.name} ${s.code} ${s.grade}`.toLocaleLowerCase('tr-TR');
         if (!hay.includes(q)) return false;
@@ -415,11 +450,13 @@ export default function AcademicAnalysisCenter({
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Yapay zekâ raporu üretilemedi.');
+      if (!res.ok || !data.ok || !data.report) {
+        throw new Error(data.error || 'Gemini yanıt vermedi');
       }
       const nextEntry = {
         report: data.report,
+        source: 'gemini',
+        model: data.model || 'gemini-2.5-flash',
         generatedAt: data.generatedAt || new Date().toISOString(),
         dataFingerprint: selectedProfile.dataFingerprint,
         reportPeriod,
@@ -429,12 +466,112 @@ export default function AcademicAnalysisCenter({
       setAiCache(nextCache);
       writeJsonStorage(AI_CACHE_KEY, nextCache);
       setEditedParentText(nextEntry.editedParentText);
-      onNotify?.('Yapay zekâ akademik raporu oluşturuldu ve önbelleğe alındı.');
-    } catch (err) {
-      setAiError(err?.message || 'Yapay zekâ raporu alınamadı; matematiksel analizleriniz çalışmaya devam ediyor.');
+      onNotify?.('Gemini yapay zekâ akademik raporu oluşturuldu ve önbelleğe alındı.');
+    } catch {
+      // Gemini kota/bağlantı hatasında deterministik motor ile eksiksiz rapor üret
+      const fallbackReport = buildDeterministicAcademicReport(selectedProfile, reportPeriod);
+      const nextEntry = {
+        report: fallbackReport,
+        source: 'deterministic',
+        generatedAt: new Date().toISOString(),
+        dataFingerprint: selectedProfile.dataFingerprint,
+        reportPeriod,
+        editedParentText: fallbackReport.parentReport || '',
+      };
+      const nextCache = { ...aiCache, [selectedProfile.studentCode]: nextEntry };
+      setAiCache(nextCache);
+      writeJsonStorage(AI_CACHE_KEY, nextCache);
+      setEditedParentText(nextEntry.editedParentText);
+      setAiError('');
+      onNotify?.('Deterministik analiz motoruyla rapor hazırlandı (Gemini geçici olarak yanıt vermedi).');
     } finally {
       setAiLoading(false);
     }
+  };
+
+  const openParentWhatsApp = (messageText) => {
+    if (!selectedStudent) return;
+    const phone = getParentPhone(selectedStudent);
+    const url = phone
+      ? `https://wa.me/${phone}?text=${encodeURIComponent(messageText)}`
+      : buildWhatsAppUrl
+        ? buildWhatsAppUrl(messageText)
+        : `https://wa.me/${settings?.whatsappNumber || '905538611684'}?text=${encodeURIComponent(messageText)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handlePrintStudentProfile = () => {
+    if (!selectedProfile) return;
+    const p = selectedProfile;
+    const compsHtml = p.hbeComponents
+      .map((c) => `<div class="card"><div class="k">${c.label} (%${Math.round(c.baseWeight * 100)})</div><div class="v">${c.value !== null ? c.value : '—'}</div></div>`)
+      .join('');
+    const topicsHtml = p.topicAnalyses
+      .slice(0, 6)
+      .map((t, i) => `<li><strong>${i + 1}. ${t.topic}</strong> — Başarı: %${t.successRate} (${t.total} soru) • Öncelik: ${t.priority.score !== null ? `${t.priority.score}/100` : '—'}</li>`)
+      .join('');
+    printHtmlReport(
+      `${p.studentName} — Akademik Profil Raporu`,
+      `<h1>${p.studentName} (${normalizeGradeLabel(p.grade) || p.grade}) — Akademik Profil</h1>
+       <div class="meta">Tarih: ${new Date().toLocaleDateString('tr-TR')} • Analiz Güven Düzeyi: ${p.overallConfidence.label}</div>
+       <div class="grid">
+         <div class="card"><div class="k">Akademik Başarı Endeksi (HBE)</div><div class="v">${p.hbe !== null ? `${p.hbe}/100` : 'Veri Yok'}</div></div>
+         <div class="card"><div class="k">Düzey</div><div class="v">${p.successLevel.teacherLabel}</div></div>
+         <div class="card"><div class="k">Gelişim Eğilimi</div><div class="v">${p.growth.deltaPoints !== null ? `${p.growth.deltaPoints >= 0 ? '+' : ''}${p.growth.deltaPoints} puan` : 'Bekleniyor'}</div></div>
+       </div>
+       <h2>HBE Bileşenleri</h2>
+       <div class="grid">${compsHtml}</div>
+       <h2>Öncelikli Çalışma Konuları</h2>
+       <ul>${topicsHtml || '<li>Henüz konu verisi girilmedi.</li>'}</ul>`
+    );
+  };
+
+  const handleSendProfileWhatsApp = () => {
+    if (!selectedStudent || !selectedProfile) return;
+    const p = selectedProfile;
+    const greeting = formatParentSalutation(selectedStudent);
+    const strongTxt = p.strongTopics.slice(0, 2).map((t) => `${t.topic} (%${t.successRate})`).join(', ') || 'Ölçüm birikiyor';
+    const weakTxt = p.weakTopics.slice(0, 2).map((t) => `${t.topic} (%${t.successRate})`).join(', ') || 'Acil eksik tespit edilmedi';
+    const msg = [
+      `${greeting},`,
+      `${p.studentName} için güncel matematik gelişim özeti:`,
+      `• Genel Durum: ${p.successLevel.parentLabel}${p.hbe !== null ? ` (HBE: ${p.hbe}/100)` : ''}`,
+      p.homework.completionRate !== null ? `• Ödev Tamamlama: %${p.homework.completionRate}` : null,
+      `• Güçlü Konular: ${strongTxt}`,
+      `• Desteklenecek Alanlar: ${weakTxt}`,
+      '',
+      'Saygılarımla, Halil Hoca Matematik',
+    ].filter(Boolean).join('\n');
+    openParentWhatsApp(msg);
+  };
+
+  const handlePrintAiReport = () => {
+    if (!selectedProfile || !cachedAi?.report) return;
+    const r = cachedAi.report;
+    const planHtml = (r.lessonPlan45Min || [])
+      .map((s) => `<li><strong>${s.minutes} dk • ${s.phase}:</strong> ${s.activity}</li>`)
+      .join('');
+    printHtmlReport(
+      `${selectedProfile.studentName} — Akademik Rapor`,
+      `<h1>${selectedProfile.studentName} (${normalizeGradeLabel(selectedProfile.grade) || selectedProfile.grade}) — ${reportPeriod === 'weekly' ? 'Haftalık' : 'Aylık'} Akademik Rapor</h1>
+       <div class="meta">Tarih: ${new Date(cachedAi.generatedAt).toLocaleString('tr-TR')} • Kaynak: ${cachedAi.source === 'deterministic' ? 'Deterministik Analiz Motoru' : 'Gemini AI'}</div>
+       <h2>Genel Değerlendirme</h2>
+       <p>${r.generalEvaluation}</p>
+       <h2>45 Dakikalık Ders Planı</h2>
+       <ul>${planHtml}</ul>
+       <h2>Veli Bilgilendirme Özeti</h2>
+       <p>${editedParentText || r.parentReport || ''}</p>
+       <h2>Ödev Önerisi</h2>
+       <p>${r.homeworkSuggestion || ''}</p>`
+    );
+  };
+
+  const handleSendAiWhatsApp = () => {
+    if (!selectedStudent || !cachedAi?.report) return;
+    const greeting = formatParentSalutation(selectedStudent);
+    const body = (editedParentText || cachedAi.report.parentReport || '').trim();
+    const msg = `${greeting},\n\n${selectedStudent.name} için ${reportPeriod === 'weekly' ? 'haftalık' : 'aylık'} matematik gelişim raporu:\n\n${body}\n\nSaygılarımla, Halil Hoca Matematik`;
+    openParentWhatsApp(msg);
   };
 
   const handleApproveReportForParent = async () => {
@@ -506,8 +643,8 @@ export default function AcademicAnalysisCenter({
           </button>
         </div>
 
-        {/* 7 Sekme Navigasyonu */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {/* 8 Sekme Navigasyonu (Masaüstünde taşmasız flex-wrap) */}
+        <div className="flex flex-wrap items-center gap-1.5">
           {TABS.map((t) => {
             const Icon = t.icon;
             const active = subTab === t.id;
@@ -516,7 +653,7 @@ export default function AcademicAnalysisCenter({
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
-                className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 transition ${
+                className={`min-h-[38px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 transition ${
                   active
                     ? 'bg-indigo-600 text-white shadow'
                     : 'bg-white/10 text-slate-200 hover:bg-white/20'
@@ -592,8 +729,8 @@ export default function AcademicAnalysisCenter({
         </div>
       </div>
 
-      {/* Öğrenci Seçici (Genel Bakış ve Uyarılar dışındaki sekmelerde) */}
-      {subTab !== 'overview' && subTab !== 'alerts' && (
+      {/* Öğrenci Seçici (Genel Bakış, Uyarılar ve Hızlı Analiz dışındaki sekmelerde) */}
+      {subTab !== 'overview' && subTab !== 'alerts' && subTab !== 'quick' && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
             <User className="w-4 h-4 text-indigo-600" />
@@ -608,7 +745,7 @@ export default function AcademicAnalysisCenter({
           >
             {filteredStudents.map((s) => (
               <option key={s.code} value={s.code}>
-                {s.name} ({s.grade || s.code})
+                {s.name} ({normalizeGradeLabel(s.grade) || s.code})
               </option>
             ))}
           </select>
@@ -626,7 +763,7 @@ export default function AcademicAnalysisCenter({
               { label: 'Toplam Öğrenci', val: cohort.totalStudents, sub: `${cohort.measuredStudents} ölçüm verili`, tab: 'students' },
               { label: 'Ortalama HBE', val: cohort.avgHbe !== null ? `${cohort.avgHbe}/100` : 'Veri yok', sub: 'Akademik Başarı Endeksi', tab: 'students' },
               { label: 'Gelişim Gösteren', val: cohort.risingCount, sub: 'Son 3 ölçümde artış', tab: 'students' },
-              { label: 'Destek Gereken', val: cohort.supportNeededCount, sub: 'HBE < 70 öğrenci', tab: 'alerts' },
+              { label: 'Destek Gereken', val: cohort.supportNeededCount, sub: 'Öncelikli takip listesi', tab: 'alerts' },
               { label: 'Ort. Ödev Tamamlama', val: cohort.avgHwCompletion !== null ? `%${cohort.avgHwCompletion}` : 'Veri yok', sub: 'Gerçek ödev kayıtları', tab: 'students' },
               { label: 'Ortalama Değişim', val: cohort.avgDeltaPoints !== null ? `${cohort.avgDeltaPoints >= 0 ? '+' : ''}${cohort.avgDeltaPoints} puan` : 'Veri yok', sub: 'Yüzde puan farkı', tab: 'exams' },
             ].map((kpi) => (
@@ -660,7 +797,7 @@ export default function AcademicAnalysisCenter({
               </div>
               {cohort.priorityStudents.length === 0 ? (
                 <div className="text-xs text-slate-500 py-4 text-center">
-                  Henüz yeterli ölçüm verisi bulunmuyor. Sınav veya ders kaydı girdikçe öncelik sırası oluşur.
+                  Henüz öncelikli destek gerektiren öğrenci tespit edilmedi.
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -673,7 +810,7 @@ export default function AcademicAnalysisCenter({
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                          {p.studentName} <span className="text-slate-400 font-semibold">({p.grade})</span>
+                          {p.studentName} <span className="text-slate-400 font-semibold">({normalizeGradeLabel(p.grade) || p.grade})</span>
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                           {p.alerts[0]?.title || p.successLevel.teacherLabel}
@@ -785,6 +922,33 @@ export default function AcademicAnalysisCenter({
       ===================================================================== */}
       {subTab === 'students' && selectedProfile && (
         <div className="space-y-4">
+          {/* Hızlı Dışa Aktarım Çubuğu */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5">
+            <div className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+              {selectedProfile.studentName}{' '}
+              <span className="text-slate-400 font-semibold">
+                ({normalizeGradeLabel(selectedProfile.grade) || selectedProfile.grade})
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePrintStudentProfile}
+                className="min-h-[36px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-extrabold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>PDF / Yazdır</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSendProfileWhatsApp}
+                className="min-h-[36px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>WhatsApp&apos;tan Veliye Gönder</span>
+              </button>
+            </div>
+          </div>
           {/* HBE + Seviye + Güven Düzeyi */}
           <div className="grid sm:grid-cols-3 gap-3">
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-1.5">
@@ -1097,10 +1261,16 @@ export default function AcademicAnalysisCenter({
                   Ham: {selectedProfile.difficultyMetrics.rawRate !== null ? `%${selectedProfile.difficultyMetrics.rawRate}` : 'Veri yok'}
                 </span>
                 <span className="rounded-lg bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 px-2.5 py-1">
-                  ZBP: {selectedProfile.difficultyMetrics.zbp !== null ? `%${selectedProfile.difficultyMetrics.zbp}` : 'Zorluk bilgisi eksik'}
+                  ZBP: {selectedProfile.difficultyMetrics.zbp !== null ? `%${selectedProfile.difficultyMetrics.zbp}` : 'Girilmedi'}
                 </span>
               </div>
             </div>
+
+            {selectedProfile.difficultyMetrics.zbp === null && (
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Detaylı zorluk dağılımı girilmedi — Sınav eklerken Kolay/Orta/Zor dağılımını girdiğinizde ZBP otomatik hesaplanır.
+              </div>
+            )}
 
             {selectedProfile.difficultyMetrics.easyVsHardGap.detected && (
               <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 px-3 py-2 text-xs font-bold text-amber-900 dark:text-amber-200">
@@ -1132,17 +1302,9 @@ export default function AcademicAnalysisCenter({
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
                 Sınav ve Ölçüm Geçmişi ({selectedProfile.assessments.length})
               </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingAssessment(null);
-                  setAssessmentModalOpen(true);
-                }}
-                className="min-h-[38px] px-3 rounded-xl bg-indigo-600 text-white text-xs font-bold inline-flex items-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Sınav Ekle</span>
-              </button>
+              <span className="text-[11px] font-semibold text-slate-400">
+                Yeni sınav için üstteki yeşil butonu kullanın
+              </span>
             </div>
             {selectedProfile.assessments.length === 0 ? (
               <div className="text-xs text-slate-500 py-4 text-center">
@@ -1150,44 +1312,57 @@ export default function AcademicAnalysisCenter({
               </div>
             ) : (
               <div className="space-y-2">
-                {[...selectedProfile.assessments].reverse().map((a) => (
-                  <div key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-extrabold text-slate-900 dark:text-white">
-                        {a.title} <span className="text-slate-400 font-semibold">• {a.date || 'Tarihsiz'}</span>
+                {[...selectedProfile.assessments].reverse().map((a) => {
+                  const isLegacySummary =
+                    a.source === 'legacy_score' ||
+                    (Number(a.correct || 0) === 0 && Number(a.wrong || 0) === 0 && Number(a.blank || 0) === 0);
+                  return (
+                    <div key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                          {a.title} <span className="text-slate-400 font-semibold">• {a.date || 'Tarihsiz'}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {isLegacySummary ? (
+                            <span>
+                              Özet yüzde kaydı (<strong>%{a.scorePct}</strong>)
+                            </span>
+                          ) : (
+                            <span>
+                              Başarı: <strong>%{a.scorePct}</strong>
+                              {a.questionCount > 0 ? ` • ${a.questionCount} soru (D:${a.correct} Y:${a.wrong} B:${a.blank})` : ''}
+                            </span>
+                          )}
+                          {a.topic ? ` • ${a.topic}` : ''}
+                          {a.outcomeCode ? ` (${a.outcomeCode})` : ''}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Başarı: <strong>%{a.scorePct}</strong>
-                        {a.questionCount > 0 ? ` • ${a.questionCount} soru (D:${a.correct} Y:${a.wrong} B:${a.blank})` : ''}
-                        {a.topic ? ` • ${a.topic}` : ''}
-                        {a.outcomeCode ? ` (${a.outcomeCode})` : ''}
-                      </div>
+                      {a.source === 'assessment' && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingAssessment({ studentCode: selectedStudent.code, assessment: a });
+                              setAssessmentModalOpen(true);
+                            }}
+                            className="min-h-[36px] px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Düzenle</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteAssessment(selectedStudent.code, a.id)}
+                            className="min-h-[36px] px-2.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                            aria-label="Sınavı sil"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
                     </div>
-                    {a.source === 'assessment' && (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingAssessment({ studentCode: selectedStudent.code, assessment: a });
-                            setAssessmentModalOpen(true);
-                          }}
-                          className="min-h-[36px] px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Düzenle</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteAssessment(selectedStudent.code, a.id)}
-                          className="min-h-[36px] px-2.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                          aria-label="Sınavı sil"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1378,6 +1553,15 @@ export default function AcademicAnalysisCenter({
                   </span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                      cachedAi.source === 'deterministic'
+                        ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200'
+                        : 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-200'
+                    }`}
+                  >
+                    {cachedAi.source === 'deterministic' ? 'Deterministik Analiz Motoru' : 'Gemini AI'}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
                       isAiStale
                         ? 'bg-amber-100 text-amber-800'
                         : 'bg-emerald-100 text-emerald-800'
@@ -1407,6 +1591,26 @@ export default function AcademicAnalysisCenter({
                 {aiLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
                 <span>{cachedAi ? 'Raporu Güncelle' : 'Yapay Zekâ Raporu Oluştur'}</span>
               </button>
+              {cachedAi?.report && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handlePrintAiReport}
+                    className="min-h-[42px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-extrabold inline-flex items-center gap-1.5"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>PDF / Yazdır</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSendAiWhatsApp}
+                    className="min-h-[42px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>WhatsApp</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
@@ -1486,6 +1690,21 @@ export default function AcademicAnalysisCenter({
             </div>
           )}
         </div>
+      )}
+
+      {/* =====================================================================
+          SEKME 8: HIZLI ANALİZ, KARŞILAŞTIRMA & 45 DK DERS PLANI (YALNIZCA ÖĞRETMEN)
+      ===================================================================== */}
+      {subTab === 'quick' && (
+        <HomeAnalysisHub
+          students={students}
+          adminAuthenticated={true}
+          adminSession={adminSession}
+          onUpdateStudent={onUpdateStudent}
+          buildWhatsAppUrl={buildWhatsAppUrl}
+          settings={settings}
+          notify={onNotify}
+        />
       )}
 
       {/* Sınav Kayıt Modalı */}

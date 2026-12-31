@@ -87,7 +87,7 @@ import ThemeSwitcher, { applyAppTheme, readStoredTheme } from './components/Them
 import DailyMathChallenge from './components/DailyMathChallenge';
 import FormulaSheetModal from './components/portal/FormulaSheetModal';
 import FormulaBoxSection from './components/formula-box/FormulaBoxSection';
-import HomeAnalysisHub from './components/home/HomeAnalysisHub';
+import PublicMathCheckup from './components/home/PublicMathCheckup';
 import { saveAdminStateViaApi } from './lib/teacherApi';
 import ParentPortal from './components/portal/ParentPortal';
 import StudentPortal from './components/portal/StudentPortal';
@@ -890,7 +890,7 @@ export default function App() {
   // Teacher Admin Panel + Server-Verified Admin Session
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [adminSession, setAdminSession] = useState(() => getSavedAdminSession());
-  const [adminAuthenticated, setAdminAuthenticated] = useState(() => Boolean(getSavedAdminSession()));
+  const [adminAuthenticated, setAdminAuthenticated] = useState(() => Boolean(getSavedAdminSession()?.token));
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
   const [adminServerError, setAdminServerError] = useState('');
@@ -3707,25 +3707,11 @@ export default function App() {
             </div>
           )}
 
-          {/* SEKME 4: ANASAYFA HIZLI ANALİZ MERKEZİ & KİŞİYE ÖZEL ANALİZ SİHİRBAZI */}
-          {homeTab === 'analiz' && (
-            <HomeAnalysisHub
-              students={students}
-              adminAuthenticated={adminAuthenticated}
-              adminSession={adminSession}
-              onOpenAdminLogin={() => setShowAdminModal(true)}
-              onOpenAcademicCenter={() => setShowAdminModal(true)}
-              onUpdateStudent={async (studentCode, updater) => {
-                if (!adminSession?.token) return;
-                const nextStudents = (students || []).map((s) =>
-                  s.code === studentCode ? updater(s) : s
-                );
-                setStudents(nextStudents);
-                await saveAdminStateViaApi(adminSession.token, 'students', nextStudents);
-              }}
+          {/* SEKME 4: HALİL HOCA MATEMATİK CHECK-UP & DERS SAATİ HESAPLAYICI (HERKESE AÇIK) */}
+          {homeTab === 'analiz' && !showAdminModal && (
+            <PublicMathCheckup
               buildWhatsAppUrl={buildWhatsAppUrl}
-              settings={settings}
-              notify={notify}
+              whatsappNumber={settings?.whatsappNumber || '905538611684'}
             />
           )}
 
@@ -4451,7 +4437,7 @@ export default function App() {
       <TeacherPanel
         open={showAdminModal}
         onClose={() => setShowAdminModal(false)}
-        adminAuthenticated={adminAuthenticated}
+        adminAuthenticated={Boolean(adminAuthenticated && adminSession?.token)}
         adminSession={adminSession}
         setAdminSession={setAdminSession}
         adminServerError={adminServerError}

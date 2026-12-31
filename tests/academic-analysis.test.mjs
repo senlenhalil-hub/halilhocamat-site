@@ -8,15 +8,22 @@ import {
   buildAnonymizedAiPayload,
   buildAutoHomeworkSuggestion,
   buildAutoLessonPlan45Min,
+  buildDeterministicAcademicReport,
   buildPersonalizedStudyPlan,
   compareTwoResults,
   computeDifficultyMetrics,
   computeStudyPriority,
   evaluateConfidence,
+  formatPctWithSuffix,
   getSuccessLevel,
+  normalizeGradeLabel,
   runDataReadinessCheck,
   runQuickAnalysis,
 } from '../src/lib/academicAnalysisEngine.js';
+import {
+  CHECKUP_GRADES,
+  buildMathCheckupReport,
+} from '../src/lib/mathCheckupEngine.js';
 
 test('Halilhocamat Akıllı Akademik Analiz Motoru — Tüm Matematiksel Formüller & Kenar Senaryolar', () => {
   // 1) Hiç verisi olmayan öğrenci: sahte puan üretmemeli
@@ -231,4 +238,59 @@ test('Halilhocamat Akıllı Akademik Analiz Motoru — Tüm Matematiksel Formül
 
   const hwSug = buildAutoHomeworkSuggestion(fallingRes);
   assert.ok(hwSug.title && hwSug.questionCount >= 15 && hwSug.dueDate);
+
+  // 15) Sınıf normalizasyonu, Türkçe yüzde eki, deterministik rapor ve kohort tutarlılığı
+  assert.equal(normalizeGradeLabel('6'), '6. Sınıf');
+  assert.equal(normalizeGradeLabel('6. Sınıf'), '6. Sınıf');
+  assert.equal(normalizeGradeLabel('8. Sınıf (LGS Hazırlık)'), '8. Sınıf');
+  assert.equal(formatPctWithSuffix(50), '%50’si');
+  assert.equal(formatPctWithSuffix(70), '%70’i');
+  assert.equal(formatPctWithSuffix(60), '%60’ı');
+
+  assert.equal(
+    cohort.supportNeededCount,
+    cohort.priorityStudents.length,
+    'Destek Gereken KPI sayısı ile Öncelikli Takip listesi tutarlı olmalı'
+  );
+
+  const detReport = buildDeterministicAcademicReport(fallingRes, 'monthly');
+  assert.ok(detReport.generalEvaluation.length > 20);
+  assert.equal(detReport.lessonPlan45Min.reduce((a, s) => a + s.minutes, 0), 45);
+  assert.ok(detReport.parentReport.length > 20);
 });
+
+test('Herkese Açık Matematik Check-Up & Ders Saati Hesaplayıcı (3–12. Sınıflar)', () => {
+  assert.equal(CHECKUP_GRADES.length, 10, '3. sınıftan 12. sınıfa 10 sınıf seviyesi olmalı');
+
+  const baseInput = {
+    studentName: 'Deniz',
+    gradeId: 8,
+    goalId: 'lgs_net',
+    durationId: '3m',
+    currentScore: 10,
+    targetScore: 17,
+    unknownScore: false,
+    profileId: 'mid_newgen',
+    capacityId: 'balanced',
+    selectedTopics: ['Üslü İfadeler', 'Kareköklü İfadeler', 'Veri Analizi'],
+    errorDnaIds: ['newgen_block', 'time_pressure'],
+  };
+
+  const r1 = buildMathCheckupReport({ ...baseInput, tempoWeeklyHours: 1 });
+  const r2 = buildMathCheckupReport({ ...baseInput, tempoWeeklyHours: 2 });
+  const r3 = buildMathCheckupReport({ ...baseInput, tempoWeeklyHours: 3 });
+
+  assert.ok(r1.totalHours >= 8 && r1.totalHours <= 60);
+  assert.ok(r1.totalWeeks > r2.totalWeeks, 'Haftalık 2 saat, 1 saate göre daha kısa sürede bitmeli');
+  assert.ok(r2.totalWeeks >= r3.totalWeeks, 'Haftalık 3 saat, 2 saate göre daha kısa/eşit sürede bitmeli');
+  assert.equal(r2.phases.length, 3, '3 fazlı yol haritası üretilmeli');
+  assert.equal(r2.weeklyRhythm.length, 7, '7 günlük haftalık ritim üretilmeli');
+  assert.ok(r2.whatsappMessage.includes('Deniz') && r2.whatsappMessage.includes('Haftada 2 saat'));
+
+  // Yasaklı iç jargon kontrolü
+  const serialized = JSON.stringify(r2);
+  for (const forbidden of ['HBE', 'ZBP', 'Kazanım Kodu', 'Veri Hazırlık Oranı', 'Öğretmen Onaylı Ödev']) {
+    assert.ok(!serialized.includes(forbidden), `Check-Up çıktısında iç jargon bulunmamalı: ${forbidden}`);
+  }
+});
+

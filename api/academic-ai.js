@@ -120,7 +120,10 @@ export default async function handler(req, res) {
 
   try {
     const ai = new GoogleGenAI({ apiKey });
-    const model = process.env.GEMINI_ACADEMIC_MODEL?.trim() || 'gemini-2.5-flash';
+    const candidateModels = [
+      process.env.GEMINI_ACADEMIC_MODEL?.trim() || 'gemini-2.5-flash',
+      'gemini-2.0-flash',
+    ];
 
     const prompt = [
       `Rapor dönemi: ${reportPeriod === 'weekly' ? 'Haftalık' : 'Aylık'}`,
@@ -129,16 +132,29 @@ export default async function handler(req, res) {
       JSON.stringify(summary, null, 2),
     ].join('\n\n');
 
-    const response = await ai.models.generateContent({
-      model,
-      contents: prompt,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        responseMimeType: 'application/json',
-        responseSchema: RESPONSE_SCHEMA,
-        temperature: 0.35,
-      },
-    });
+    let response = null;
+    let usedModel = candidateModels[0];
+    let lastErr = null;
+    for (const modelName of candidateModels) {
+      try {
+        response = await ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            systemInstruction: SYSTEM_INSTRUCTION,
+            responseMimeType: 'application/json',
+            responseSchema: RESPONSE_SCHEMA,
+            temperature: 0.35,
+          },
+        });
+        usedModel = modelName;
+        break;
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+
+    if (!response) throw lastErr || new Error('Gemini yanıt vermedi.');
 
     const rawText = typeof response?.text === 'string' ? response.text : '';
     const parsed = JSON.parse(rawText);
@@ -147,7 +163,8 @@ export default async function handler(req, res) {
       ok: true,
       report: parsed,
       generatedAt: new Date().toISOString(),
-      model,
+      model: usedModel,
+      source: 'gemini',
     });
   } catch (err) {
     console.error('[api/academic-ai] Hata:', err);
@@ -155,7 +172,7 @@ export default async function handler(req, res) {
       ok: false,
       code: 'GEMINI_ERROR',
       error:
-        'Yapay zekâ raporu şu an üretilemedi; deterministik matematiksel analizleriniz kesintisiz çalışmaya devam etmektedir.',
+        'Gemini API geçici olarak yanıt vermedi; deterministik akademik rapor oluşturuldu.',
     });
   }
 }

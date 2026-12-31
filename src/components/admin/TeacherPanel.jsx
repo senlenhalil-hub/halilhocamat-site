@@ -1382,6 +1382,8 @@ export default function TeacherPanel({
                     adminSession={adminSession}
                     onUpdateStudent={updateStudent}
                     onNotify={notify}
+                    buildWhatsAppUrl={buildWhatsAppUrl}
+                    settings={settings}
                   />
                 )}
               </div>
