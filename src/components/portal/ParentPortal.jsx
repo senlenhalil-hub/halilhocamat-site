@@ -12,6 +12,7 @@ import LessonPackageTracker, { parseLessonDateObj } from '../LessonPackageTracke
 import CurriculumProgressMap from '../CurriculumProgressMap';
 import LevelProgressCard from '../gamification/LevelProgressCard';
 import NotificationSettingsAndInbox from '../pwa/NotificationSettingsAndInbox';
+import { analyzeStudent } from '../../lib/academicAnalysisEngine';
 
 function statusBadge(level) {
   const raw = String(level || '').trim();
@@ -442,9 +443,88 @@ export default function ParentPortal({
         </div>
       )}
 
-      {/* SEKME 3: GELİŞİM (Tek Grafik + Güçlü/Geliştirilecek Konular + Seviye Özeti) */}
-      {currentTab === 'progress' && (
+      {/* SEKME 3: GELİŞİM (Tek Grafik + Güçlü/Geliştirilecek Konular + Seviye Özeti + Onaylı Rapor) */}
+      {currentTab === 'progress' && (() => {
+        const parentProfile = activeStudent ? analyzeStudent(activeStudent) : null;
+        const approvedReports = Array.isArray(activeStudent?.approvedParentReports)
+          ? activeStudent.approvedParentReports
+          : [];
+        return (
         <div className="space-y-4">
+          {/* Öğretmen Onaylı Gelişim Raporu (Yalnızca onaylanmış raporlar veliye gösterilir) */}
+          {approvedReports.length > 0 && (
+            <div className="rounded-3xl bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-950/40 dark:to-slate-900 border border-emerald-200 dark:border-emerald-800 p-5 shadow-sm space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 text-sm font-black text-emerald-900 dark:text-emerald-200">
+                  <Sparkles className="w-4 h-4 text-emerald-600" />
+                  <span>
+                    Öğretmen Onaylı {approvedReports[0].period === 'weekly' ? 'Haftalık' : 'Aylık'} Gelişim Raporu
+                  </span>
+                </div>
+                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                  {new Date(approvedReports[0].approvedAt).toLocaleDateString('tr-TR')}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
+                {approvedReports[0].summary}
+              </p>
+            </div>
+          )}
+
+          {/* Yapıcı Genel Akademik Durum Özeti (Kırıcı etiket yok) */}
+          {parentProfile && parentProfile.hasAnyData && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-5 shadow-sm space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Genel Akademik Durum Özeti
+                </div>
+                {parentProfile.growth.deltaPoints !== null && (
+                  <span className="rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 px-2.5 py-0.5 text-xs font-extrabold">
+                    Değişim: {parentProfile.growth.deltaPoints >= 0 ? '+' : ''}
+                    {parentProfile.growth.deltaPoints} yüzde puan
+                  </span>
+                )}
+              </div>
+              <p className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200">
+                {parentProfile.successLevel.parentLabel}
+              </p>
+              <div className="grid sm:grid-cols-2 gap-2.5 pt-1">
+                <div className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900 p-3">
+                  <div className="text-[11px] font-extrabold text-emerald-800 dark:text-emerald-300 mb-1">
+                    Güçlü Olduğu Konular
+                  </div>
+                  {parentProfile.strongTopics.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {parentProfile.strongTopics.slice(0, 4).map((t) => (
+                        <span key={t.topic} className="rounded-lg bg-white dark:bg-slate-900 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                          {t.topic} (%{t.successRate})
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-slate-500">Konu bazlı ölçüm verisi arttıkça burada listelenecek.</div>
+                  )}
+                </div>
+                <div className="rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900 p-3">
+                  <div className="text-[11px] font-extrabold text-amber-900 dark:text-amber-300 mb-1">
+                    Desteklenmesi Önerilen Konular
+                  </div>
+                  {parentProfile.weakTopics.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {parentProfile.weakTopics.slice(0, 4).map((t) => (
+                        <span key={t.topic} className="rounded-lg bg-white dark:bg-slate-900 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                          {t.topic}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-slate-500">Şu an öncelikli destek gerektiren konu tespit edilmedi.</div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {portalSession?.token && activeStudent && (
             <LevelProgressCard
               token={portalSession.token}
@@ -592,7 +672,8 @@ export default function ParentPortal({
 
           <CurriculumProgressMap mode="portal" student={activeStudent} />
         </div>
-      )}
+        );
+      })()}
 
       {/* SEKME 4: İLETİŞİM */}
       {currentTab === 'profile' && (

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
   Bell,
   Calendar,
   Check,
@@ -24,6 +25,7 @@ import TeacherTodayView from './TeacherTodayView';
 import TeacherStudentsView from './TeacherStudentsView';
 import TeacherCalendarView from './TeacherCalendarView';
 import TeacherMoreView from './TeacherMoreView';
+import AcademicAnalysisCenter from './AcademicAnalysisCenter';
 import FinishLessonModal from './FinishLessonModal';
 import TeacherTemplatesModal from './TeacherTemplatesModal';
 import {
@@ -47,6 +49,7 @@ import { buildLessonRequestApprovalMessage } from '../../lib/whatsappTemplates';
 const NAV_TABS = [
   { id: 'bugun', label: 'Bugün', icon: Home },
   { id: 'ogrenciler', label: 'Öğrenciler', icon: Users },
+  { id: 'analiz', label: 'Analiz', icon: BarChart3 },
   { id: 'takvim', label: 'Takvim', icon: Calendar },
   { id: 'studio', label: 'Soru Stüdyosu', icon: Sparkles },
   { id: 'finans', label: 'Finans', icon: CreditCard },
@@ -1373,6 +1376,14 @@ export default function TeacherPanel({
                     onNotify={notify}
                   />
                 )}
+                {activeTab === 'analiz' && (
+                  <AcademicAnalysisCenter
+                    students={students}
+                    adminSession={adminSession}
+                    onUpdateStudent={updateStudent}
+                    onNotify={notify}
+                  />
+                )}
               </div>
             </main>
 
@@ -1393,7 +1404,7 @@ export default function TeacherPanel({
 
             {/* MOBİL ALT MENÜ */}
             <nav className="lg:hidden shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur pwa-safe-bottom">
-              <div className="grid grid-cols-4 px-2 py-1.5 gap-1">
+              <div className="flex items-center justify-between overflow-x-auto px-2 py-1.5 gap-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {NAV_TABS.map((t) => {
                   const Icon = t.icon;
                   const active = activeTab === t.id;
@@ -1403,16 +1414,16 @@ export default function TeacherPanel({
                       key={t.id}
                       type="button"
                       onClick={() => goTab(t.id)}
-                      className={`relative min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition ${
+                      className={`relative min-h-[48px] min-w-[66px] flex-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-bold transition shrink-0 px-1.5 ${
                         active
                           ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
                           : 'text-slate-500 dark:text-slate-400'
                       }`}
                     >
                       <Icon className="w-5 h-5" />
-                      <span>{t.label}</span>
+                      <span className="truncate">{t.label}</span>
                       {showBadge && (
-                        <span className="absolute top-1 right-3 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-extrabold flex items-center justify-center">
+                        <span className="absolute top-1 right-2 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-extrabold flex items-center justify-center">
                           {pendingBadgeCount}
                         </span>
                       )}
