@@ -87,6 +87,8 @@ import ThemeSwitcher, { applyAppTheme, readStoredTheme } from './components/Them
 import DailyMathChallenge from './components/DailyMathChallenge';
 import FormulaSheetModal from './components/portal/FormulaSheetModal';
 import FormulaBoxSection from './components/formula-box/FormulaBoxSection';
+import HomeAnalysisHub from './components/home/HomeAnalysisHub';
+import { saveAdminStateViaApi } from './lib/teacherApi';
 import ParentPortal from './components/portal/ParentPortal';
 import StudentPortal from './components/portal/StudentPortal';
 import DiagnosticTestModal from './components/portal/DiagnosticTestModal';
@@ -3705,233 +3707,26 @@ export default function App() {
             </div>
           )}
 
-          {/* SEKME 4: ANALİZ SİHİRBAZI */}
+          {/* SEKME 4: ANASAYFA HIZLI ANALİZ MERKEZİ & KİŞİYE ÖZEL ANALİZ SİHİRBAZI */}
           {homeTab === 'analiz' && (
-            <>
-      <section id="sihirbaz" className="max-w-6xl mx-auto px-4 py-16">
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-10 shadow-sm">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 text-amber-700 px-3 py-1 text-xs font-bold mb-2">
-                <Compass className="w-3.5 h-3.5" />
-                Kişiye Özel Analiz Sihirbazı
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-                Çocuğunuz İçin Hangi Program Uygun?
-              </h2>
-              <p className="text-sm text-slate-600 mt-1">
-                4 kısa soruyu seçin; sınıf ve seviyeye özel haftalık konu/soru dağılımı ile 4 haftalık çalışma yol haritası anında oluşsun.
-              </p>
-            </div>
-            <button
-              onClick={() => {
-                setWizardStep(0);
-                setWizardAnswers({ grade: '', goal: '', level: '', mode: '' });
-              }}
-              className="text-xs font-bold text-slate-500 hover:text-slate-900 inline-flex items-center gap-1 self-start"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Sıfırla
-            </button>
-          </div>
-
-          <div className="grid grid-cols-4 gap-2 mb-8">
-            {['1. Sınıf', '2. Hedef', '3. Seviye', '4. Ders Şekli'].map((label, idx) => (
-              <button
-                key={label}
-                onClick={() => setWizardStep(idx)}
-                className={`rounded-xl px-3 py-2 text-xs font-bold text-center transition ${
-                  wizardStep === idx
-                    ? 'bg-slate-900 text-white'
-                    : idx < wizardStep || Object.values(wizardAnswers)[idx]
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : 'bg-slate-100 text-slate-500'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {!wizardComplete || wizardStep < 4 ? (
-            <div className="space-y-4">
-              {wizardStep === 0 && (
-                <div>
-                  <h3 className="font-bold text-slate-900 mb-3">1. Öğrencimiz kaçıncı sınıfta?</h3>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                    {WIZARD_OPTIONS.grade.map((opt) => (
-                      <button
-                        key={opt}
-                        onClick={() => {
-                          setWizardAnswers((p) => ({ ...p, grade: opt }));
-                          setWizardStep(1);
-                        }}
-                        className={`rounded-2xl border p-4 text-sm font-bold transition ${
-                          wizardAnswers.grade === opt
-                            ? 'border-blue-600 bg-blue-50 text-blue-800'
-                            : 'border-slate-200 hover:border-blue-400 hover:bg-slate-50'
-                        }`}
-                      >
-                        {opt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {wizardStep === 1 && (() => {
-                const g = String(wizardAnswers.grade || '');
-                const adaptedGoals = WIZARD_OPTIONS.goal.map((opt) => {
-                  if (!opt.includes('LGS / YKS')) return opt;
-                  if (g.includes('8.')) return 'LGS Yeni Nesil Hazırlık';
-                  if (g.includes('11.') || g.includes('12.')) return 'YKS (TYT - AYT) Yeni Nesil Hazırlık';
-                  return 'Sınavlara & Yeni Nesil Sorulara Hazırlık';
-                });
-                return (
-                <div>
-                  <h3 className="font-bold text-slate-900 mb-3">2. Öncelikli hedefimiz nedir?</h3>
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    {adaptedGoals.map((opt) => (
-                      <button
-                        key={opt}
-                        onClick={() => {
-                          setWizardAnswers((p) => ({ ...p, goal: opt }));
-                          setWizardStep(2);
-                        }}
-                        className={`rounded-2xl border p-4 text-left text-sm font-bold active:scale-[0.98] transition ${
-                          wizardAnswers.goal === opt
-                            ? 'border-blue-600 bg-blue-50 text-blue-800'
-                            : 'border-slate-200 hover:border-blue-400 hover:bg-slate-50'
-                        }`}
-                      >
-                        {opt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+            <HomeAnalysisHub
+              students={students}
+              adminAuthenticated={adminAuthenticated}
+              adminSession={adminSession}
+              onOpenAdminLogin={() => setShowAdminModal(true)}
+              onOpenAcademicCenter={() => setShowAdminModal(true)}
+              onUpdateStudent={async (studentCode, updater) => {
+                if (!adminSession?.token) return;
+                const nextStudents = (students || []).map((s) =>
+                  s.code === studentCode ? updater(s) : s
                 );
-              })()}
-
-              {wizardStep === 2 && (
-                <div>
-                  <h3 className="font-bold text-slate-900 mb-3">3. Mevcut matematik seviyesini nasıl tanımlarsınız?</h3>
-                  <div className="grid sm:grid-cols-3 gap-3">
-                    {WIZARD_OPTIONS.level.map((opt) => (
-                      <button
-                        key={opt}
-                        onClick={() => {
-                          setWizardAnswers((p) => ({ ...p, level: opt }));
-                          setWizardStep(3);
-                        }}
-                        className={`rounded-2xl border p-4 text-left text-sm font-bold transition ${
-                          wizardAnswers.level === opt
-                            ? 'border-blue-600 bg-blue-50 text-blue-800'
-                            : 'border-slate-200 hover:border-blue-400 hover:bg-slate-50'
-                        }`}
-                      >
-                        {opt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {wizardStep === 3 && (
-                <div>
-                  <h3 className="font-bold text-slate-900 mb-3">4. Ders tercihiniz hangisi?</h3>
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    {WIZARD_OPTIONS.mode.map((opt) => (
-                      <button
-                        key={opt}
-                        onClick={() => {
-                          setWizardAnswers((p) => ({ ...p, mode: opt }));
-                          setWizardStep(4);
-                        }}
-                        className={`rounded-2xl border p-4 text-left text-sm font-bold transition ${
-                          wizardAnswers.mode === opt
-                            ? 'border-blue-600 bg-blue-50 text-blue-800'
-                            : 'border-slate-200 hover:border-blue-400 hover:bg-slate-50'
-                        }`}
-                      >
-                        {opt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {wizardStep > 0 && (
-                <div className="pt-2 flex justify-start">
-                  <button
-                    type="button"
-                    onClick={() => setWizardStep((st) => Math.max(0, st - 1))}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2 text-xs font-extrabold active:scale-[0.97] transition"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                    <span>Geri</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : (
-            recommendation && (
-              <div className="rounded-3xl bg-gradient-to-br from-blue-50 to-emerald-50 border border-blue-200 p-6 sm:p-8 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-700">
-                      Size Özel Önerilen Program Hazır
-                    </span>
-                    <h3 className="text-xl font-extrabold text-slate-900 mt-1">
-                      {wizardAnswers.grade} • {wizardAnswers.mode}
-                    </h3>
-                  </div>
-                  <span className="rounded-full bg-white border border-blue-200 px-4 py-1.5 text-xs font-extrabold text-blue-700">
-                    {recommendation.frequency}
-                  </span>
-                </div>
-
-                <p className="text-sm text-slate-700">
-                  <strong>Odak Stratejisi:</strong> {recommendation.focus}
-                </p>
-
-                <div className="grid sm:grid-cols-2 gap-2.5">
-                  {recommendation.roadmap.map((r, i) => (
-                    <div key={i} className="bg-white/80 rounded-2xl border border-white p-3.5 text-xs font-medium text-slate-700">
-                      {r}
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap gap-3 pt-2">
-                  {settings.whatsappNumber && (
-                    <a
-                      href={buildWhatsAppUrl(
-                        settings.whatsappNumber,
-                        `Merhaba ${displayTeacherName} Hocam, web sitenizdeki program analizini doldurdum:\n• Sınıf: ${wizardAnswers.grade}\n• Hedef: ${wizardAnswers.goal}\n• Seviye: ${wizardAnswers.level}\n• Önerilen Plan: ${recommendation.frequency}\n• Ders Türü: ${wizardAnswers.mode}\nDetaylı bilgi alabilir miyim?`
-                      )}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-3.5 text-sm transition"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                      Bu Planı WhatsApp'tan Gönder & Bilgi Al
-                    </a>
-                  )}
-                  <a
-                    href="#takvim"
-                    className="inline-flex items-center gap-2 rounded-2xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold px-5 py-3.5 text-sm transition"
-                  >
-                    <Calendar className="w-4 h-4" />
-                    Müsait Saat Seç
-                  </a>
-                </div>
-              </div>
-            )
-          )}
-        </div>
-      </section>
-
-            </>
+                setStudents(nextStudents);
+                await saveAdminStateViaApi(adminSession.token, 'students', nextStudents);
+              }}
+              buildWhatsAppUrl={buildWhatsAppUrl}
+              settings={settings}
+              notify={notify}
+            />
           )}
 
           {/* SEKME 5: HAKKIMDA & DİĞER */}

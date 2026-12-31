@@ -1,13 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ANALYSIS_TYPES,
+  WIZARD_SCOPES,
   analyzeCohort,
   analyzeStudent,
   buildAnonymizedAiPayload,
+  buildAutoHomeworkSuggestion,
+  buildAutoLessonPlan45Min,
+  buildPersonalizedStudyPlan,
+  compareTwoResults,
   computeDifficultyMetrics,
   computeStudyPriority,
   evaluateConfidence,
   getSuccessLevel,
+  runDataReadinessCheck,
+  runQuickAnalysis,
 } from '../src/lib/academicAnalysisEngine.js';
 
 test('Halilhocamat Akıllı Akademik Analiz Motoru — Tüm Matematiksel Formüller & Kenar Senaryolar', () => {
@@ -178,4 +186,49 @@ test('Halilhocamat Akıllı Akademik Analiz Motoru — Tüm Matematiksel Formül
   assert.equal(cohort.measuredStudents, 3);
   assert.equal(cohort.risingCount, 1);
   assert.ok(cohort.allAlerts.length >= 2);
+
+  // 12) Anasayfa Hızlı Analiz (9 tür, D+Y+B doğrulaması, karşılaştırma, ZBP)
+  assert.equal(ANALYSIS_TYPES.length, 9, 'Tam 9 analiz türü olmalı');
+  assert.equal(WIZARD_SCOPES.length, 7, 'Tam 7 sihirbaz kapsamı olmalı');
+
+  const invalidQuick = runQuickAnalysis({ questionCount: 20, correct: 15, wrong: 4, blank: 2 });
+  assert.equal(invalidQuick.valid, false, 'D+Y+B != soru sayısı reddedilmeli');
+
+  const validQuick = runQuickAnalysis({
+    analysisType: 'exam_analysis',
+    grade: '8. Sınıf',
+    topic: 'Kareköklü İfadeler',
+    questionCount: 20,
+    correct: 15,
+    wrong: 3,
+    blank: 2,
+    prevScorePct: 55,
+  });
+  assert.equal(validQuick.valid, true);
+  assert.equal(validQuick.successPct, 75);
+  assert.equal(validQuick.comparison.deltaPoints, 20, '%55 -> %75 = +20 yüzde puan olmalı');
+
+  // 13) Karşılaştırmalı analiz
+  const cmp = compareTwoResults({ label: 'Önceki', pct: 55 }, { label: 'Son', pct: 75 });
+  assert.equal(cmp.deltaPoints, 20);
+  assert.equal(cmp.direction, 'up');
+
+  // 14) Kişiye Özel Sihirbaz: Veri Kontrolü, Çalışma Planı, 45 dk Ders Planı, Ödev Önerisi
+  const emptyCheck = runDataReadinessCheck(emptyStudent, emptyRes);
+  assert.equal(emptyCheck.isLimited, true);
+  assert.ok(emptyCheck.unavailableAnalyses.length >= 3);
+
+  const starterPlan = buildPersonalizedStudyPlan(emptyRes, emptyStudent);
+  assert.equal(starterPlan.isStarterPlan, true);
+  assert.equal(starterPlan.scheduleDays.length, 7);
+
+  const realPlan = buildPersonalizedStudyPlan(risingRes, risingStudent);
+  assert.equal(realPlan.isStarterPlan, false);
+  assert.equal(realPlan.scheduleDays.length, 7);
+
+  const lesson45 = buildAutoLessonPlan45Min(fallingRes);
+  assert.equal(lesson45.reduce((a, p) => a + p.minutes, 0), 45, 'Ders planı toplamı 45 dk olmalı');
+
+  const hwSug = buildAutoHomeworkSuggestion(fallingRes);
+  assert.ok(hwSug.title && hwSug.questionCount >= 15 && hwSug.dueDate);
 });

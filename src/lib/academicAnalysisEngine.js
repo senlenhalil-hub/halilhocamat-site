@@ -1072,3 +1072,391 @@ export function buildAnonymizedAiPayload(profile) {
     alerts: profile.alerts.map((a) => ({ severity: a.severity, title: a.title, evidence: a.evidence })),
   };
 }
+
+/* ============================================================================
+ * 7) ANASAYFA HIZLI ANALİZ & KİŞİYE ÖZEL SİHİRBAZ MOTORU (ORTAK ÇEKİRDEK)
+ * ============================================================================ */
+export const ANALYSIS_TYPES = [
+  { id: 'student_success', label: 'Öğrenci Başarı Analizi' },
+  { id: 'topic_gap', label: 'Konu Bazlı Eksiklik Analizi' },
+  { id: 'outcome_analysis', label: 'Kazanım Analizi' },
+  { id: 'exam_analysis', label: 'Sınav ve Deneme Analizi' },
+  { id: 'dyb_analysis', label: 'Doğru-Yanlış-Boş Analizi' },
+  { id: 'difficulty_analysis', label: 'Soru Zorluk Seviyesi Analizi' },
+  { id: 'error_reason_analysis', label: 'Yanlış Nedeni Analizi' },
+  { id: 'growth_analysis', label: 'Zaman İçerisindeki Gelişim Analizi' },
+  { id: 'lgs_readiness', label: 'LGS Hazırlık Durum Analizi' },
+];
+
+export const WIZARD_SCOPES = [
+  { id: 'general_math', label: 'Genel Matematik Analizi' },
+  { id: 'unit', label: 'Belirli Bir Ünite Analizi' },
+  { id: 'topic', label: 'Belirli Bir Konu Analizi' },
+  { id: 'outcome', label: 'Kazanım Bazlı Analiz' },
+  { id: 'last_exam', label: 'Son Sınav Analizi' },
+  { id: 'lgs_general', label: 'LGS Genel Hazırlık Analizi' },
+  { id: 'date_range', label: 'Belirli Tarih Aralığında Gelişim Analizi' },
+];
+
+/**
+ * Hızlı Analiz: Öğretmenin veya kullanıcının girdiği somut soru/zorluk/önceki ölçüm
+ * verilerinden deterministik sonuç üretir. Veri yoksa tahmin yapmaz.
+ */
+export function runQuickAnalysis({
+  analysisType = 'student_success',
+  grade = '8. Sınıf',
+  topic = '',
+  outcomeCode = '',
+  questionCount = 0,
+  correct = 0,
+  wrong = 0,
+  blank = 0,
+  difficultyBreakdown = null, // { easy: { total, correct }, medium: ..., hard: ..., very_hard: ... }
+  prevScorePct = null,
+  errorReason = 'unknown',
+  studentProfile = null,
+} = {}) {
+  const total = Number(questionCount || 0);
+  const c = Number(correct || 0);
+  const w = Number(wrong || 0);
+  const b = Number(blank || 0);
+
+  if (total <= 0) {
+    return {
+      valid: false,
+      error: 'Soru sayısı en az 1 olmalıdır.',
+    };
+  }
+  if (c + w + b !== total) {
+    return {
+      valid: false,
+      error: `Doğru (${c}) + Yanlış (${w}) + Boş (${b}) = ${c + w + b}, soru sayısı (${total}) ile uyuşmuyor.`,
+    };
+  }
+
+  const successPct = round1((c / total) * 100);
+  const wrongPct = round1((w / total) * 100);
+  const blankPct = round1((b / total) * 100);
+  // LGS/TYT 3 yanlış 1 doğru götürür neti (bilgi amaçlı, ham başarı ayrıca gösterilir)
+  const net3to1 = round2(c - w / 3);
+
+  // Zorluk kırılımı (girilmişse ZBP hesapla, girilmemişse zorluk bilinmiyor de)
+  const flatQ = [];
+  let diffSumTotal = 0;
+  if (difficultyBreakdown && typeof difficultyBreakdown === 'object') {
+    for (const lvl of ['easy', 'medium', 'hard', 'very_hard']) {
+      const row = difficultyBreakdown[lvl];
+      const dt = Number(row?.total || 0);
+      const dc = Math.min(dt, Number(row?.correct || 0));
+      if (dt > 0) {
+        diffSumTotal += dt;
+        if (dc > 0) flatQ.push({ difficulty: lvl, result: 'correct', count: dc });
+        if (dt - dc > 0) flatQ.push({ difficulty: lvl, result: 'wrong', count: dt - dc });
+      }
+    }
+  }
+  if (diffSumTotal < total) {
+    const remTotal = total - diffSumTotal;
+    const remCorrect = Math.max(0, Math.min(remTotal, c - flatQ.filter((q) => q.result === 'correct').reduce((a, q) => a + q.count, 0)));
+    if (remCorrect > 0) flatQ.push({ difficulty: 'unknown', result: 'correct', count: remCorrect });
+    if (remTotal - remCorrect > 0) flatQ.push({ difficulty: 'unknown', result: 'wrong', count: remTotal - remCorrect });
+  }
+
+  const difficultyMetrics = computeDifficultyMetrics(flatQ);
+  const confidence = evaluateConfidence(total, 1);
+  const level = getSuccessLevel(successPct);
+
+  // Önceki ölçüm karşılaştırması
+  const hasPrev = prevScorePct !== null && prevScorePct !== '' && !Number.isNaN(Number(prevScorePct));
+  const comparison = hasPrev
+    ? compareTwoResults(
+        { label: 'Önceki Ölçüm', pct: Number(prevScorePct) },
+        { label: 'Güncel Ölçüm', pct: successPct }
+      )
+    : null;
+
+  // Güçlü yönler, eksiklikler, öncelikli çalışma alanları ve öğretmen önerileri (yalnızca gerçek veriden!)
+  const strengths = [];
+  const weaknesses = [];
+  const priorityAreas = [];
+  const teacherRecommendations = [];
+
+  if (successPct >= 80) {
+    strengths.push(`${topic || 'Genel ölçüm'} alanında %${successPct} başarı (${c}/${total} doğru).`);
+  } else if (successPct < 70) {
+    weaknesses.push(`${topic || 'Ölçülen alan'} başarısı %${successPct} (${w} yanlış, ${b} boş).`);
+    priorityAreas.push(topic ? `${topic}${outcomeCode ? ` (${outcomeCode})` : ''}` : 'Konu eşleştirmesi yapılmalı');
+  }
+
+  if (blankPct >= 20) {
+    weaknesses.push(`Boş bırakma oranı yüksek (%${blankPct} — ${b} soru).`);
+    teacherRecommendations.push('Boş bırakılan soruların bilgi eksikliği mi yoksa zaman/çekince kaynaklı mı olduğu derste incelenmeli.');
+  }
+  if (difficultyMetrics.easyVsHardGap.detected) {
+    weaknesses.push(difficultyMetrics.easyVsHardGap.message);
+    teacherRecommendations.push('Temel kavrama mevcut; yeni nesil ve çok adımlı zor soru çözüm stratejilerine geçiş yapılmalı.');
+  }
+  if (errorReason && errorReason !== 'unknown' && w > 0) {
+    const rLabel = ERROR_REASON_LABELS[errorReason] || errorReason;
+    weaknesses.push(`Belirtilen baskın hata nedeni: ${rLabel}.`);
+    teacherRecommendations.push(`${rLabel} kaynaklı yanlışları azaltmak için hedefe yönelik 10 dakikalık hata analizi çalışması eklenmeli.`);
+  }
+  if (comparison) {
+    if (comparison.deltaPoints > 0) {
+      strengths.push(`Önceki ölçüme göre +${comparison.deltaPoints} yüzde puan artış.`);
+    } else if (comparison.deltaPoints < 0) {
+      weaknesses.push(`Önceki ölçüme göre ${comparison.deltaPoints} yüzde puan gerileme.`);
+      teacherRecommendations.push('Gerileme görülen kazanımlarda kısa teşhis sorusuyla temel kavram kontrolü yapılmalı.');
+    }
+  }
+  if (confidence.isLow) {
+    teacherRecommendations.push(confidence.warning);
+  }
+  if (studentProfile?.topicAnalyses?.length > 0 && priorityAreas.length === 0) {
+    const topWeak = studentProfile.topicAnalyses.filter((t) => t.successRate < 75).slice(0, 3);
+    topWeak.forEach((t) => priorityAreas.push(`${t.topic} (ÖP: ${t.priority.score ?? '-'}/100)`));
+  }
+
+  return {
+    valid: true,
+    analysisType,
+    grade,
+    topic: topic.trim() || 'Belirtilmemiş',
+    outcomeCode: outcomeCode.trim() || '',
+    questionCount: total,
+    correct: c,
+    wrong: w,
+    blank: b,
+    successPct,
+    wrongPct,
+    blankPct,
+    net3to1,
+    difficultyMetrics,
+    confidence,
+    level,
+    comparison,
+    errorReason: ERROR_REASON_LABELS[errorReason] || 'Nedeni bilinmiyor',
+    strengths,
+    weaknesses,
+    priorityAreas,
+    teacherRecommendations,
+  };
+}
+
+/**
+ * İki ölçüm veya iki konu arasındaki yüzde puan farkını hesaplar.
+ */
+export function compareTwoResults(first, second) {
+  if (!first || !second) return null;
+  const p1 = Number(first.pct);
+  const p2 = Number(second.pct);
+  if (Number.isNaN(p1) || Number.isNaN(p2)) return null;
+  const deltaPoints = round1(p2 - p1);
+  const direction = deltaPoints > 0 ? 'up' : deltaPoints < 0 ? 'down' : 'flat';
+  const summary =
+    deltaPoints > 0
+      ? `${first.label} (%${p1}) → ${second.label} (%${p2}): +${deltaPoints} yüzde puanlık gelişim.`
+      : deltaPoints < 0
+        ? `${first.label} (%${p1}) → ${second.label} (%${p2}): ${deltaPoints} yüzde puanlık gerileme.`
+        : `${first.label} (%${p1}) → ${second.label} (%${p2}): Değişim yok (0 yüzde puan).`;
+  return {
+    firstLabel: first.label,
+    firstPct: round1(p1),
+    secondLabel: second.label,
+    secondPct: round1(p2),
+    deltaPoints,
+    direction,
+    summary,
+  };
+}
+
+/**
+ * Kişiye Özel Analiz Sihirbazı Adım 4: Otomatik Veri Kontrolü.
+ */
+export function runDataReadinessCheck(student, profile, now = new Date()) {
+  const assessments = profile?.assessments || [];
+  const totalQ = profile?.difficultyMetrics?.totalQuestions || 0;
+  const hasTopicMapping = (profile?.topicAnalyses || []).some((t) => t.topic !== 'Konu Belirtilmemiş');
+  const hasOutcomeInfo = (profile?.topicAnalyses || []).some((t) =>
+    (t.outcomes || []).some((o) => !o.isMissingOutcome)
+  );
+  const hasPrevMeasurement = assessments.length >= 2;
+  const latestDate = assessments.length > 0 ? assessments[assessments.length - 1].dateObj : null;
+  const isRecent = latestDate
+    ? (now.getTime() - latestDate.getTime()) / (1000 * 60 * 60 * 24) <= 21
+    : false;
+
+  const checks = [
+    { id: 'exams', label: 'Sınav / ölçüm kaydı bulunuyor mu?', ok: assessments.length > 0, detail: assessments.length > 0 ? `${assessments.length} kayıt mevcut` : 'Sınav kaydı yok' },
+    { id: 'questions', label: 'Yeterli soru verisi var mı? (≥10 soru)', ok: totalQ >= 10, detail: `${totalQ} soru kayıtlı` },
+    { id: 'topics', label: 'Konu eşleştirmesi yapılmış mı?', ok: hasTopicMapping, detail: hasTopicMapping ? `${profile.topicAnalyses.length} konu eşli` : 'Konu bilgisi eksik' },
+    { id: 'outcomes', label: 'Kazanım bilgileri mevcut mu?', ok: hasOutcomeInfo, detail: hasOutcomeInfo ? 'Kazanım kodları mevcut' : 'Kazanım bilgisi eksik' },
+    { id: 'prev', label: 'Önceki ölçüm (karşılaştırma) bulunuyor mu?', ok: hasPrevMeasurement, detail: hasPrevMeasurement ? 'Karşılaştırma yapılabilir' : 'En az 2 ölçüm gerekli' },
+    { id: 'recent', label: 'Veriler güncel mi? (Son 21 gün)', ok: isRecent, detail: isRecent ? 'Güncel' : 'Son 21 günde yeni ölçüm yok' },
+  ];
+
+  const unavailableAnalyses = [];
+  if (assessments.length === 0) unavailableAnalyses.push('Sınav ve gelişim trend analizi');
+  if (!hasTopicMapping) unavailableAnalyses.push('Konu bazlı öncelik sıralaması');
+  if (!hasOutcomeInfo) unavailableAnalyses.push('Kazanım bazlı alt kırılım');
+  if (!profile?.difficultyMetrics?.hasDifficultyData) unavailableAnalyses.push('Zorluk ağırlıklı puan (ZBP)');
+  if ((profile?.errorAnalysis?.totalErrorCount || 0) === 0) unavailableAnalyses.push('Tekrarlayan yanlış nedeni dağılımı');
+
+  const readyScore = Math.round((checks.filter((c) => c.ok).length / checks.length) * 100);
+  return {
+    checks,
+    readyScore,
+    isLimited: readyScore < 50,
+    unavailableAnalyses,
+  };
+}
+
+/**
+ * Kişiye Özel Çalışma Programı (Öğrencinin planlı ders günleriyle çakışmaz).
+ */
+export function buildPersonalizedStudyPlan(profile, student, options = {}) {
+  const days = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+  // Öğrencinin planlı ders günlerini tespit et ki çalışma planı o günlere ağır yük bindirmesin
+  const busyDays = new Set();
+  for (const ls of student?.plannedLessons || []) {
+    const d = parseSafeDate(ls.date);
+    if (d) {
+      const idx = (d.getDay() + 6) % 7;
+      busyDays.add(days[idx]);
+    }
+  }
+
+  const weakOrPriority = (profile?.topicAnalyses || []).filter((t) => t.topic !== 'Konu Belirtilmemiş').slice(0, 4);
+  const selectedTopics = Array.isArray(options.selectedTopics) && options.selectedTopics.length > 0
+    ? options.selectedTopics
+    : weakOrPriority.map((t) => t.topic);
+
+  const isStarterPlan = !profile?.hasAnyData || selectedTopics.length === 0;
+  const hbe = profile?.hbe;
+
+  // Gerçek seviyeye göre günlük soru ve zorluk dağılımı
+  const dailyMinutes = isStarterPlan ? 35 : hbe !== null && hbe < 65 ? 45 : hbe !== null && hbe >= 85 ? 50 : 40;
+  const dailyQuestions = isStarterPlan ? 15 : hbe !== null && hbe < 65 ? 18 : hbe !== null && hbe >= 85 ? 25 : 20;
+  const difficultyMix =
+    isStarterPlan || (hbe !== null && hbe < 65)
+      ? { easy: 50, medium: 35, hard: 15 }
+      : hbe !== null && hbe >= 85
+        ? { easy: 15, medium: 40, hard: 45 }
+        : { easy: 30, medium: 45, hard: 25 };
+
+  const targetOutcomes = [];
+  for (const t of weakOrPriority) {
+    for (const o of t.outcomes || []) {
+      if (!o.isMissingOutcome && (o.successRate === null || o.successRate < 80)) {
+        targetOutcomes.push(`${t.topic} (${o.outcomeCode})`);
+      }
+    }
+  }
+
+  const retestDate = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  const scheduleDays = days.map((day, i) => {
+    const isLessonDay = busyDays.has(day);
+    const topicPick = selectedTopics[i % Math.max(1, selectedTopics.length)] || 'Temel Matematik Tekrarı';
+    if (day === 'Pazar') {
+      return {
+        day,
+        isLessonDay,
+        focus: 'Haftalık Mini Değerlendirme & Hata Defteri Tekrarı',
+        minutes: 30,
+        questions: 12,
+      };
+    }
+    if (isLessonDay) {
+      return {
+        day,
+        isLessonDay: true,
+        focus: `Özel Ders Günü — 15 dk Ders Öncesi Hazırlık (${topicPick})`,
+        minutes: 15,
+        questions: 5,
+      };
+    }
+    return {
+      day,
+      isLessonDay: false,
+      focus: i % 2 === 0 ? `${topicPick} — Konu Tekrarı + Temel/Orta Soru` : `${topicPick} — Pekiştirme & Yeni Nesil Soru`,
+      minutes: dailyMinutes,
+      questions: dailyQuestions,
+    };
+  });
+
+  return {
+    isStarterPlan,
+    starterNotice: isStarterPlan
+      ? 'Yeterli ölçüm verisi bulunmadığı için kesin yük yerine öğretmenin düzenleyebileceği başlangıç planı oluşturuldu.'
+      : '',
+    priorityTopics: selectedTopics.length > 0 ? selectedTopics : ['Ön değerlendirme ile belirlenecek'],
+    targetOutcomes: targetOutcomes.slice(0, 6),
+    dailyMinutes,
+    dailyQuestions,
+    difficultyMix,
+    retestDate,
+    scheduleDays,
+  };
+}
+
+/**
+ * Öğrencinin gerçek eksiklerine göre dinamik 45 dakikalık ders planı.
+ */
+export function buildAutoLessonPlan45Min(profile) {
+  const topTopic = profile?.topicAnalyses?.[0]?.topic || 'Öncelikli Konu';
+  const hasCalcErr = profile?.errorAnalysis?.topErrorReason?.id === 'calculation_error';
+  const hasHardGap = profile?.difficultyMetrics?.easyVsHardGap?.detected;
+
+  if (hasHardGap) {
+    return [
+      { minutes: 5, phase: 'Önceki Konu Kontrolü', activity: `${topTopic} temel kuralları üzerinden 2 hızlı kontrol sorusu.` },
+      { minutes: 10, phase: 'Problem Okuma & Strateji', activity: 'Yeni nesil sorularda verilen-istenen ayırma ve model kurma.' },
+      { minutes: 20, phase: 'Kademeli Zor Soru Çözümü', activity: `${topTopic} konusunda orta → zor geçişli 6 hedefli soru.` },
+      { minutes: 5, phase: 'Hata & Tuzak İncelemesi', activity: 'Yanlış yapılan adımların sesli mantık kontrolü.' },
+      { minutes: 5, phase: 'Mini Değerlendirme', activity: '1 özgün çıkış sorusu ile kalıcılık ölçümü.' },
+    ];
+  }
+  if (hasCalcErr) {
+    return [
+      { minutes: 5, phase: 'Hızlı Isınma', activity: 'İşlem önceliği ve işaret kontrolü üzerine 4 kısa soru.' },
+      { minutes: 10, phase: 'Eksik Kazanım Tekrarı', activity: `${topTopic} temel kavramlarının adım adım yazarak anlatımı.` },
+      { minutes: 20, phase: 'Kontrollü Soru Çözümü', activity: 'Her adımda sağlama yapılarak 8 orta düzey soru çözümü.' },
+      { minutes: 5, phase: 'Hata Avı', activity: 'Önceki yanlışların öğrenci tarafından tekrar çözülmesi.' },
+      { minutes: 5, phase: 'Mini Değerlendirme', activity: 'Süreli 2 kontrol sorusu ve ödev hedefinin belirlenmesi.' },
+    ];
+  }
+  return [
+    { minutes: 5, phase: 'Önceki Konu Kontrolü', activity: 'Ödev ve son ders kazanımının kısa kontrolü.' },
+    { minutes: 12, phase: 'Eksik Kazanım Anlatımı', activity: `${topTopic} konusunda görsel ve mantık temelli konu anlatımı.` },
+    { minutes: 18, phase: 'Hedefli Soru Çözümü', activity: `${topTopic} kazanımına yönelik kolaydan zora 8 soru.` },
+    { minutes: 5, phase: 'Yeni Nesil Soru', activity: '1 günlük hayat bağlamlı LGS/TYMM tarzı soru.' },
+    { minutes: 5, phase: 'Mini Değerlendirme', activity: 'Kapanış kontrolü ve akşam veliye sorulacak sorunun belirlenmesi.' },
+  ];
+}
+
+/**
+ * Öğrencinin eksik kazanımına göre otomatik ödev önerisi (öğretmen onayıyla ödev sistemine aktarılır).
+ */
+export function buildAutoHomeworkSuggestion(profile) {
+  const top = profile?.topicAnalyses?.[0];
+  const topic = top?.topic || 'Genel Matematik Tekrarı';
+  const weakOutcome = (top?.outcomes || []).find((o) => !o.isMissingOutcome && (o.successRate ?? 100) < 80);
+  const outcomeCode = weakOutcome?.outcomeCode || '';
+  const hbe = profile?.hbe;
+  const questionCount = hbe !== null && hbe < 65 ? 15 : hbe !== null && hbe >= 85 ? 25 : 20;
+  const difficulty = hbe !== null && hbe < 65 ? 'Kolay – Orta' : hbe !== null && hbe >= 85 ? 'Orta – Zor (Yeni Nesil)' : 'Orta Düzey';
+  const targetRate = hbe !== null ? Math.min(95, Math.max(70, Math.round(hbe + 10))) : 80;
+  const dueDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  return {
+    topic,
+    outcomeCode,
+    questionCount,
+    difficulty,
+    dueDate,
+    targetRate,
+    title: `${topic}${outcomeCode ? ` (${outcomeCode})` : ''} — ${questionCount} Soru (${difficulty})`,
+  };
+}
+
