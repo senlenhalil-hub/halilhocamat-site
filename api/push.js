@@ -26,7 +26,7 @@ export default async function handler(req, res) {
     if (session && configStatus.mode !== 'unconfigured') {
       try {
         subscriptions = await getUserSubscriptions(session.userId);
-        if (checkEndpoint) {
+        if (checkEndpoint && !session.preview) {
           currentEndpointSubscribed = subscriptions.some((s) => s.endpoint === checkEndpoint);
         }
       } catch {
@@ -40,13 +40,14 @@ export default async function handler(req, res) {
       vapidConfigured: configStatus.hasVapid,
       storageMode: configStatus.mode,
       authenticated: Boolean(session),
+      previewMode: Boolean(session?.preview),
       subscriptionsCount: subscriptions.length,
       currentEndpointSubscribed,
       devices: subscriptions.map((s) => ({
         id: s.id,
         deviceLabel: s.device_info?.label || s.device_info?.platform || 'Kayıtlı Cihaz',
         updatedAt: s.updated_at,
-        isCurrent: checkEndpoint ? s.endpoint === checkEndpoint : false,
+        isCurrent: !session?.preview && checkEndpoint ? s.endpoint === checkEndpoint : false,
       })),
     });
   }
@@ -66,6 +67,16 @@ export default async function handler(req, res) {
   const ip = getClientIp(req);
 
   try {
+    // Öğretmen önizleme modunda cihaz kesinlikle onaylı cihaz olarak kaydedilmez veya silinmez
+    if (session?.preview) {
+      return sendJson(res, 200, {
+        ok: true,
+        previewMode: true,
+        subscriptionsCount: 0,
+        message: 'Önizleme modunda bu cihaz onaylı cihaz olarak kaydedilmez.',
+      });
+    }
+
     // Çıkış yaparken yalnızca çıkış yapan veli/öğrenci hesabının kendi aboneliğini ayır (admin aboneliğini ASLA silme)
     if (action === 'detach_on_logout') {
       const endpoint = String(body?.endpoint || '').trim();

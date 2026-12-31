@@ -92,6 +92,7 @@ export default function TeacherPanel({
   notify,
   onOpenWorksheetGenerator,
   onOpenAiGenerator,
+  onPreviewStudentPortal,
 }) {
   const [activeTab, setActiveTab] = useState('bugun');
   const [moreSubSection, setMoreSubSection] = useState('menu');
@@ -1078,6 +1079,7 @@ export default function TeacherPanel({
                     ScoreChart={ScoreChart}
                     onOpenWorksheetGenerator={(st) => onOpenWorksheetGenerator(st)}
                     onOpenAiGenerator={onOpenAiGenerator}
+                    onPreviewStudentPortal={onPreviewStudentPortal}
                     onUpdateStudent={updateStudent}
                     onNotifyParentPush={async ({ logId, lessonDate, topicSummary, nextStudents }) => {
                       if (!adminSession?.token) {

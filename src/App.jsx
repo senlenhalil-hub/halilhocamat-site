@@ -1513,8 +1513,11 @@ export default function App() {
       .replace(/[\u0300-\u036f]/g, '')
       .toUpperCase();
 
-  const handlePortalLookup = async (codeToCheck, roleOverride = null) => {
-    const rawClean = (codeToCheck ?? studentCodeInput).trim();
+  const handlePortalLookup = async (codeToCheck, roleOverride = null, { previewMode = false } = {}) => {
+    const rawInput = (codeToCheck ?? studentCodeInput).trim();
+    const hasTrailingDot = /\.+$/.test(rawInput);
+    const isPreview = Boolean(previewMode || hasTrailingDot);
+    const rawClean = rawInput.replace(/\.+$/, '').trim();
     const cleanNorm = normalizeStudentCode(rawClean);
     const targetRole = roleOverride || portalRole;
     if (!cleanNorm) {
@@ -1545,6 +1548,7 @@ export default function App() {
         role: targetRole,
         studentCode: codeForServer,
         studentsHint: students,
+        previewMode: isPreview,
       });
       if (!found && sessionObj?.user?.studentCode) {
         const fresh2 = await loadInitialData().catch(() => null);
@@ -1561,20 +1565,25 @@ export default function App() {
         setPortalError('Bu koda ait öğrenci kaydı bulunamadı. Lütfen öğretmeninizin verdiği kodu kontrol edin.');
         return;
       }
+      setPortalRole(targetRole);
       setPortalSession(sessionObj);
       setActiveStudentCode(found.code);
       setPortalNavTab('summary');
-      setParentKnownCodes((prev) => {
-        const up = String(found.code || '').toUpperCase();
-        if (!up || prev.includes(up)) return prev;
-        const next = [...prev, up];
-        try {
-          localStorage.setItem('hh_parent_known_codes_v1', JSON.stringify(next));
-        } catch {
-          // ignore
-        }
-        return next;
-      });
+      if (!isPreview) {
+        setParentKnownCodes((prev) => {
+          const up = String(found.code || '').toUpperCase();
+          if (!up || prev.includes(up)) return prev;
+          const next = [...prev, up];
+          try {
+            localStorage.setItem('hh_parent_known_codes_v1', JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      } else {
+        notify(`${found.name} — ${targetRole === 'student' ? 'Öğrenci' : 'Veli'} önizleme modu açıldı (cihaz kaydedilmez).`);
+      }
       setPushRefreshTick((t) => t + 1);
     } catch (err) {
       setPortalSession(null);
@@ -1587,13 +1596,26 @@ export default function App() {
     }
   };
 
+  const handlePreviewStudentPortal = async (student, role = 'parent') => {
+    if (!student?.code) return;
+    setShowAdminModal(false);
+    setPortalRole(role);
+    navigateView('portal');
+    await handlePortalLookup(student.code, role, { previewMode: true });
+  };
+
   const handlePortalLogout = async () => {
-    await logoutPortalSessionSafely();
+    const wasPreview = Boolean(portalSession?.preview || portalSession?.user?.preview);
+    await logoutPortalSessionSafely(portalSession);
     setPortalSession(null);
     setActiveStudentCode('');
     setStudentCodeInput('');
     setPortalNavTab('summary');
-    notify('Oturum kapatıldı ve cihaz bildirim eşleşmesi güvenli şekilde ayrıldı.');
+    notify(
+      wasPreview
+        ? 'Öğretmen önizleme modu kapatıldı.'
+        : 'Oturum kapatıldı ve cihaz bildirim eşleşmesi güvenli şekilde ayrıldı.'
+    );
   };
 
   const handleStudentSubmitHomework = async (hw) => {
@@ -2331,6 +2353,47 @@ export default function App() {
             </div>
           </div>
         </header>
+
+        {activeStudent && (portalSession?.preview || portalSession?.user?.preview) && (
+          <div className="shrink-0 relative z-20 bg-indigo-950 text-white border-b border-indigo-800/80 px-3 sm:px-4 py-2">
+            <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 font-bold min-w-0">
+                <span className="inline-flex items-center rounded-full bg-indigo-500/30 border border-indigo-400/40 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-indigo-100 shrink-0">
+                  Önizleme Modu
+                </span>
+                <span className="truncate text-indigo-100">
+                  {activeStudent.name} • Bu cihaz onaylı cihaz olarak kaydedilmez
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    handlePortalLookup(
+                      activeStudent.code,
+                      portalRole === 'student' ? 'parent' : 'student',
+                      { previewMode: true }
+                    )
+                  }
+                  className="rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-[11px] font-extrabold text-white transition"
+                >
+                  {portalRole === 'student' ? 'Veli Gözüyle Gör' : 'Öğrenci Gözüyle Gör'}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handlePortalLogout();
+                    navigateView('home');
+                    setShowAdminModal(true);
+                  }}
+                  className="rounded-lg bg-emerald-500 hover:bg-emerald-400 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 transition"
+                >
+                  Öğretmen Paneline Dön
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <main id="portal-scroll" className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
           <div key={activeStudent ? portalNavTab : 'login'} className="hh-tab-anim max-w-4xl mx-auto px-3.5 sm:px-4 py-5 space-y-5 sm:space-y-6">
@@ -4632,6 +4695,7 @@ export default function App() {
           setShowWorksheetGenerator(true);
         }}
         onOpenAiGenerator={() => setShowAiGenerator(true)}
+        onPreviewStudentPortal={handlePreviewStudentPortal}
       />
 
       <WorksheetGeneratorModal

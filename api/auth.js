@@ -141,8 +141,13 @@ export default async function handler(req, res) {
           .replace(/[\u0300-\u036f]/g, '')
           .toUpperCase();
 
+      const rawCodeInput = String(body?.studentCode || '').trim();
+      const hasTrailingDot = /\.+$/.test(rawCodeInput);
+      const isPreview = Boolean(body?.previewMode || hasTrailingDot);
+      const cleanCodeInput = rawCodeInput.replace(/\.+$/, '').trim();
+
       const role = body?.role === 'student' ? 'student' : 'parent';
-      const inputNorm = normalizeCode(body?.studentCode);
+      const inputNorm = normalizeCode(cleanCodeInput);
       if (!inputNorm) {
         return sendJson(res, 400, { ok: false, error: 'Lütfen öğrenci erişim kodunu girin.' });
       }
@@ -183,11 +188,13 @@ export default async function handler(req, res) {
         displayName: activeAccount.display_name,
         grade: matched.grade || '',
         teacherId,
+        preview: isPreview,
       });
 
       return sendJson(res, 200, {
         ok: true,
         token,
+        preview: isPreview,
         user: {
           id: activeAccount.id,
           role,
@@ -195,6 +202,7 @@ export default async function handler(req, res) {
           studentName: matched.name || code,
           displayName: activeAccount.display_name,
           grade: matched.grade || '',
+          preview: isPreview,
         },
       });
     }

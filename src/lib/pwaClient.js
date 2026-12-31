@@ -345,18 +345,27 @@ export async function fetchBackendDiagnostics() {
   return apiJson('/api/auth?diagnose=1');
 }
 
-export async function loginPortalOnServer({ role, studentCode, studentsHint = [] }) {
+export async function loginPortalOnServer({ role, studentCode, studentsHint = [], previewMode = false }) {
+  const isPreview = Boolean(previewMode || /\.+$/.test(String(studentCode || '').trim()));
   const res = await apiJson('/api/auth', {
     method: 'POST',
     body: {
       action: 'portal_login',
       role: role === 'student' ? 'student' : 'parent',
       studentCode,
+      previewMode: isPreview,
       clientHints: { students: studentsHint },
     },
   });
-  const sessionObj = { token: res.token, user: res.user, loggedInAt: new Date().toISOString() };
-  savePortalSession(sessionObj);
+  const sessionObj = {
+    token: res.token,
+    user: res.user,
+    preview: Boolean(res.preview || isPreview),
+    loggedInAt: new Date().toISOString(),
+  };
+  if (!sessionObj.preview) {
+    savePortalSession(sessionObj);
+  }
   return sessionObj;
 }
 
@@ -379,7 +388,10 @@ export async function loginAdminOnServer({ pin, studentsHint = [] }) {
   return sessionObj;
 }
 
-export async function logoutPortalSessionSafely() {
+export async function logoutPortalSessionSafely(currentSession = null) {
+  if (currentSession?.preview || currentSession?.user?.preview) {
+    return;
+  }
   const existing = getSavedPortalSession();
   const savedAdmin = getSavedAdminSession();
   const keepAdminPush = isAdminPushOptedIn() && Boolean(savedAdmin?.token);

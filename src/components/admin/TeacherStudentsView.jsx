@@ -11,6 +11,7 @@ import {
   ClipboardCheck,
   Copy,
   CreditCard,
+  Eye,
   LineChart,
   MessageSquare,
   Phone,
@@ -87,6 +88,7 @@ export default function TeacherStudentsView({
   ScoreChart,
   onOpenWorksheetGenerator,
   onOpenAiGenerator,
+  onPreviewStudentPortal,
   onUpdateStudent,
   onNotifyParentPush,
   onApproveHomework,
@@ -447,6 +449,28 @@ export default function TeacherStudentsView({
                   <Sparkles className="w-4 h-4" />
                   <span>AI Soru Üret</span>
                 </button>
+                {onPreviewStudentPortal && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onPreviewStudentPortal(activeStudent, 'parent')}
+                      className="min-h-[44px] px-3.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-xs font-bold text-indigo-700 dark:text-indigo-300 inline-flex items-center gap-1.5"
+                      title="Cihaz kaydedilmeden velinin gördüğü ekranı aç"
+                    >
+                      <Eye className="w-4 h-4" />
+                      <span>Veli Önizle</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onPreviewStudentPortal(activeStudent, 'student')}
+                      className="min-h-[44px] px-3.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-xs font-bold text-indigo-700 dark:text-indigo-300 inline-flex items-center gap-1.5"
+                      title="Cihaz kaydedilmeden öğrencinin gördüğü ekranı aç"
+                    >
+                      <Eye className="w-4 h-4" />
+                      <span>Öğrenci Önizle</span>
+                    </button>
+                  </>
+                )}
               </div>
 
               {/* 3 Bölüm Sekmesi */}

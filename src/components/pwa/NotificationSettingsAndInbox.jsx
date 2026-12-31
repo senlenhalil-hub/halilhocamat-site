@@ -73,6 +73,7 @@ export default function NotificationSettingsAndInbox({
 }) {
   const token = portalSession?.token || null;
   const userRole = portalSession?.user?.role || 'parent';
+  const isPreview = Boolean(portalSession?.preview || portalSession?.user?.preview);
 
   const [pushState, setPushState] = useState(null);
   const [pushBusy, setPushBusy] = useState(false);
@@ -98,7 +99,7 @@ export default function NotificationSettingsAndInbox({
     }
     setInboxLoading(true);
     setInboxError('');
-    checkCurrentPushSubscriptionStatus(token, { autoResync: true })
+    checkCurrentPushSubscriptionStatus(token, { autoResync: !isPreview })
       .then((statusRes) => {
         if (statusRes) setPushState(statusRes);
       })
@@ -119,7 +120,7 @@ export default function NotificationSettingsAndInbox({
     } finally {
       setInboxLoading(false);
     }
-  }, [token]);
+  }, [token, isPreview]);
 
   useEffect(() => {
     refreshAll();
@@ -128,6 +129,13 @@ export default function NotificationSettingsAndInbox({
   if (!portalSession) return null;
 
   const handleEnablePush = async () => {
+    if (isPreview) {
+      setPushMessage({
+        tone: 'info',
+        text: 'Öğretmen önizleme modundasınız: Bu cihaz veli/öğrenci hesabı için onaylı cihaz olarak kaydedilmez.',
+      });
+      return;
+    }
     setPushBusy(true);
     setPushMessage(null);
     try {
@@ -155,6 +163,13 @@ export default function NotificationSettingsAndInbox({
   };
 
   const handleDisablePush = async () => {
+    if (isPreview) {
+      setPushMessage({
+        tone: 'info',
+        text: 'Önizleme modunda cihaz bildirim ayarları değiştirilmez.',
+      });
+      return;
+    }
     setPushBusy(true);
     setPushMessage(null);
     try {
@@ -175,6 +190,7 @@ export default function NotificationSettingsAndInbox({
   };
 
   const handleToggleRead = async (item, nextRead) => {
+    if (isPreview) return;
     try {
       await setUserNotificationRead(token, {
         action: nextRead ? 'mark_read' : 'mark_unread',
@@ -194,6 +210,7 @@ export default function NotificationSettingsAndInbox({
   };
 
   const handleMarkAllRead = async () => {
+    if (isPreview) return;
     try {
       await setUserNotificationRead(token, { action: 'mark_all_read' });
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
@@ -204,7 +221,7 @@ export default function NotificationSettingsAndInbox({
   };
 
   const handleNotificationClick = async (item) => {
-    if (!item.isRead) {
+    if (!item.isRead && !isPreview) {
       await handleToggleRead(item, true);
     }
     if (item.actionUrl && typeof onNavigateActionUrl === 'function') {
@@ -212,7 +229,7 @@ export default function NotificationSettingsAndInbox({
     }
   };
 
-  const isSubscribed = Boolean(pushState?.isSubscribedOnServer || pushState?.hasBrowserSubscription);
+  const isSubscribed = !isPreview && Boolean(pushState?.isSubscribedOnServer || pushState?.hasBrowserSubscription);
   const isIOSNonStandalone = Boolean(pushState?.device?.isIOS && !pushState?.device?.isStandalone);
   const isPermissionDenied = pushState?.device?.permission === 'denied';
 
@@ -221,6 +238,16 @@ export default function NotificationSettingsAndInbox({
 
   return (
     <div className="space-y-6">
+      {isPreview && (
+        <div className="rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-bold text-indigo-800">
+          Öğretmen Önizleme Modu aktif: Bu cihaz bu hesaba onaylı cihaz olarak kaydedilmez ve okunmamış bildirimler değiştirilmez.
+          {typeof pushState?.subscriptionsCount === 'number' && (
+            <span className="block mt-1 text-[11px] font-semibold text-indigo-700">
+              Gerçek veli/öğrenci onaylı cihaz sayısı: <strong>{pushState.subscriptionsCount}</strong>
+            </span>
+          )}
+        </div>
+      )}
       {/* =====================================================================
           BÖLÜM 1: BİLDİRİM AYARLARI VE CİHAZ ABONELİĞİ
       ===================================================================== */}
