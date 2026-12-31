@@ -4659,9 +4659,11 @@ export default function App() {
         onClose={() => setHomeDiagnosticOpen(false)}
         defaultGrade="8. Sınıf (LGS)"
         onStartWhatsApp={(res) => {
-          const msg = `Merhaba ${displayTeacherName} Hocam, sitedeki Ücretsiz Seviye Testini tamamladım.\nSınıf: ${res.grade}\nSeviye: ${res.level} (%${res.scorePercent})\nÖncelikli Konular: ${
-            res.weakTopics?.length ? res.weakTopics.join(', ') : 'Genel Pekiştirme'
-          }\nKişisel çalışma rotam için bilgi almak istiyorum.`;
+          const msg =
+            res.whatsappText ||
+            `Merhaba ${displayTeacherName} Hocam, sitedeki Ücretsiz Seviye Testini tamamladım.\nSınıf: ${res.grade}\nSeviye: ${res.level} (%${res.scorePercent})\nÖncelikli Konular: ${
+              res.weakTopics?.length ? res.weakTopics.join(', ') : 'Genel Pekiştirme'
+            }\nKişisel çalışma rotam için bilgi almak istiyorum.`;
           window.open(buildWhatsAppUrl(displayWhatsapp, msg), '_blank', 'noopener,noreferrer');
         }}
       />
