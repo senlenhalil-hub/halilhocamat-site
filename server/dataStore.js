@@ -512,7 +512,7 @@ export async function markHomeworkSubmittedByStudent({
       return st;
     }
     matchedStudent = st;
-    const nextHomeworks = (st.homeworks || []).map((hw) => {
+    let nextHomeworks = (st.homeworks || []).map((hw) => {
       if (String(hw?.id || '') !== normHwId) return hw;
       const updatedHw = {
         ...hw,
@@ -526,6 +526,27 @@ export async function markHomeworkSubmittedByStudent({
       matchedHomework = updatedHw;
       return updatedHw;
     });
+    if (!matchedHomework && normHwId.startsWith('loghw-')) {
+      const targetLogId = normHwId.slice(6);
+      const srcLog = (st.lessonLogs || []).find((l) => String(l?.id || '') === targetLogId);
+      const hwTitle = String(srcLog?.homework || srcLog?.homeworkGiven || '').trim();
+      if (srcLog && hwTitle) {
+        const createdHw = {
+          id: normHwId,
+          sourceLogId: targetLogId,
+          title: hwTitle,
+          due: String(srcLog.homeworkDueDate || '').trim() || 'Sonraki ders',
+          topicSummary: String(srcLog.topicSummary || '').trim(),
+          status: 'Devam Ediyor',
+          studentSubmitted: true,
+          studentSubmittedBy: submittedByRole === 'parent' ? 'parent' : 'student',
+          studentNote: cleanNote,
+          studentSubmittedAt: nowIso,
+        };
+        matchedHomework = createdHw;
+        nextHomeworks = [createdHw, ...nextHomeworks];
+      }
+    }
     return { ...st, homeworks: nextHomeworks };
   });
 

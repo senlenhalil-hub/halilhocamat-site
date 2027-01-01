@@ -408,11 +408,74 @@ export default function LessonPackageTracker({
     };
 
     const nextLogs = [newEntry, ...existingLogs];
+
+    // İşlenen konuyu topics listesine de yansıt
+    const prevTopics = Array.isArray(student?.topics) ? student.topics : [];
+    const topicExists = prevTopics.some(
+      (t) => String(t?.title || '').trim().toLowerCase() === cleanTopic.toLowerCase()
+    );
+    const nextTopics = topicExists
+      ? prevTopics.map((t) =>
+          String(t?.title || '').trim().toLowerCase() === cleanTopic.toLowerCase()
+            ? { ...t, date: cleanDate, status: 'Tamamlandı' }
+            : t
+        )
+      : [
+          {
+            id: `top-${Date.now()}`,
+            date: cleanDate,
+            title: cleanTopic,
+            status: 'Tamamlandı',
+          },
+          ...prevTopics,
+        ];
+
+    // Girilen ödevi öğrencinin homeworks listesine de ekle
+    const prevHomeworks = Array.isArray(student?.homeworks) ? student.homeworks : [];
+    const hwText = newEntry.homework;
+    const hwAlreadyExists =
+      hwText &&
+      prevHomeworks.some(
+        (h) =>
+          h.sourceLogId === logId ||
+          (String(h?.title || '').trim().toLowerCase() === hwText.toLowerCase() &&
+            h.status !== 'Tamamlandı')
+      );
+    const nextHomeworks =
+      hwText && !hwAlreadyExists
+        ? [
+            {
+              id: `hw-${Date.now()}`,
+              sourceLogId: logId,
+              title: hwText,
+              due: newEntry.homeworkDueDate || 'Sonraki ders',
+              topicSummary: cleanTopic,
+              status: 'Bekliyor',
+            },
+            ...prevHomeworks,
+          ]
+        : prevHomeworks;
+
+    const nextLastLessonSummary = {
+      date: cleanDate,
+      topic: cleanTopic,
+      subTopic: newEntry.subTopic || '',
+      understanding: newEntry.understandingLevel || 'İyi',
+      homework: hwText || '',
+      homeworkDueDate: newEntry.homeworkDueDate || '',
+      teacherNote: newEntry.teacherNote || '',
+    };
+
     setFormDraft(EMPTY_FORM());
     setShowAddForm(false);
 
     const nextStudents = await onSavePackageData(
-      { lessonLogs: nextLogs },
+      {
+        lessonLogs: nextLogs,
+        topics: nextTopics,
+        homeworks: nextHomeworks,
+        lastLessonSummary: nextLastLessonSummary,
+      },
       { silent: sendPushToParent }
     );
 
@@ -422,6 +485,8 @@ export default function LessonPackageTracker({
         lessonDate: formatDisplayDate(newEntry),
         lessonCount: 1,
         topicSummary: cleanTopic,
+        homeworkTitle: hwText,
+        homeworkDueDate: newEntry.homeworkDueDate || '',
         nextStudents,
       });
     }
@@ -453,6 +518,10 @@ export default function LessonPackageTracker({
   const handleSaveEditLog = async () => {
     if (!isAdmin || !onSavePackageData || !editingLogId) return;
     const existingLogs = Array.isArray(student?.lessonLogs) ? student.lessonLogs : [];
+    const cleanHw = editDraft.homework.trim();
+    const cleanDue = editDraft.homeworkDueDate.trim();
+    const cleanTopic = editDraft.topicSummary.trim();
+
     const nextLogs = existingLogs.map((item) =>
       item.id === editingLogId
         ? {
@@ -461,18 +530,63 @@ export default function LessonPackageTracker({
             isoDate: editDraft.date || item.isoDate,
             time: editDraft.time.trim(),
             subject: editDraft.subject.trim() || 'Matematik',
-            topicSummary: editDraft.topicSummary.trim() || item.topicSummary,
+            topicSummary: cleanTopic || item.topicSummary,
             subTopic: editDraft.subTopic.trim(),
             understandingLevel: editDraft.understandingLevel || 'İyi',
-            homework: editDraft.homework.trim(),
-            homeworkDueDate: editDraft.homeworkDueDate.trim(),
+            homework: cleanHw,
+            homeworkDueDate: cleanDue,
             teacherNote: editDraft.teacherNote.trim(),
             updatedAt: new Date().toISOString(),
           }
         : item
     );
+
+    const prevHomeworks = Array.isArray(student?.homeworks) ? student.homeworks : [];
+    let nextHomeworks = prevHomeworks;
+    if (cleanHw) {
+      const linkedIdx = prevHomeworks.findIndex(
+        (h) => h.sourceLogId === editingLogId || h.id === `loghw-${editingLogId}`
+      );
+      if (linkedIdx >= 0) {
+        nextHomeworks = prevHomeworks.map((h, idx) =>
+          idx === linkedIdx
+            ? { ...h, title: cleanHw, due: cleanDue || h.due || 'Sonraki ders', topicSummary: cleanTopic || h.topicSummary }
+            : h
+        );
+      } else if (
+        !prevHomeworks.some(
+          (h) => String(h?.title || '').trim().toLowerCase() === cleanHw.toLowerCase()
+        )
+      ) {
+        nextHomeworks = [
+          {
+            id: `hw-${Date.now()}`,
+            sourceLogId: editingLogId,
+            title: cleanHw,
+            due: cleanDue || 'Sonraki ders',
+            topicSummary: cleanTopic,
+            status: 'Bekliyor',
+          },
+          ...prevHomeworks,
+        ];
+      }
+    }
+
+    const patch = { lessonLogs: nextLogs, homeworks: nextHomeworks };
+    if (nextLogs[0]?.id === editingLogId) {
+      patch.lastLessonSummary = {
+        date: nextLogs[0].date,
+        topic: nextLogs[0].topicSummary,
+        subTopic: nextLogs[0].subTopic || '',
+        understanding: nextLogs[0].understandingLevel || 'İyi',
+        homework: cleanHw,
+        homeworkDueDate: cleanDue,
+        teacherNote: nextLogs[0].teacherNote || '',
+      };
+    }
+
     setEditingLogId(null);
-    await onSavePackageData({ lessonLogs: nextLogs });
+    await onSavePackageData(patch);
   };
 
   // Öğretmen: Ders kaydını sil

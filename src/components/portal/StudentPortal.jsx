@@ -88,7 +88,90 @@ export default function StudentPortal({
   const [newReviewText, setNewReviewText] = useState('');
   const [diagnosticOpen, setDiagnosticOpen] = useState(false);
 
-  const allHomeworks = Array.isArray(activeStudent?.homeworks) ? activeStudent.homeworks : [];
+  const lessonLogs = useMemo(() => {
+    const raw = Array.isArray(activeStudent?.lessonLogs) ? activeStudent.lessonLogs : [];
+    return [...raw].sort((a, b) => {
+      const da = new Date(a?.isoDate || a?.date || a?.createdAt || 0).getTime() || 0;
+      const db = new Date(b?.isoDate || b?.date || b?.createdAt || 0).getTime() || 0;
+      return db - da;
+    });
+  }, [activeStudent?.lessonLogs]);
+
+  const latestLesson = useMemo(() => {
+    const log = lessonLogs[0] || null;
+    const summary = activeStudent?.lastLessonSummary || null;
+    if (log && (log.topicSummary || log.homework || log.homeworkGiven)) {
+      return {
+        date: log.date || log.isoDate || summary?.date || '',
+        topic: log.topicSummary || summary?.topic || '',
+        subTopic: log.subTopic || summary?.subTopic || '',
+        homework: log.homework || log.homeworkGiven || summary?.homework || '',
+        homeworkDueDate: log.homeworkDueDate || summary?.homeworkDueDate || '',
+        teacherNote: log.teacherNote || log.note || summary?.teacherNote || '',
+      };
+    }
+    if (summary && (summary.topic || summary.homework)) {
+      return {
+        date: summary.date || '',
+        topic: summary.topic || '',
+        subTopic: summary.subTopic || '',
+        homework: summary.homework || '',
+        homeworkDueDate: summary.homeworkDueDate || '',
+        teacherNote: summary.teacherNote || '',
+      };
+    }
+    return null;
+  }, [lessonLogs, activeStudent?.lastLessonSummary]);
+
+  const recentTopics = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    for (const log of lessonLogs) {
+      const title = String(log?.topicSummary || '').trim();
+      if (title && !seen.has(title.toLowerCase())) {
+        seen.add(title.toLowerCase());
+        list.push({ title, date: log.date || log.isoDate || '' });
+      }
+    }
+    for (const t of Array.isArray(activeStudent?.topics) ? activeStudent.topics : []) {
+      const title = String(t?.title || '').trim();
+      if (title && !seen.has(title.toLowerCase())) {
+        seen.add(title.toLowerCase());
+        list.push({ title, date: t.date || '' });
+      }
+    }
+    return list.slice(0, 5);
+  }, [lessonLogs, activeStudent?.topics]);
+
+  // Mevcut homeworks + daha önce yalnızca lessonLogs içine yazılmış ödevleri (geriye dönük) birleştir
+  const allHomeworks = useMemo(() => {
+    const direct = Array.isArray(activeStudent?.homeworks) ? activeStudent.homeworks : [];
+    const existingLogIds = new Set(
+      direct.map((h) => h?.sourceLogId).filter(Boolean)
+    );
+    const existingTitles = new Set(
+      direct.map((h) => String(h?.title || '').trim().toLowerCase()).filter(Boolean)
+    );
+    const fromLogs = [];
+    for (const log of lessonLogs) {
+      const hwText = String(log?.homework || log?.homeworkGiven || '').trim();
+      if (!hwText) continue;
+      if (existingLogIds.has(log.id) || existingTitles.has(hwText.toLowerCase())) continue;
+      existingTitles.add(hwText.toLowerCase());
+      fromLogs.push({
+        id: `loghw-${log.id}`,
+        sourceLogId: log.id,
+        title: hwText,
+        due: String(log.homeworkDueDate || '').trim() || 'Sonraki ders',
+        topicSummary: String(log.topicSummary || '').trim(),
+        lessonDate: log.date || log.isoDate || '',
+        status: 'Bekliyor',
+        fromLessonLog: true,
+      });
+    }
+    return [...direct, ...fromLogs];
+  }, [activeStudent?.homeworks, lessonLogs]);
+
   const activeHomeworks = allHomeworks
     .filter((h) => h.status !== 'Tamamlandı')
     .sort((a, b) => (a.status === 'Eksik' ? -1 : b.status === 'Eksik' ? 1 : 0));
@@ -264,6 +347,68 @@ export default function StudentPortal({
             </button>
           </div>
 
+          {/* Son Dersimiz & İşlenen Konu Kartı */}
+          {latestLesson && (
+            <div className="rounded-3xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/70 p-4 sm:p-5 shadow-sm space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 text-xs font-black text-indigo-700 dark:text-indigo-300">
+                  <BookOpen className="w-4 h-4" />
+                  <span>📚 Son Dersimiz & İşlenen Konu</span>
+                </div>
+                {latestLesson.date && (
+                  <span className="rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 px-2.5 py-0.5 text-[10px] font-extrabold">
+                    {latestLesson.date}
+                  </span>
+                )}
+              </div>
+              {latestLesson.topic && (
+                <div className="text-sm font-black text-slate-900 dark:text-white">
+                  {latestLesson.topic}
+                  {latestLesson.subTopic ? (
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                      {' '}• {latestLesson.subTopic}
+                    </span>
+                  ) : null}
+                </div>
+              )}
+              {latestLesson.homework && (
+                <button
+                  type="button"
+                  onClick={() => onChangeTab('assignments')}
+                  className="w-full text-left rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-3 py-2 flex items-center justify-between gap-2 transition hover:bg-amber-100/70"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-extrabold text-amber-800 dark:text-amber-300">
+                      📝 Bu Dersten Verilen Ödev
+                      {latestLesson.homeworkDueDate ? ` · Teslim: ${latestLesson.homeworkDueDate}` : ''}
+                    </div>
+                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      {latestLesson.homework}
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-amber-600 shrink-0" />
+                </button>
+              )}
+              {latestLesson.teacherNote && (
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  💬 {latestLesson.teacherNote}
+                </p>
+              )}
+              {recentTopics.length > 1 && (
+                <div className="pt-1 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-1.5">
+                  {recentTopics.map((t, i) => (
+                    <span
+                      key={`${t.title}-${i}`}
+                      className="rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2.5 py-0.5 text-[10px] font-bold"
+                    >
+                      ✓ {t.title}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Hocandan Sana Mesajı */}
           <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200 p-4 space-y-1.5">
             <div className="text-xs font-black text-indigo-800 flex items-center gap-1.5">
@@ -418,6 +563,23 @@ export default function StudentPortal({
                                 }`}
                               >
                                 {h.title}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                {h.due && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                    ⏰ Teslim: {h.due}
+                                  </span>
+                                )}
+                                {h.topicSummary && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                                    📚 {h.topicSummary}
+                                  </span>
+                                )}
+                                {isPendingApproval && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10px] font-bold text-sky-700">
+                                    ⏳ Öğretmen onayı bekleniyor
+                                  </span>
+                                )}
                               </div>
                               {h.studentNote && (
                                 <div className="text-[11px] text-slate-600 mt-1">

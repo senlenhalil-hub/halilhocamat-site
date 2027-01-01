@@ -774,13 +774,15 @@ test('Halilhocamat PWA & Gerçek Web Push Uçtan Uca Kalite Kontrol Testleri', a
       lessonDate: '18 Aralık',
       lessonCount: 1,
       topicSummary: 'Kareköklü İfadeler Deneme Analizi',
+      homeworkTitle: 'Fenomen 8. Sınıf sf. 42–45',
+      homeworkDueDate: '25 Aralık',
       packageSize: 8,
       usedInPackage: 7,
       totalCompleted: 15,
     },
   });
   assert.equal(pkgLogRes.status, 200);
-  assert.equal(pkgLogRes.json.parentRes.stats.sentCount, 1);
+  assert.equal(pkgLogRes.json.parentRes.stats.sentCount, 2, 'Yapılan ders kaydı hem veli hem öğrenciye bildirilmeli');
 
   // 12d) MEB 2026-2027 Müfredat Motoru Doğrulaması + Müfredat İlerlemesi Veli Push Bildirimi
   const {

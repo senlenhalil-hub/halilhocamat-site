@@ -964,22 +964,29 @@ export default async function handler(req, res) {
         const logId = String(body?.logId || Date.now()).trim();
         const lessonDate = String(body?.lessonDate || 'Bugün').trim();
         const topicSummary = String(body?.topicSummary || '').trim();
+        const homeworkTitle = String(body?.homeworkTitle || '').trim();
+        const homeworkDueDate = String(body?.homeworkDueDate || '').trim();
 
         if (!studentCode) {
           return sendJson(res, 400, { ok: false, error: 'Öğrenci kodu eksik.' });
         }
 
-        const title = `${studentName} — Yapılan Ders Kaydı`;
-        const bodyText = `${lessonDate} tarihli dersimiz tamamlandı${
-          topicSummary ? `: "${topicSummary}"` : ''
-        }. Ayrıntıları Veli Takip Panelinden inceleyebilirsiniz.`;
+        const title = homeworkTitle
+          ? `${studentName} — Ders Özeti & Yeni Ödev`
+          : `${studentName} — Yapılan Ders Kaydı`;
+        const parts = [`${lessonDate} tarihli dersimiz tamamlandı`];
+        if (topicSummary) parts.push(`Konu: "${topicSummary}"`);
+        if (homeworkTitle) {
+          parts.push(`Ödev: "${homeworkTitle}"${homeworkDueDate ? ` (Teslim: ${homeworkDueDate})` : ''}`);
+        }
+        const bodyText = `${parts.join(' · ')}. Ayrıntıları Veli ve Öğrenci Panelinden inceleyebilirsiniz.`;
 
         const parentRes = await dispatchNotification({
           teacherId: session.teacherId,
           title,
           body: bodyText,
           type: 'private_lesson_info',
-          targetAudience: 'parent_specific',
+          targetAudience: 'student_and_parent',
           targetStudentCode: studentCode,
           actionUrl: '/veli',
           eventKey: `auto_lesson_log:${studentCode}:${logId}`,

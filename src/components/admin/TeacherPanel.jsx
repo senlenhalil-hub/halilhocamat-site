@@ -379,8 +379,10 @@ export default function TeacherPanel({
           ? [
               {
                 id: `hw-${nowId}`,
+                sourceLogId: logId,
                 title: homeworkTitle,
                 due: homeworkDue || 'Sonraki ders',
+                topicSummary: topicTitle,
                 status: 'Bekliyor',
               },
               ...(s.homeworks || []),
@@ -405,6 +407,8 @@ export default function TeacherPanel({
             topic: topicTitle,
             understanding,
             homework: homeworkTitle || '',
+            homeworkDueDate: homeworkTitle ? homeworkDue || '' : '',
+            teacherNote: parentComment || '',
           },
           curriculumProgress: {
             themes: prevProgress.themes || {},
@@ -425,10 +429,12 @@ export default function TeacherPanel({
         studentName: student.name,
         logId,
         lessonDate,
-        topicSummary: `${topicTitle}${homeworkTitle ? ` · Ödev: ${homeworkTitle}` : ''}`,
+        topicSummary: topicTitle,
+        homeworkTitle: homeworkTitle || '',
+        homeworkDueDate: homeworkTitle ? homeworkDue || '' : '',
         clientHints: { students: nextStudents },
       });
-      notify(`${student.name} dersi kaydedildi ve veliye bildirim gönderildi.`);
+      notify(`${student.name} dersi kaydedildi; veli ve öğrenciye bildirim gönderildi.`);
     } else {
       notify(`${student.name} dersi kaydedildi.`);
     }
@@ -1084,7 +1090,14 @@ export default function TeacherPanel({
                     onOpenAiGenerator={onOpenAiGenerator}
                     onPreviewStudentPortal={onPreviewStudentPortal}
                     onUpdateStudent={updateStudent}
-                    onNotifyParentPush={async ({ logId, lessonDate, topicSummary, nextStudents }) => {
+                    onNotifyParentPush={async ({
+                      logId,
+                      lessonDate,
+                      topicSummary,
+                      homeworkTitle,
+                      homeworkDueDate,
+                      nextStudents,
+                    }) => {
                       if (!adminSession?.token) {
                         notify('Ders kaydı işlendi.');
                         return;
@@ -1097,9 +1110,11 @@ export default function TeacherPanel({
                         logId,
                         lessonDate,
                         topicSummary,
+                        homeworkTitle: homeworkTitle || '',
+                        homeworkDueDate: homeworkDueDate || '',
                         clientHints: { students: nextStudents },
                       });
-                      notify('Ders kaydı işlendi ve veliye bildirildi.');
+                      notify('Ders kaydı işlendi; veli ve öğrenciye bildirildi.');
                     }}
                     onApproveHomework={handleApproveHomework}
                     onAddHomework={async (st, title, due) => {
