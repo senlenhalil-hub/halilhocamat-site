@@ -2551,12 +2551,23 @@ export default function App() {
                   onUnreadCountChange={setPortalUnreadCount}
                   pushRefreshTick={pushRefreshTick}
                   requests={requests}
+                  schedule={schedule}
                   mySubmittedRequestIds={mySubmittedRequestIds}
-                  hasScheduleSnapshot={hasScheduleSnapshot}
-                  availableSlotCount={availableSlotCount}
-                  onOpenCalendar={() => {
-                    navigateView('home');
-                    selectHomeTab('takvim');
+                  onSubmitPortalRequest={async (payload) => {
+                    const res = await createLessonRequest(payload);
+                    if (res?.ok && res?.item) {
+                      setRequests((prev) => [res.item, ...(prev || [])]);
+                      setMySubmittedRequestIds((prev) => {
+                        const next = [res.item.id, ...(prev || [])].slice(0, 40);
+                        try {
+                          localStorage.setItem('halilhocamat_my_req_ids', JSON.stringify(next));
+                        } catch {
+                          // ignore
+                        }
+                        return next;
+                      });
+                    }
+                    return res;
                   }}
                   onOpenInstallModal={() => setOpenInstallModal(true)}
                   onNavigateActionUrl={handleActionUrlNavigation}
@@ -2571,8 +2582,7 @@ export default function App() {
                     handlePortalLookup();
                   }}
                   ScoreChart={ScoreChart}
-                  portalTopicFilter={portalTopicFilter}
-                  setPortalTopicFilter={setPortalTopicFilter}
+                  notify={notify}
                 />
               ) : (
                 <StudentPortal
@@ -2771,21 +2781,25 @@ export default function App() {
         <div key={homeTab} className="hh-tab-anim">
           {/* SEKME 1: ANA SAYFA (KEŞFET) */}
           {homeTab === 'kesfet' && (
-            <div className="max-w-5xl mx-auto px-4 py-4 sm:py-7 space-y-4 sm:space-y-5">
-              {settings.examCampEnabled !== false && (
-                <section className="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-indigo-700 text-white p-4 sm:p-5 shadow-xl border border-indigo-300/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+            <div className="max-w-5xl mx-auto px-4 py-5 sm:py-7 space-y-5">
+              {/* Dinamik Duyuru / Kamp Banner'ı (Yalnızca Ayarlar'dan açık bırakıldıysa gösterilir) */}
+              {Boolean(settings.examCampEnabled) && (
+                <section className="rounded-2xl bg-indigo-600 text-white p-4 sm:p-5 shadow-sm border border-indigo-500 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
                   <div className="min-w-0 space-y-1">
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/25 px-2.5 py-0.5 text-[10px] font-black tracking-wide uppercase">
-                      <Calendar className="w-3 h-3" />
-                      <span>3 Ocak • Ücretsiz Kamp</span>
-                    </div>
+                    {settings.examCampBadge && (
+                      <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[10.5px] font-bold tracking-wide uppercase">
+                        <Calendar className="w-3 h-3" />
+                        <span>{settings.examCampBadge}</span>
+                      </div>
+                    )}
                     <h2 className="text-base sm:text-lg font-extrabold leading-snug">
-                      {settings.examCampTitle || '3 Ocak Ücretsiz Yazılıya Hazırlık Dersleri'}
+                      {settings.examCampTitle || 'Ücretsiz Yazılıya Hazırlık Dersleri'}
                     </h2>
-                    <p className="text-xs text-indigo-100 leading-relaxed">
-                      {settings.examCampSubtitle ||
-                        '5, 6 ve 7. sınıflar için canlı yazılı kampına ücretsiz katıl, yerini şimdiden ayırt.'}
-                    </p>
+                    {settings.examCampSubtitle && (
+                      <p className="text-xs text-indigo-100 leading-relaxed">
+                        {settings.examCampSubtitle}
+                      </p>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -2793,7 +2807,7 @@ export default function App() {
                       setExamCampSuccess(null);
                       setExamCampOpen(true);
                     }}
-                    className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs sm:text-sm shadow-md active:scale-[0.98] transition shrink-0 inline-flex items-center justify-center gap-1.5"
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 font-extrabold text-xs sm:text-sm shadow-sm active:scale-[0.98] transition shrink-0 inline-flex items-center justify-center gap-1.5"
                   >
                     <span>Ücretsiz Kayıt Oluştur</span>
                     <ArrowRight className="w-4 h-4" />
@@ -2801,262 +2815,228 @@ export default function App() {
                 </section>
               )}
 
-              {/* 1. VİTRİN HERO: AÇILIR AÇILMAZ MATEMATİK ÖZEL DERSİ KİMLİĞİ */}
-              <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#070d26] via-[#101942] to-[#1e1b4b] text-white p-5 sm:p-7 shadow-2xl border border-indigo-400/20">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 overflow-hidden select-none"
-                >
-                  <div className="hh-hero-grid absolute inset-0 opacity-75" />
-                  <div className="absolute -top-16 -right-14 w-56 h-56 rounded-full bg-blue-500/25 blur-3xl" />
-                  <div className="absolute -bottom-16 -left-12 w-56 h-56 rounded-full bg-violet-500/25 blur-3xl" />
-                  <span className="absolute bottom-2 left-1/3 font-serif font-black text-5xl text-violet-300/[0.08]">∫</span>
-                  <span className="absolute top-3 left-1/2 font-serif font-black text-3xl text-emerald-300/[0.09]">√x</span>
-                </div>
+              {/* 1. TEMİZ KURUMSAL HERO + 2 NET BUTON */}
+              <section className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-8 shadow-sm">
+                <div className="grid md:grid-cols-12 gap-6 items-center">
+                  <div className="md:col-span-8 space-y-4">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-200/80 dark:border-indigo-800 px-3 py-1 text-[11px] font-extrabold text-indigo-700 dark:text-indigo-300">
+                      <span>Birebir Matematik &amp; Geometri Özel Dersi • 3–12. Sınıflar</span>
+                    </span>
 
-                <div className="relative z-10 grid md:grid-cols-12 gap-5 items-center">
-                  {/* Sol: Net Mesaj + Doğrudan Aksiyonlar */}
-                  <div className="md:col-span-7 space-y-3.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/25 border border-indigo-300/35 px-3 py-1 text-[11px] font-black tracking-wide text-indigo-100">
-                        <span>📐</span>
-                        <span>BİREBİR MATEMATİK & GEOMETRİ ÖZEL DERSİ</span>
-                      </span>
-                    </div>
-
-                    <h1 className="text-2xl sm:text-4xl font-black tracking-tight leading-[1.12]">
+                    <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white leading-[1.15]">
                       Benimle tanış,{' '}
-                      <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-cyan-200 to-emerald-300">
+                      <span className="text-indigo-600 dark:text-indigo-400">
                         matematikle yeniden tanış!
                       </span>
                     </h1>
 
-                    <p className="text-xs sm:text-sm text-slate-200/90 leading-relaxed max-w-xl">
-                      <strong>3–12. Sınıflar (LGS · TYT · AYT)</strong> için tablet & mobil kütüphane destekli,
-                      ezberletmeyen birebir özel dersler ve anlık veli gelişim takibi.
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
+                      LGS, TYT, AYT ve okul yazılıları için tablet kütüphane destekli birebir dersler,
+                      planlı ödev takibi ve veliye şeffaf gelişim raporları.
                     </p>
 
-                    <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
+                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
                       <button
                         type="button"
-                        onClick={() => setHomeDiagnosticOpen(true)}
-                        className="inline-flex items-center gap-2 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black px-5 py-3 text-xs sm:text-sm shadow-lg shadow-emerald-500/20 active:scale-[0.97] transition"
+                        onClick={() => selectHomeTab('takvim')}
+                        className="min-h-[46px] inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-5 py-2.5 text-xs sm:text-sm shadow-sm active:scale-[0.98] transition"
                       >
-                        <Compass className="w-4 h-4" />
-                        <span>Ücretsiz Seviye Testi</span>
+                        <Calendar className="w-4 h-4" />
+                        <span>Ders Talebi</span>
                         <ChevronRight className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigateView('portal')}
+                        className="min-h-[46px] inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-indigo-400 text-slate-800 dark:text-slate-100 font-extrabold px-5 py-2.5 text-xs sm:text-sm active:scale-[0.98] transition"
+                      >
+                        <UserCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                        <span>Veli / Öğrenci Girişi</span>
                       </button>
                     </div>
                   </div>
 
-                  {/* Sağ: Matematiksel Koordinat Grafiği + Eğitmen Kartı */}
-                  <div className="md:col-span-5 space-y-2.5">
-                    <div className="relative overflow-hidden rounded-2xl bg-slate-950/60 border border-sky-400/25 p-3.5 backdrop-blur-md">
-                      <div className="flex items-center justify-between text-[10.5px] font-bold text-sky-200 mb-2">
-                        <span className="font-mono text-emerald-300">f(x) = x² · a²+b²=c²</span>
-                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-white">
-                          LGS · TYT · AYT
-                        </span>
+                  {/* Sağ: Eğitmen Özeti */}
+                  <div className="md:col-span-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-4 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-2xl bg-indigo-600/10 border border-indigo-200 dark:border-indigo-800 p-0.5 shrink-0">
+                        {settings.profilePhotoUrl ? (
+                          <img
+                            src={settings.profilePhotoUrl}
+                            alt={displayTeacherName}
+                            className="w-full h-full rounded-[14px] object-cover bg-slate-900"
+                          />
+                        ) : (
+                          <div className="w-full h-full rounded-[14px] bg-indigo-600 text-white flex items-center justify-center text-sm font-black">
+                            HŞ
+                          </div>
+                        )}
                       </div>
-
-                      <svg
-                        viewBox="0 0 280 110"
-                        className="w-full h-24 sm:h-28 overflow-visible"
-                        aria-hidden="true"
-                      >
-                        {/* Koordinat eksenleri */}
-                        <line x1="16" y1="88" x2="264" y2="88" stroke="rgba(148,163,184,0.35)" strokeWidth="1.2" />
-                        <line x1="78" y1="10" x2="78" y2="100" stroke="rgba(148,163,184,0.35)" strokeWidth="1.2" />
-                        {/* Parabol eğrisi */}
-                        <path
-                          d="M24 22 Q78 130 132 22"
-                          fill="none"
-                          stroke="#38bdf8"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                        />
-                        <circle cx="78" cy="76" r="4" fill="#34d399" />
-                        {/* Dik üçgen */}
-                        <path
-                          d="M168 88 L168 30 L246 88 Z"
-                          fill="rgba(139,92,246,0.18)"
-                          stroke="#a78bfa"
-                          strokeWidth="2"
-                          strokeLinejoin="round"
-                        />
-                        <rect x="168" y="76" width="12" height="12" fill="none" stroke="#a78bfa" strokeWidth="1.5" />
-                        {/* Formül etiketleri */}
-                        <text x="114" y="20" fill="#7dd3fc" fontSize="11" fontFamily="monospace" fontWeight="700">y = x²</text>
-                        <text x="208" y="54" fill="#ddd6fe" fontSize="11" fontFamily="monospace" fontWeight="700">c</text>
-                        <text x="155" y="62" fill="#ddd6fe" fontSize="10" fontFamily="monospace" fontWeight="700">a</text>
-                        <text x="202" y="102" fill="#ddd6fe" fontSize="10" fontFamily="monospace" fontWeight="700">b</text>
-                      </svg>
-
-                      {/* Eğitmen Kimlik Şeridi */}
-                      <div className="mt-2 pt-2.5 border-t border-white/10 flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-500 to-emerald-400 p-0.5 shrink-0 hh-float-slow">
-                          {settings.profilePhotoUrl ? (
-                            <img
-                              src={settings.profilePhotoUrl}
-                              alt={displayTeacherName}
-                              className="w-full h-full rounded-[10px] object-cover bg-slate-900"
-                            />
-                          ) : (
-                            <div className="w-full h-full rounded-[10px] bg-slate-900 flex items-center justify-center text-xs font-black">
-                              HŞ
-                            </div>
-                          )}
+                      <div className="min-w-0">
+                        <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                          {displayTeacherName}
                         </div>
-                        <div className="min-w-0 text-xs">
-                          <div className="font-extrabold text-white truncate">{displayTeacherName}</div>
-                          <div className="text-[11px] text-sky-200 truncate">{displayCity}</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                          {displayCity}
                         </div>
+                      </div>
+                    </div>
+                    <div className="divide-y divide-slate-200 dark:divide-slate-700 text-xs text-slate-700 dark:text-slate-300">
+                      <div className="py-2 flex items-center gap-2">
+                        <Tablet className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <span>Tablet kütüphane &amp; görsel anlatım</span>
+                      </div>
+                      <div className="py-2 flex items-center gap-2">
+                        <TrendingUp className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <span>Anlık ödev &amp; veli gelişim takibi</span>
+                      </div>
+                      <div className="pt-2 flex items-center gap-2">
+                        <ShieldCheck className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <span>LGS · TYT · AYT · Okul Destek</span>
                       </div>
                     </div>
                   </div>
                 </div>
-
-                {/* Alt Güven / Özellik Şeridi */}
-                <div className="relative z-10 mt-4 pt-3.5 border-t border-white/10 grid grid-cols-3 gap-2 text-[10.5px] sm:text-xs font-bold text-slate-200">
-                  <div className="flex items-center gap-1.5 truncate">
-                    <Tablet className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                    <span className="truncate">Tablet Kütüphane</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 truncate">
-                    <TrendingUp className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-                    <span className="truncate">Ödev & Gelişim Takibi</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 truncate">
-                    <ShieldCheck className="w-3.5 h-3.5 text-violet-300 shrink-0" />
-                    <span className="truncate">Birebir İlgili Anlatım</span>
-                  </div>
-                </div>
               </section>
 
-              {/* 2. 4'LÜ HIZLI ERİŞİM KARTLARI (BENTO GRID) */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-                <button
-                  type="button"
-                  onClick={() => navigateView('portal')}
-                  className="rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-600 text-white p-3.5 sm:p-4 text-left shadow-md flex flex-col justify-between gap-2 active:scale-[0.97] transition"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
-                      <UserCheck className="w-4 h-4" />
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-white/75" />
-                  </div>
-                  <div>
-                    <div className="font-black text-xs sm:text-sm">Veli / Öğrenci</div>
-                    <div className="text-[11px] text-blue-100 mt-0.5">Ödev, soru sor & XP</div>
-                  </div>
-                </button>
-
+              {/* 2. KOMPAKT CANLI MÜSAİTLİK ÖZETİ & ÜCRETSİZ SEVİYE TESTİ */}
+              <div className="grid sm:grid-cols-2 gap-3.5">
                 <button
                   type="button"
                   onClick={() => selectHomeTab('takvim')}
-                  className="rounded-2xl bg-white hover:border-emerald-300 border border-slate-200 p-3.5 sm:p-4 text-left shadow-sm flex flex-col justify-between gap-2 active:scale-[0.97] transition"
+                  className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 p-4 sm:p-5 text-left shadow-sm flex items-center justify-between gap-3 transition active:scale-[0.99]"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
-                      <Calendar className="w-4 h-4" />
-                    </span>
-                    <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-black text-emerald-700">
-                      Program
-                    </span>
+                  <div className="space-y-1 min-w-0">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      <Calendar className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                      <span>Canlı Haftalık Program</span>
+                    </div>
+                    <div className="text-base font-extrabold text-slate-900 dark:text-white">
+                      {hasScheduleSnapshot ? (
+                        <>Müsait Ders Saatlerini İncele ({availableSlotCount} açık)</>
+                      ) : (
+                        <span className="inline-block h-5 w-44 rounded bg-slate-200 dark:bg-slate-700 animate-pulse align-middle" />
+                      )}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      Gün ve saat seçerek anında ön-rezervasyon oluşturun.
+                    </div>
                   </div>
-                  <div>
-                    <div className="font-black text-xs sm:text-sm text-slate-900">Müsait Takvim</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">Saat seç, hızlı talep gönder</div>
-                  </div>
+                  <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => selectHomeTab('analiz')}
-                  className="rounded-2xl bg-white hover:border-indigo-300 border border-slate-200 p-3.5 sm:p-4 text-left shadow-sm flex flex-col justify-between gap-2 active:scale-[0.97] transition"
+                  onClick={() => setHomeDiagnosticOpen(true)}
+                  className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 p-4 sm:p-5 text-left shadow-sm flex items-center justify-between gap-3 transition active:scale-[0.99]"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center">
+                  <div className="space-y-1 min-w-0">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                      <Compass className="w-3.5 h-3.5" />
+                      <span>2–11. Sınıflar MEB Kazanım Tarama</span>
+                    </div>
+                    <div className="text-base font-extrabold text-slate-900 dark:text-white">
+                      Ücretsiz Seviye Testine Başla
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      Eksik kazanımları tespit edip kişisel çalışma rotanı çıkar.
+                    </div>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
+                </button>
+              </div>
+
+              {/* Hızlı Kısayollar Şeridi (Program Analizi + Kaynaklar & 3B Lab) */}
+              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 grid sm:grid-cols-2 shadow-sm overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => selectHomeTab('analiz')}
+                  className="p-4 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 flex items-center justify-between gap-3 transition"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                       <Compass className="w-4 h-4" />
                     </span>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                    <div className="min-w-0">
+                      <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                        Matematik Check-Up &amp; Ders Saati Hesaplayıcı
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        4 adımda hedefe özel haftalık program
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <div className="font-black text-xs sm:text-sm text-slate-900">Program Analizi</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">4 adımda çalışma planı</div>
-                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                 </button>
 
                 <button
                   type="button"
                   onClick={() => selectHomeTab('kaynaklar')}
-                  className="rounded-2xl bg-white hover:border-amber-300 border border-slate-200 p-3.5 sm:p-4 text-left shadow-sm flex flex-col justify-between gap-2 active:scale-[0.97] transition"
+                  className="p-4 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 flex items-center justify-between gap-3 transition"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                       <BookOpen className="w-4 h-4" />
                     </span>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                    <div className="min-w-0">
+                      <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                        Ücretsiz PDF, Kesitler &amp; 3B Formül Kutusu
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        Etkileşimli geometri laboratuvarı ve çalışma notları
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <div className="font-black text-xs sm:text-sm text-slate-900">PDF & Kesitler</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">Çözüm videoları & notlar</div>
-                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                 </button>
               </div>
 
-              {/* 3. GÜNÜN MATEMATİK SORUSU — HEMEN ÜST BÖLÜMDE ETKİLEŞİM */}
+              {/* 3. SAKİN ALT KARTLAR: GÜNÜN MATEMATİK SORUSU & STRATEJİ */}
               <DailyMathChallenge />
 
-              {/* 4. HAFTANIN MATEMATİK STRATEJİSİ / PÜF NOKTASI (Yalnızca öğretmen tarafından yönetilir) */}
               {quotes.length > 0 && (
-                <div className="rounded-3xl bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900 text-white p-4 sm:p-5 shadow-md space-y-3 border border-white/10">
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="space-y-1.5 min-w-0">
-                      <div className="inline-flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-blue-200">
-                        <Quote className="w-3.5 h-3.5" />
-                        Haftanın Matematik Stratejisi &amp; Püf Noktası
-                      </div>
-                      <p className="text-sm sm:text-base font-bold leading-snug">
-                        “{quotes[quoteIdx % quotes.length]?.text}”
-                      </p>
-                      <div className="text-xs text-blue-200 font-semibold">
-                        — {quotes[quoteIdx % quotes.length]?.author}
-                      </div>
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                      <Quote className="w-3.5 h-3.5" />
+                      <span>Haftanın Matematik Stratejisi</span>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setQuoteIdx((i) => (i + 1) % Math.max(1, quotes.length))}
-                        className="rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white px-3 py-1.5 text-[11px] font-extrabold active:scale-[0.96] transition"
-                      >
-                        Sonraki →
-                      </button>
+                    <p className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                      “{quotes[quoteIdx % quotes.length]?.text}”
+                    </p>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      — {quotes[quoteIdx % quotes.length]?.author}
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setQuoteIdx((i) => (i + 1) % Math.max(1, quotes.length))}
+                    className="min-h-[38px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-indigo-400 text-slate-700 dark:text-slate-200 px-3.5 py-1.5 text-xs font-bold shrink-0 transition"
+                  >
+                    Sonraki →
+                  </button>
                 </div>
               )}
 
-              {/* 6. AKILLI UYGULAMA YÜKLEME KARTI (Standalone modda otomatik gizli) */}
+              {/* 4. SAKİN PWA KURULUM KARTI (Standalone modda otomatik gizli) */}
               {!isStandaloneApp && (
-                <div className="rounded-2xl bg-gradient-to-r from-[#0b1230] via-indigo-950 to-slate-900 text-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md border border-indigo-400/20">
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
                   <div className="flex items-center gap-3 min-w-0">
                     <img
                       src="/apple-touch-icon.png"
                       alt="Halil Hoca Matematik"
-                      className="w-10 h-10 rounded-xl border border-white/20 shrink-0"
+                      className="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0"
                     />
                     <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-extrabold">
-                        📲 Halil Hoca Matematik Uygulamasını Yükle
+                      <div className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
+                        Halil Hoca Matematik Uygulamasını Yükle
                       </div>
-                      <div className="text-[11px] text-blue-200 truncate">
+                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
                         {deviceInfo.isAndroid
-                          ? 'Android telefonuna tek dokunuşla ekle, bildirimleri kaçırma'
+                          ? 'Android ana ekranına ekle, ders ve ödev bildirimlerini anında al'
                           : deviceInfo.isIOS
                             ? 'iPhone ana ekranına ekle, uygulama gibi kullan'
-                            : 'iPhone ve Android’e ekle, bildirimleri kaçırma'}
+                            : 'Telefonuna ekle, bildirimleri kaçırma'}
                       </div>
                     </div>
                   </div>
@@ -3064,7 +3044,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleSmartInstallClick}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold px-3.5 py-2 text-xs shadow-sm active:scale-[0.97] transition"
+                      className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 font-extrabold px-3.5 py-2 text-xs transition"
                     >
                       {deviceInfo.isAndroid ? (
                         <>
@@ -3088,7 +3068,7 @@ export default function App() {
                       onClick={() =>
                         setOpenInstallModal(deviceInfo.isAndroid ? 'android' : 'ios')
                       }
-                      className="rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold px-3 py-2 text-xs active:scale-[0.97] transition"
+                      className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold px-3 py-2 text-xs transition"
                     >
                       Rehber
                     </button>

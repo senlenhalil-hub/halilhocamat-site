@@ -43,16 +43,54 @@ import { getIstanbulTodayIso } from '../../lib/dateTr';
 import AcademicAssessmentModal from './AcademicAssessmentModal';
 import HomeAnalysisHub, { printHtmlReport } from '../home/HomeAnalysisHub';
 
-const TABS = [
-  { id: 'overview', label: 'Genel', icon: BarChart3 },
-  { id: 'students', label: 'Öğrenciler', icon: Users },
-  { id: 'topics', label: 'Konular', icon: BookOpen },
-  { id: 'exams', label: 'Sınavlar', icon: FileCheck2 },
-  { id: 'errors', label: 'Hatalar', icon: PieChart },
-  { id: 'alerts', label: 'Uyarılar', icon: ShieldAlert },
-  { id: 'ai', label: 'AI Rapor', icon: Sparkles },
-  { id: 'quick', label: 'Hızlı Analiz', icon: Target },
+const TAB_GROUPS = [
+  {
+    id: 'general',
+    label: 'Genel & Uyarılar',
+    icon: BarChart3,
+    defaultTab: 'overview',
+    children: [
+      { id: 'overview', label: 'Genel Bakış', icon: BarChart3 },
+      { id: 'alerts', label: 'Uyarılar', icon: ShieldAlert },
+    ],
+  },
+  {
+    id: 'student_topics',
+    label: 'Öğrenci & Konular',
+    icon: Users,
+    defaultTab: 'students',
+    children: [
+      { id: 'students', label: 'Akademik Profil', icon: Users },
+      { id: 'topics', label: 'Konu & Kazanımlar', icon: BookOpen },
+    ],
+  },
+  {
+    id: 'exams_errors',
+    label: 'Sınav & Hatalar',
+    icon: FileCheck2,
+    defaultTab: 'exams',
+    children: [
+      { id: 'exams', label: 'Sınavlar & ZBP', icon: FileCheck2 },
+      { id: 'errors', label: 'Hata Analizi', icon: PieChart },
+    ],
+  },
+  {
+    id: 'ai_quick',
+    label: 'AI Rapor & Hızlı Analiz',
+    icon: Sparkles,
+    defaultTab: 'ai',
+    children: [
+      { id: 'ai', label: 'AI Gelişim Raporu', icon: Sparkles },
+      { id: 'quick', label: 'Hızlı Analiz & Plan', icon: Target },
+    ],
+  },
 ];
+
+function getGroupForSubTab(subTab) {
+  return (
+    TAB_GROUPS.find((g) => g.children.some((c) => c.id === subTab)) || TAB_GROUPS[0]
+  );
+}
 
 const RANGE_PRESETS = [
   { id: '7d', label: 'Son 7 Gün' },
@@ -643,26 +681,28 @@ export default function AcademicAnalysisCenter({
           </button>
         </div>
 
-        {/* 8 Sekme Navigasyonu (Masaüstünde taşmasız flex-wrap) */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {TABS.map((t) => {
-            const Icon = t.icon;
-            const active = subTab === t.id;
+        {/* 4 Sade Üst Sekme (8 araç, 4 mantıksal grupta toplanır) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          {TAB_GROUPS.map((grp) => {
+            const Icon = grp.icon;
+            const active = getGroupForSubTab(subTab).id === grp.id;
             return (
               <button
-                key={t.id}
+                key={grp.id}
                 type="button"
-                onClick={() => setSubTab(t.id)}
-                className={`min-h-[38px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 transition ${
+                onClick={() => {
+                  if (!active) setSubTab(grp.defaultTab);
+                }}
+                className={`min-h-[42px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition ${
                   active
                     ? 'bg-indigo-600 text-white shadow'
                     : 'bg-white/10 text-slate-200 hover:bg-white/20'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{t.label}</span>
-                {t.id === 'alerts' && unreadAlertsCount > 0 && (
-                  <span className="rounded-full bg-rose-500 text-white text-[10px] font-black px-1.5 py-0.5">
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{grp.label}</span>
+                {grp.id === 'general' && unreadAlertsCount > 0 && (
+                  <span className="rounded-full bg-rose-500 text-white text-[10px] font-black px-1.5 py-0.5 shrink-0">
                     {unreadAlertsCount}
                   </span>
                 )}
@@ -683,7 +723,7 @@ export default function AcademicAnalysisCenter({
               onClick={() => setRangePreset(rp.id)}
               className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
                 rangePreset === rp.id
-                  ? 'bg-cyan-400 text-slate-950'
+                  ? 'bg-indigo-500 text-white'
                   : 'bg-slate-800/80 text-slate-200 hover:bg-slate-700'
               }`}
             >
@@ -728,6 +768,39 @@ export default function AcademicAnalysisCenter({
           </div>
         </div>
       </div>
+
+      {/* Aktif Grup Alt Görünüm Seçici (2'li sade çubuk) */}
+      {(() => {
+        const activeGroup = getGroupForSubTab(subTab);
+        return (
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-900 p-1">
+            {activeGroup.children.map((ch) => {
+              const Icon = ch.icon;
+              const isSelected = subTab === ch.id;
+              return (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => setSubTab(ch.id)}
+                  className={`min-h-[40px] rounded-xl px-3 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition ${
+                    isSelected
+                      ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{ch.label}</span>
+                  {ch.id === 'alerts' && unreadAlertsCount > 0 && (
+                    <span className="rounded-full bg-rose-600 text-white text-[10px] font-black px-1.5 py-0.5 shrink-0">
+                      {unreadAlertsCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        );
+      })()}
 
       {/* Öğrenci Seçici (Genel Bakış, Uyarılar ve Hızlı Analiz dışındaki sekmelerde) */}
       {subTab !== 'overview' && subTab !== 'alerts' && subTab !== 'quick' && (

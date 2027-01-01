@@ -462,42 +462,63 @@ export default function TeacherMoreView({
 
       {subSection === 'ayarlar' && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 grid sm:grid-cols-2 gap-4">
-          <div className="sm:col-span-2 rounded-2xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/30 p-4 space-y-3">
+          <div className="sm:col-span-2 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-4 space-y-3">
             <label className="flex items-center justify-between gap-3 cursor-pointer">
               <div>
                 <div className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
-                  Girişte “Ücretsiz Yazılıya Hazırlık” Kayıt Alanını Göster
+                  Ana Sayfa Dinamik Duyuru / Kamp Banner&apos;ı
                 </div>
                 <div className="text-[11px] text-slate-600 dark:text-slate-300">
-                  Yazılıdan sonra kapatıp Kaydet’e bastığınızda ana sayfadan anında kalkar.
+                  Açıkken ana sayfanın üstünde duyuru banner&apos;ı görünür; kapattığınızda tamamen gizlenir.
                 </div>
               </div>
               <input
                 type="checkbox"
-                checked={settings.examCampEnabled !== false}
+                checked={Boolean(settings.examCampEnabled)}
                 onChange={(e) =>
                   setSettings((p) => ({ ...p, examCampEnabled: e.target.checked }))
                 }
                 className="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
               />
             </label>
-            {settings.examCampEnabled !== false && (
+            {Boolean(settings.examCampEnabled) && (
               <div className="space-y-2.5 pt-1">
-                <div className="grid sm:grid-cols-2 gap-2.5">
-                  <input
-                    value={settings.examCampTitle || ''}
-                    onChange={(e) => setSettings((p) => ({ ...p, examCampTitle: e.target.value }))}
-                    placeholder="Kamp Başlığı"
-                    className="min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-bold text-slate-900 dark:text-white"
-                  />
+                <div className="grid sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[10.5px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                      Tarih / Etiket
+                    </label>
+                    <input
+                      value={settings.examCampBadge || ''}
+                      onChange={(e) => setSettings((p) => ({ ...p, examCampBadge: e.target.value }))}
+                      placeholder="Örn: Ücretsiz Canlı Kamp"
+                      className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[10.5px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                      Duyuru Başlığı
+                    </label>
+                    <input
+                      value={settings.examCampTitle || ''}
+                      onChange={(e) => setSettings((p) => ({ ...p, examCampTitle: e.target.value }))}
+                      placeholder="Örn: Ücretsiz Yazılıya Hazırlık Dersleri"
+                      className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[10.5px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                    Açıklama Metni
+                  </label>
                   <input
                     value={settings.examCampSubtitle || ''}
                     onChange={(e) => setSettings((p) => ({ ...p, examCampSubtitle: e.target.value }))}
-                    placeholder="Kısa açıklama"
-                    className="min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+                    placeholder="Örn: 5, 6 ve 7. sınıflar için canlı yazılı kampına ücretsiz kayıt oluşturun."
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-xs text-slate-900 dark:text-white"
                   />
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-indigo-100 dark:border-indigo-900 px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs">
                   <span className="font-mono text-[11px] text-indigo-700 dark:text-indigo-300 truncate">
                     {typeof window !== 'undefined' ? `${window.location.origin}/kayit` : '/kayit'}
                   </span>

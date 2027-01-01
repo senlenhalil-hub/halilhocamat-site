@@ -11,13 +11,16 @@ import {
   ClipboardCheck,
   Copy,
   CreditCard,
+  Edit3,
   Eye,
   LineChart,
+  Lock,
   MessageSquare,
   Phone,
   Pin,
   Plus,
   Printer,
+  RotateCcw,
   Search,
   Sparkles,
   Trash2,
@@ -41,6 +44,8 @@ import {
   formatParentSalutation,
   getParentPhone,
 } from '../../lib/whatsappTemplates';
+import { getIstanbulTodayIso } from '../../lib/dateTr';
+import { LESSON_STATUS_META, normalizeLessonStatus } from '../../lib/calendarSync';
 
 function trNorm(str) {
   return String(str || '')
@@ -49,9 +54,13 @@ function trNorm(str) {
 }
 
 function getNextLesson(student) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getIstanbulTodayIso();
   const upcoming = (student?.plannedLessons || [])
-    .filter((ls) => !ls.date || ls.date >= today)
+    .filter((ls) => {
+      const st = normalizeLessonStatus(ls.status);
+      if (st === 'cancelled' || st === 'completed') return false;
+      return !ls.date || ls.date >= today;
+    })
     .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
   return upcoming[0] || null;
 }
@@ -79,12 +88,15 @@ export default function TeacherStudentsView({
   setStudentSubTab,
   adminSession,
   payments,
+  privateNotes = [],
+  onSavePrivateNotes,
   needsMigration,
   templates,
   onSavePayments,
   onScheduleUndo,
   onOpenAddStudent,
   onOpenFinishLesson,
+  onDeleteLessonLog,
   ScoreChart,
   onOpenWorksheetGenerator,
   onOpenAiGenerator,
@@ -92,6 +104,7 @@ export default function TeacherStudentsView({
   onUpdateStudent,
   onNotifyParentPush,
   onApproveHomework,
+  onRequestHomeworkRevision,
   onAddHomework,
   onDeleteHomework,
   onAddPlannedLesson,
@@ -109,6 +122,16 @@ export default function TeacherStudentsView({
   const [showArchived, setShowArchived] = useState(false);
   const [mobileShowDetail, setMobileShowDetail] = useState(Boolean(editingStudentCode));
   const [xpRefreshKey, setXpRefreshKey] = useState(0);
+
+  // Zaman çizelgesi görünürlük filtresi (Tümü / Veliye Açık / Sadece Öğretmen)
+  const [timelineFilter, setTimelineFilter] = useState('all');
+  const [showAddPrivateNote, setShowAddPrivateNote] = useState(false);
+  const [newPrivateNoteText, setNewPrivateNoteText] = useState('');
+  const [savingPrivateNote, setSavingPrivateNote] = useState(false);
+
+  // Ödev revizyon notu
+  const [revisionHwId, setRevisionHwId] = useState(null);
+  const [revisionNote, setRevisionNote] = useState('');
 
   // Accordion states (details kept collapsed by default to keep screens uncluttered)
   const [openPackage, setOpenPackage] = useState(false);
@@ -170,38 +193,72 @@ export default function TeacherStudentsView({
     [students, editingStudentCode, filteredStudents]
   );
 
-  // Birleşik Zaman Çizelgesi (Ders + Ödev + Deneme + Mesaj)
-  const timeline = useMemo(() => {
+  // Öğrenciye ait sadece öğretmene özel gizli notlar (teacher_private_state)
+  const studentPrivateNotes = useMemo(() => {
+    if (!activeStudent) return [];
+    return (privateNotes || []).filter((n) => n.studentCode === activeStudent.code);
+  }, [privateNotes, activeStudent]);
+
+  // Birleşik Zaman Çizelgesi (Ders + Veliye Açık Not + Öğretmene Özel Not + Ödev + Deneme + Mesaj)
+  const allTimelineItems = useMemo(() => {
     if (!activeStudent) return [];
     const items = [];
     for (const l of activeStudent.lessonLogs || []) {
+      const st = normalizeLessonStatus(l.status);
+      const stMeta = LESSON_STATUS_META[st] || LESSON_STATUS_META.completed;
+      const linkedPriv = studentPrivateNotes.find((n) => n.lessonId && n.lessonId === l.id);
       items.push({
         id: `log-${l.id}`,
         kind: 'Ders',
+        visibility: 'public',
         date: l.date || '',
+        sortKey: `${l.date || '0000-00-00'} ${l.time || '00:00'}`,
         title: l.topicSummary || 'Yapılan Ders',
         subtitle: l.teacherNote || (l.homeworkGiven ? `Ödev: ${l.homeworkGiven}` : ''),
+        homeworkLine: l.homeworkGiven && l.teacherNote ? `Ödev: ${l.homeworkGiven}` : '',
+        statusMeta: stMeta,
+        lessonLog: l,
+        linkedPrivateText: linkedPriv?.text || '',
         badgeClass: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300',
+      });
+    }
+    for (const pn of studentPrivateNotes) {
+      items.push({
+        id: `pnote-${pn.id}`,
+        kind: 'Gizli Not',
+        visibility: 'private',
+        date: pn.date || (pn.updatedAt ? String(pn.updatedAt).slice(0, 10) : ''),
+        sortKey: `${pn.date || (pn.updatedAt ? String(pn.updatedAt).slice(0, 10) : '0000-00-00')} 23:59`,
+        title: pn.topic ? `Özel Not • ${pn.topic}` : 'Öğretmene Özel Not',
+        subtitle: pn.text || '',
+        privateNoteObj: pn,
+        badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
       });
     }
     for (const h of activeStudent.homeworks || []) {
       items.push({
         id: `hw-${h.id}`,
         kind: 'Ödev',
+        visibility: 'public',
         date: h.due || '',
+        sortKey: `${/^\d{4}-\d{2}-\d{2}/.test(String(h.due || '')) ? String(h.due).slice(0, 10) : '0000-00-00'} 12:00`,
         title: h.title,
-        subtitle: `Durum: ${h.status || 'Bekliyor'}`,
+        subtitle: `Durum: ${h.status || 'Bekliyor'}${h.teacherFeedback ? ` • Geri Bildirim: ${h.teacherFeedback}` : ''}`,
         badgeClass:
           h.status === 'Tamamlandı'
             ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-            : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+            : h.status === 'Tekrar Gözden Geçir'
+              ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+              : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
       });
     }
     for (const sc of activeStudent.scores || []) {
       items.push({
         id: `sc-${sc.id || sc.label}`,
         kind: 'Deneme',
+        visibility: 'public',
         date: sc.date || '',
+        sortKey: `${sc.date || '0000-00-00'} 11:00`,
         title: `${sc.label}: ${sc.value} ${activeStudent.scoreUnit || 'Puan'}`,
         subtitle: '',
         badgeClass: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
@@ -211,14 +268,66 @@ export default function TeacherStudentsView({
       items.push({
         id: 'msg-teacher',
         kind: 'Mesaj',
+        visibility: 'public',
         date: '',
-        title: 'Öğrenciye Not',
+        sortKey: '0000-00-00 00:00',
+        title: 'Öğrenciye Not (Veliye & Öğrenciye Açık)',
         subtitle: activeStudent.teacherMessage,
         badgeClass: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300',
       });
     }
-    return items.slice(0, 20);
-  }, [activeStudent]);
+    items.sort((a, b) => String(b.sortKey || '').localeCompare(String(a.sortKey || '')));
+    return items;
+  }, [activeStudent, studentPrivateNotes]);
+
+  const timeline = useMemo(() => {
+    if (timelineFilter === 'public') {
+      return allTimelineItems.filter((i) => i.visibility === 'public').slice(0, 30);
+    }
+    if (timelineFilter === 'private') {
+      return allTimelineItems.filter((i) => i.visibility === 'private').slice(0, 30);
+    }
+    return allTimelineItems.slice(0, 30);
+  }, [allTimelineItems, timelineFilter]);
+
+  const publicTimelineCount = useMemo(
+    () => allTimelineItems.filter((i) => i.visibility === 'public').length,
+    [allTimelineItems]
+  );
+  const privateTimelineCount = useMemo(
+    () => allTimelineItems.filter((i) => i.visibility === 'private').length,
+    [allTimelineItems]
+  );
+
+  const handleAddStandalonePrivateNote = async (e) => {
+    e.preventDefault();
+    const clean = newPrivateNoteText.trim();
+    if (!clean || !activeStudent || !onSavePrivateNotes) return;
+    setSavingPrivateNote(true);
+    try {
+      const noteObj = {
+        id: `pnote-${Date.now()}`,
+        lessonId: null,
+        studentCode: activeStudent.code,
+        date: getIstanbulTodayIso(),
+        topic: '',
+        text: clean,
+        updatedAt: new Date().toISOString(),
+      };
+      await onSavePrivateNotes([noteObj, ...(privateNotes || [])]);
+      setNewPrivateNoteText('');
+      setShowAddPrivateNote(false);
+      onNotify?.('Öğretmene özel gizli not kaydedildi (veli görmez).');
+    } finally {
+      setSavingPrivateNote(false);
+    }
+  };
+
+  const handleDeletePrivateNote = async (noteId) => {
+    if (!onSavePrivateNotes) return;
+    await onSavePrivateNotes((privateNotes || []).filter((n) => n.id !== noteId));
+    onNotify?.('Gizli not silindi.');
+  };
 
   const selectStudent = (code) => {
     setEditingStudentCode(code);
@@ -549,64 +658,220 @@ export default function TeacherStudentsView({
                     </button>
                   </div>
                   {(activeStudent.plannedLessons || []).length > 0 && (
-                    <div className="space-y-1.5 pt-1">
-                      {(activeStudent.plannedLessons || []).map((ls) => (
-                        <div
-                          key={ls.id}
-                          className="rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 flex items-center justify-between text-xs"
-                        >
-                          <span className="font-bold text-slate-800 dark:text-slate-200">
-                            {ls.date} • {ls.time} — {ls.title}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => onDeletePlannedLesson(activeStudent, ls)}
-                            className="min-w-[36px] min-h-[36px] rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden mt-1">
+                      {(activeStudent.plannedLessons || []).map((ls) => {
+                        const stKey = normalizeLessonStatus(ls.status);
+                        const stMeta = LESSON_STATUS_META[stKey] || LESSON_STATUS_META.planned;
+                        return (
+                          <div
+                            key={ls.id}
+                            className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs bg-white dark:bg-slate-900"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${stMeta.dot}`} />
+                              <span className="font-bold text-slate-800 dark:text-slate-200 truncate">
+                                {ls.date} • {ls.time} — {ls.title}
+                              </span>
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${stMeta.pill}`}>
+                                {stMeta.label}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => onOpenFinishLesson(activeStudent, { plannedLesson: ls })}
+                                className="min-h-[34px] px-2.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-[11px] font-bold text-indigo-700 dark:text-indigo-300"
+                              >
+                                Yönet
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeletePlannedLesson(activeStudent, ls)}
+                                className="min-w-[34px] min-h-[34px] rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
+                                title="Planlı dersi sil"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </form>
 
-                {/* Birleşik Zaman Çizelgesi */}
+                {/* Birleşik Zaman Çizelgesi (Veliye Açık + Öğretmene Özel Gizli Notlar) */}
                 <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-                  <h4 className="text-xs font-extrabold text-slate-900 dark:text-white">
-                    Zaman Çizelgesi (Ders, Ödev, Deneme, Mesaj)
-                  </h4>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-xs font-extrabold text-slate-900 dark:text-white">
+                      Birleşik Zaman Çizelgesi
+                    </h4>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[
+                        { id: 'all', label: `Tümü (${allTimelineItems.length})` },
+                        { id: 'public', label: `Veliye Açık (${publicTimelineCount})` },
+                        { id: 'private', label: `Sadece Öğretmen (${privateTimelineCount})` },
+                      ].map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setTimelineFilter(f.id)}
+                          className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold transition ${
+                            timelineFilter === f.id
+                              ? 'bg-indigo-600 text-white'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                      {onSavePrivateNotes && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAddPrivateNote((v) => !v)}
+                          className="min-h-[32px] px-2.5 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-[11px] font-bold text-amber-800 dark:text-amber-300 inline-flex items-center gap-1"
+                        >
+                          <Lock className="w-3 h-3" />
+                          <span>+ Gizli Not</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {showAddPrivateNote && (
+                    <form
+                      onSubmit={handleAddStandalonePrivateNote}
+                      className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/50 dark:bg-amber-950/20 p-3 space-y-2"
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                        <span className="inline-flex items-center gap-1">
+                          <Lock className="w-3.5 h-3.5" />
+                          Yalnızca Öğretmene Özel Not (Veli &amp; Öğrenci ASLA Görmez)
+                        </span>
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={newPrivateNoteText}
+                        onChange={(e) => setNewPrivateNoteText(e.target.value)}
+                        placeholder="Örn: İşlem dikkatsizliği sürüyor, bir sonraki derste kesirlerle problem tekrarı yapılacak..."
+                        className="w-full rounded-xl border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 p-2.5 text-xs text-slate-900 dark:text-white"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAddPrivateNote(false);
+                            setNewPrivateNoteText('');
+                          }}
+                          className="min-h-[34px] px-3 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300"
+                        >
+                          Vazgeç
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingPrivateNote || !newPrivateNoteText.trim()}
+                          className="min-h-[34px] px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold"
+                        >
+                          {savingPrivateNote ? 'Kaydediliyor...' : 'Gizli Notu Kaydet'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
                   {timeline.length === 0 ? (
                     <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
-                      Henüz kayıt yok. &ldquo;Dersi Bitir&rdquo; ile ilk kaydı oluşturabilirsiniz.
+                      {timelineFilter === 'private'
+                        ? 'Bu öğrenci için henüz öğretmene özel gizli not eklenmemiş.'
+                        : 'Henüz kayıt yok. "Dersi Bitir" ile ilk kaydı oluşturabilirsiniz.'}
                     </p>
                   ) : (
-                    <div className="space-y-2">
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-100 dark:border-slate-800 overflow-hidden">
                       {timeline.map((item) => (
                         <div
                           key={item.id}
-                          className="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3 flex items-start justify-between gap-3"
+                          className={`p-3 flex items-start justify-between gap-3 ${
+                            item.visibility === 'private'
+                              ? 'bg-amber-50/40 dark:bg-amber-950/15'
+                              : 'bg-white dark:bg-slate-900'
+                          }`}
                         >
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex items-center gap-2">
-                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${item.badgeClass}`}>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${item.badgeClass}`}>
+                                {item.visibility === 'private' && <Lock className="w-2.5 h-2.5" />}
                                 {item.kind}
                               </span>
-                              <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                              {item.statusMeta && (
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${item.statusMeta.pill}`}>
+                                  {item.statusMeta.label}
+                                </span>
+                              )}
+                              <span className="text-xs font-extrabold text-slate-900 dark:text-white">
                                 {item.title}
                               </span>
                             </div>
                             {item.subtitle && (
-                              <p className="text-xs text-slate-600 dark:text-slate-300">
+                              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                                 {item.subtitle}
                               </p>
                             )}
+                            {item.homeworkLine && (
+                              <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                                {item.homeworkLine}
+                              </p>
+                            )}
+                            {item.linkedPrivateText && timelineFilter === 'all' && (
+                              <p className="text-[11px] text-amber-800 dark:text-amber-300 inline-flex items-center gap-1 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-md">
+                                <Lock className="w-3 h-3 shrink-0" />
+                                <span>Özel Not: {item.linkedPrivateText}</span>
+                              </p>
+                            )}
                           </div>
-                          {item.date && (
-                            <span className="text-[11px] font-semibold text-slate-400 shrink-0">
-                              {item.date}
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {item.date && (
+                              <span className="text-[11px] font-semibold text-slate-400">
+                                {item.date}
+                              </span>
+                            )}
+                            {item.lessonLog && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onOpenFinishLesson(activeStudent, { existingLog: item.lessonLog })
+                                  }
+                                  className="min-w-[32px] min-h-[32px] rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 flex items-center justify-center"
+                                  title="Dersi düzenle"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                {onDeleteLessonLog && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (window.confirm('Bu ders kaydını silmek istediğinize emin misiniz? Paket sayacı otomatik güncellenecektir.')) {
+                                        onDeleteLessonLog(activeStudent, item.lessonLog);
+                                      }
+                                    }}
+                                    className="min-w-[32px] min-h-[32px] rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
+                                    title="Ders kaydını sil"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </>
+                            )}
+                            {item.privateNoteObj && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePrivateNote(item.privateNoteObj.id)}
+                                className="min-w-[32px] min-h-[32px] rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
+                                title="Gizli notu sil"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -802,40 +1067,97 @@ export default function TeacherStudentsView({
                       Henüz ödev eklenmemiş.
                     </p>
                   ) : (
-                    <div className="space-y-2">
-                      {(activeStudent.homeworks || []).map((hw) => (
-                        <div
-                          key={hw.id}
-                          className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex flex-wrap items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-slate-900 dark:text-white">
-                              {hw.title}
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                      {(activeStudent.homeworks || []).map((hw) => {
+                        const isRevising = revisionHwId === hw.id;
+                        return (
+                          <div key={hw.id} className="p-3 bg-white dark:bg-slate-900 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-xs font-bold text-slate-900 dark:text-white">
+                                    {hw.title}
+                                  </span>
+                                  {hw.studentSubmitted && hw.status !== 'Tamamlandı' && (
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                                      Kontrol Bekliyor
+                                    </span>
+                                  )}
+                                  {hw.status === 'Tekrar Gözden Geçir' && (
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                                      Tekrar Gözden Geçir
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  {[hw.due, hw.status].filter(Boolean).join(' • ')}
+                                </div>
+                                {hw.teacherFeedback && (
+                                  <div className="text-[11px] text-rose-700 dark:text-rose-300 mt-0.5">
+                                    Not: {hw.teacherFeedback}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {hw.status !== 'Tamamlandı' && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => onApproveHomework(activeStudent, hw)}
+                                      className="min-h-[36px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                                    >
+                                      Onayla + XP
+                                    </button>
+                                    {onRequestHomeworkRevision && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setRevisionHwId(isRevising ? null : hw.id);
+                                          setRevisionNote(hw.teacherFeedback || '');
+                                        }}
+                                        className="min-h-[36px] px-2.5 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1"
+                                        title="Öğrenciden tekrar gözden geçirmesini iste"
+                                      >
+                                        <RotateCcw className="w-3.5 h-3.5" />
+                                        <span>Tekrar İste</span>
+                                      </button>
+                                    )}
+                                  </>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteHomework(activeStudent, hw)}
+                                  className="min-w-[36px] min-h-[36px] rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
+                                  title="Ödevi sil"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
                             </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {[hw.due, hw.status].filter(Boolean).join(' • ')}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            {hw.status !== 'Tamamlandı' && (
-                              <button
-                                type="button"
-                                onClick={() => onApproveHomework(activeStudent, hw)}
-                                className="min-h-[38px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
-                              >
-                                Onayla + XP
-                              </button>
+                            {isRevising && onRequestHomeworkRevision && (
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                <input
+                                  value={revisionNote}
+                                  onChange={(e) => setRevisionNote(e.target.value)}
+                                  placeholder="Öğrenciye geri bildirim notu (Örn: 3. ve 5. soruları tekrar çöz)"
+                                  className="flex-1 min-w-[200px] min-h-[38px] rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/40 dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-white"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await onRequestHomeworkRevision(activeStudent, hw, revisionNote.trim());
+                                    setRevisionHwId(null);
+                                    setRevisionNote('');
+                                  }}
+                                  className="min-h-[38px] px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
+                                >
+                                  Gönder
+                                </button>
+                              </div>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => onDeleteHomework(activeStudent, hw)}
-                              className="min-w-[38px] min-h-[38px] rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

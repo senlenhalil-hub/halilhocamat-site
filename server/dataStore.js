@@ -1888,8 +1888,104 @@ export async function listScheduledReminders({ teacherId = DEFAULT_TEACHER_ID, l
   return data || [];
 }
 
+export async function cancelScheduledRemindersByLesson({
+  teacherId = DEFAULT_TEACHER_ID,
+  studentCode = '',
+  lessonId = '',
+} = {}) {
+  const backend = requireConfiguredStore();
+  const normCode = String(studentCode || '').trim().toUpperCase();
+  const normLessonId = String(lessonId || '').trim();
+  if (!normCode && !normLessonId) return { ok: true, cancelledCount: 0 };
+
+  if (backend.type === 'local_dev') {
+    const store = readLocalDevStore();
+    let count = 0;
+    for (const s of store.scheduled_notifications || []) {
+      if (s.status !== 'scheduled') continue;
+      const matchesCode = !normCode || String(s.student_code || '').toUpperCase() === normCode;
+      const matchesKey = !normLessonId || String(s.event_key || '').includes(normLessonId);
+      if (matchesCode && matchesKey) {
+        s.status = 'cancelled';
+        count += 1;
+      }
+    }
+    if (count > 0) writeLocalDevStore(store);
+    return { ok: true, cancelledCount: count };
+  }
+
+  let query = backend.sb
+    .from('scheduled_notifications')
+    .update({ status: 'cancelled' })
+    .eq('teacher_id', teacherId)
+    .eq('status', 'scheduled');
+
+  if (normCode) {
+    query = query.eq('student_code', normCode);
+  }
+  if (normLessonId) {
+    query = query.ilike('event_key', `%${normLessonId}%`);
+  }
+
+  const { data, error } = await query.select('id');
+  if (error) {
+    console.warn('[cancelScheduledRemindersByLesson] uyarı:', error.message);
+    return { ok: false, cancelledCount: 0, error: error.message };
+  }
+  return { ok: true, cancelledCount: Array.isArray(data) ? data.length : 0 };
+}
+
+export async function syncBookedSlotRecord({
+  lessonDate,
+  startTime,
+  endTime = '',
+  status = 'booked',
+  studentName = '',
+  action = 'upsert',
+} = {}) {
+  const backend = requireConfiguredStore();
+  if (backend.type === 'local_dev' || !lessonDate || !startTime) {
+    return { ok: true, skipped: true };
+  }
+  try {
+    if (action === 'delete' || status === 'cancelled' || status === 'rescheduled') {
+      await backend.sb
+        .from('booked_slots')
+        .delete()
+        .eq('lesson_date', lessonDate)
+        .eq('start_time', startTime);
+      return { ok: true };
+    }
+    const { data: existing } = await backend.sb
+      .from('booked_slots')
+      .select('id')
+      .eq('lesson_date', lessonDate)
+      .eq('start_time', startTime)
+      .maybeSingle();
+
+    if (existing?.id) {
+      await backend.sb
+        .from('booked_slots')
+        .update({ status, student_name: studentName || undefined, end_time: endTime || undefined })
+        .eq('id', existing.id);
+    } else {
+      await backend.sb.from('booked_slots').insert({
+        lesson_date: lessonDate,
+        start_time: startTime,
+        end_time: endTime || startTime,
+        status,
+        student_name: studentName || 'Özel Ders',
+      });
+    }
+    return { ok: true };
+  } catch {
+    // booked_slots tablosu mevcut değilse sessizce geç
+    return { ok: true, skipped: true };
+  }
+}
+
 /* ============================================================================
- * ÖĞRETMEN ÖZEL VERİLERİ (ÖDEME TAKİBİ & ŞABLONLAR) VE GÜVENLİ YAZMA
+ * ÖĞRETMEN ÖZEL VERİLERİ (ÖDEME TAKİBİ, ŞABLONLAR & GİZLİ NOTLAR) VE GÜVENLİ YAZMA
  * ============================================================================ */
 const ALLOWED_ADMIN_STATE_KEYS = new Set([
   'students',
@@ -1907,6 +2003,12 @@ function isMissingTableError(err) {
   return code === '42P01' || code === 'PGRST205' || msg.includes('teacher_private_state');
 }
 
+function isMissingColumnError(err) {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '').toLowerCase();
+  return code === '42703' || code === 'PGRST204' || msg.includes('column') || msg.includes('schema cache');
+}
+
 export async function getTeacherPrivateState(teacherId = DEFAULT_TEACHER_ID) {
   const backend = requireConfiguredStore();
   if (backend.type === 'local_dev') {
@@ -1917,17 +2019,37 @@ export async function getTeacherPrivateState(teacherId = DEFAULT_TEACHER_ID) {
       needsMigration: false,
       payments: Array.isArray(row.payments) ? row.payments : [],
       templates: Array.isArray(row.templates) ? row.templates : [],
+      privateNotes: Array.isArray(row.private_notes) ? row.private_notes : [],
     };
   }
-  const { data, error } = await backend.sb
+  let { data, error } = await backend.sb
     .from('teacher_private_state')
-    .select('payments, templates, updated_at')
+    .select('payments, templates, private_notes, updated_at')
     .eq('teacher_id', teacherId)
     .maybeSingle();
 
+  if (error && isMissingColumnError(error)) {
+    const fallback = await backend.sb
+      .from('teacher_private_state')
+      .select('payments, templates, updated_at')
+      .eq('teacher_id', teacherId)
+      .maybeSingle();
+    if (!fallback.error) {
+      return {
+        ok: true,
+        needsMigration: true,
+        payments: Array.isArray(fallback.data?.payments) ? fallback.data.payments : [],
+        templates: Array.isArray(fallback.data?.templates) ? fallback.data.templates : [],
+        privateNotes: [],
+        updatedAt: fallback.data?.updated_at || null,
+      };
+    }
+    error = fallback.error;
+  }
+
   if (error) {
     if (isMissingTableError(error)) {
-      return { ok: true, needsMigration: true, payments: [], templates: [] };
+      return { ok: true, needsMigration: true, payments: [], templates: [], privateNotes: [] };
     }
     throw new Error(error.message);
   }
@@ -1936,6 +2058,7 @@ export async function getTeacherPrivateState(teacherId = DEFAULT_TEACHER_ID) {
     needsMigration: false,
     payments: Array.isArray(data?.payments) ? data.payments : [],
     templates: Array.isArray(data?.templates) ? data.templates : [],
+    privateNotes: Array.isArray(data?.private_notes) ? data.private_notes : [],
     updatedAt: data?.updated_at || null,
   };
 }
@@ -1945,6 +2068,11 @@ export async function saveTeacherPrivateState(teacherId = DEFAULT_TEACHER_ID, pa
   const current = await getTeacherPrivateState(teacherId);
   const nextPayments = Array.isArray(patch.payments) ? patch.payments : current.payments;
   const nextTemplates = Array.isArray(patch.templates) ? patch.templates : current.templates;
+  const nextPrivateNotes = Array.isArray(patch.privateNotes)
+    ? patch.privateNotes
+    : Array.isArray(patch.private_notes)
+      ? patch.private_notes
+      : current.privateNotes || [];
 
   if (backend.type === 'local_dev') {
     const store = readLocalDevStore();
@@ -1952,21 +2080,51 @@ export async function saveTeacherPrivateState(teacherId = DEFAULT_TEACHER_ID, pa
     store.teacher_private_state[teacherId] = {
       payments: nextPayments,
       templates: nextTemplates,
+      private_notes: nextPrivateNotes,
       updated_at: new Date().toISOString(),
     };
     writeLocalDevStore(store);
-    return { ok: true, needsMigration: false, payments: nextPayments, templates: nextTemplates };
+    return {
+      ok: true,
+      needsMigration: false,
+      payments: nextPayments,
+      templates: nextTemplates,
+      privateNotes: nextPrivateNotes,
+    };
   }
 
-  const { error } = await backend.sb.from('teacher_private_state').upsert(
+  let { error } = await backend.sb.from('teacher_private_state').upsert(
     {
       teacher_id: teacherId,
       payments: nextPayments,
       templates: nextTemplates,
+      private_notes: nextPrivateNotes,
       updated_at: new Date().toISOString(),
     },
     { onConflict: 'teacher_id' }
   );
+
+  if (error && isMissingColumnError(error)) {
+    const fallback = await backend.sb.from('teacher_private_state').upsert(
+      {
+        teacher_id: teacherId,
+        payments: nextPayments,
+        templates: nextTemplates,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'teacher_id' }
+    );
+    if (!fallback.error) {
+      return {
+        ok: true,
+        needsMigration: true,
+        payments: nextPayments,
+        templates: nextTemplates,
+        privateNotes: nextPrivateNotes,
+      };
+    }
+    error = fallback.error;
+  }
 
   if (error) {
     if (isMissingTableError(error)) {
@@ -1975,12 +2133,19 @@ export async function saveTeacherPrivateState(teacherId = DEFAULT_TEACHER_ID, pa
         needsMigration: true,
         payments: nextPayments,
         templates: nextTemplates,
+        privateNotes: nextPrivateNotes,
       };
     }
     throw new Error(error.message);
   }
 
-  return { ok: true, needsMigration: false, payments: nextPayments, templates: nextTemplates };
+  return {
+    ok: true,
+    needsMigration: false,
+    payments: nextPayments,
+    templates: nextTemplates,
+    privateNotes: nextPrivateNotes,
+  };
 }
 
 export async function saveAdminSiteStateKey(key, value) {
@@ -2001,15 +2166,28 @@ export async function saveAdminSiteStateKey(key, value) {
   return { ok: true, mode: 'cloud' };
 }
 
-export async function updateAdminLessonRequestStatus(id, status) {
+export async function updateAdminLessonRequestStatus(id, status, extra = {}) {
   const backend = requireConfiguredStore();
   if (backend.type === 'local_dev') {
     return { ok: true, mode: 'local_dev' };
   }
-  const { error } = await backend.sb
+  const payload = { status };
+  if (extra.teacherNote !== undefined) payload.teacher_note = String(extra.teacherNote || '').slice(0, 600);
+  if (extra.approvedLessonId !== undefined) payload.approved_lesson_id = String(extra.approvedLessonId || '').slice(0, 120);
+
+  let { error } = await backend.sb
     .from('lesson_requests')
-    .update({ status })
+    .update(payload)
     .eq('id', id);
+
+  if (error && isMissingColumnError(error)) {
+    const fallback = await backend.sb
+      .from('lesson_requests')
+      .update({ status })
+      .eq('id', id);
+    error = fallback.error;
+  }
+
   if (error) throw new Error(error.message);
   return { ok: true, mode: 'cloud' };
 }
@@ -2033,6 +2211,10 @@ export async function createPublicLessonRequest(reqData = {}) {
   const day = String(reqData.day || '').trim().slice(0, 60);
   const timeSlot = String(reqData.timeSlot || '').trim().slice(0, 120);
   const note = String(reqData.note || '').trim().slice(0, 600);
+  const studentCode = String(reqData.studentCode || '').trim().toUpperCase().slice(0, 40);
+  const rawType = String(reqData.requestType || 'new').trim().toLowerCase();
+  const requestType = ['new', 'makeup', 'reschedule'].includes(rawType) ? rawType : 'new';
+  const targetLessonId = String(reqData.targetLessonId || '').trim().slice(0, 120);
 
   if (!parentName || !phone) {
     const err = new Error('Ad soyad ve telefon numarası zorunludur.');
@@ -2050,26 +2232,49 @@ export async function createPublicLessonRequest(reqData = {}) {
       day,
       timeSlot,
       note,
+      studentCode,
+      requestType,
+      targetLessonId,
+      teacherNote: '',
+      approvedLessonId: '',
       status: 'bekliyor',
       createdAt: new Date().toISOString(),
     };
     return { ok: true, mode: 'local_dev', item: localItem };
   }
 
-  const { data, error } = await backend.sb
+  const baseRow = {
+    parent_name: parentName,
+    phone,
+    grade,
+    lesson_type: lessonType,
+    day,
+    time_slot: timeSlot,
+    note,
+    status: 'bekliyor',
+  };
+  const extendedRow = {
+    ...baseRow,
+    ...(studentCode ? { student_code: studentCode } : {}),
+    request_type: requestType,
+    ...(targetLessonId ? { target_lesson_id: targetLessonId } : {}),
+  };
+
+  let { data, error } = await backend.sb
     .from('lesson_requests')
-    .insert({
-      parent_name: parentName,
-      phone,
-      grade,
-      lesson_type: lessonType,
-      day,
-      time_slot: timeSlot,
-      note,
-      status: 'bekliyor',
-    })
+    .insert(extendedRow)
     .select()
     .single();
+
+  if (error && isMissingColumnError(error)) {
+    const fallback = await backend.sb
+      .from('lesson_requests')
+      .insert(baseRow)
+      .select()
+      .single();
+    data = fallback.data;
+    error = fallback.error;
+  }
 
   if (error) {
     throw new Error(`Veritabanına kayıt yazılamadı: ${error.message}`);
@@ -2087,6 +2292,11 @@ export async function createPublicLessonRequest(reqData = {}) {
       day: data.day,
       timeSlot: data.time_slot,
       note: data.note || '',
+      studentCode: data.student_code || studentCode || '',
+      requestType: data.request_type || requestType || 'new',
+      targetLessonId: data.target_lesson_id || targetLessonId || '',
+      teacherNote: data.teacher_note || '',
+      approvedLessonId: data.approved_lesson_id || '',
       status: data.status,
       createdAt: data.created_at,
     },

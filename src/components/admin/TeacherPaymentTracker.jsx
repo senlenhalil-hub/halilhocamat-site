@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Clock, CreditCard, Plus, Trash2 } from 'lucide-react';
 import { getIstanbulTodayIso } from '../../lib/dateTr';
+import { isCountableCompletedLesson } from '../../lib/calendarSync';
 
 function getCurrentMonthPrefix() {
   return getIstanbulTodayIso().slice(0, 7);
@@ -48,7 +49,10 @@ export default function TeacherPaymentTracker({
   const activeCode = fixedStudentCode || studentCode || students?.[0]?.code || '';
   const selectedStudent = (students || []).find((s) => s.code === activeCode);
   const completedLessonsCount = Array.isArray(selectedStudent?.lessonLogs)
-    ? selectedStudent.lessonLogs.length
+    ? selectedStudent.lessonLogs.filter((l) => {
+        const st = String(l?.lessonStatus || l?.status || 'completed').toLocaleLowerCase('tr-TR').trim();
+        return !st || st === 'completed' || st === 'tamamlandı' || st === 'tamamlandi';
+      }).length
     : Number(selectedStudent?.packageUsed || 0);
 
   const handleAdd = async (e) => {
@@ -145,7 +149,10 @@ export default function TeacherPaymentTracker({
           <div className="text-lg font-extrabold text-indigo-600 dark:text-indigo-400 mt-0.5">
             {fixedStudentCode
               ? completedLessonsCount
-              : (students || []).reduce((a, s) => a + (s.lessonLogs?.length || 0), 0)}
+              : (students || []).reduce(
+                  (a, s) => a + (s.lessonLogs || []).filter(isCountableCompletedLesson).length,
+                  0
+                )}
           </div>
         </div>
       </div>
@@ -259,7 +266,7 @@ export default function TeacherPaymentTracker({
         <div className="space-y-2">
           {list.map((p) => {
             const st = (students || []).find((s) => s.code === p.studentCode);
-            const used = st?.lessonLogs?.length || 0;
+            const used = (st?.lessonLogs || []).filter(isCountableCompletedLesson).length;
             const remaining = Math.max(0, (Number(p.packageTotal) || 8) - (used % (Number(p.packageTotal) || 8)));
             const formattedDate = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || ''))
               ? `${p.date.slice(8, 10)}.${p.date.slice(5, 7)}.${p.date.slice(0, 4)}`

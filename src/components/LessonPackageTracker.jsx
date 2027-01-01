@@ -146,15 +146,20 @@ function getSortTimestamp(entry) {
 // Geriye dönük uyumluluk için dışa aktarım korunur (kalan ders hakkı arayüzde GÖSTERİLMEZ).
 export function computeLessonPackageStats(student) {
   const logs = Array.isArray(student?.lessonLogs) ? student.lessonLogs : [];
+  const completedLogs = logs.filter((item) => {
+    const st = String(item?.lessonStatus || item?.status || 'completed').toLocaleLowerCase('tr-TR').trim();
+    return st === 'completed' || st === 'tamamlandı' || st === 'tamamlandi' || !st;
+  });
   const now = new Date();
-  const thisMonthLogs = logs.filter((item) => {
+  const thisMonthLogs = completedLogs.filter((item) => {
     const dt = parseLessonDateObj(item);
     return dt && dt.getMonth() === now.getMonth() && dt.getFullYear() === now.getFullYear();
   });
 
   return {
     logs,
-    totalCompleted: logs.length,
+    completedLogs,
+    totalCompleted: completedLogs.length,
     thisMonthCount: thisMonthLogs.length,
     hasAnyData: logs.length > 0,
   };

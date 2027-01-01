@@ -1030,6 +1030,31 @@ export default async function handler(req, res) {
         return sendJson(res, 200, { ok: true, parentRes });
       }
 
+      if (eventType === 'homework_revision_requested') {
+        const homeworkId = String(body?.homeworkId || Date.now()).trim();
+        const homeworkTitle = String(body?.homeworkTitle || 'Ödev').trim();
+        const teacherFeedback = String(body?.teacherFeedback || '').trim();
+
+        if (!studentCode) {
+          return sendJson(res, 400, { ok: false, error: 'Öğrenci kodu eksik.' });
+        }
+
+        const revRes = await dispatchNotification({
+          teacherId: session.teacherId,
+          title: `${studentName} — Ödev Tekrar Gözden Geçirme`,
+          body: `"${homeworkTitle}" ödevi için öğretmen notu: ${teacherFeedback || 'Lütfen eksik veya hatalı soruları tekrar kontrol et.'}`,
+          type: 'homework',
+          targetAudience: 'student_and_parent',
+          targetStudentCode: studentCode,
+          actionUrl: '/veli',
+          eventKey: `auto_hw_rev:${studentCode}:${homeworkId}:${Math.floor(Date.now() / 60_000)}`,
+          createdBy: session.userId,
+          clientHints,
+        });
+
+        return sendJson(res, 200, { ok: true, revRes });
+      }
+
       return sendJson(res, 400, { ok: false, error: 'Tanımsız otomatik bildirim türü.' });
     }
 

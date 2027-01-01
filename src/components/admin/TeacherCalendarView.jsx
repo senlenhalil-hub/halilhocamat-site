@@ -16,6 +16,11 @@ import {
   getIstanbulTodayIso,
   getIstanbulWeekdayName,
 } from '../../lib/dateTr';
+import {
+  LESSON_STATUS_META,
+  getRequestTypeLabel,
+  resolveLessonDayStatus,
+} from '../../lib/calendarSync';
 
 const DAYS_ORDER = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 
@@ -40,8 +45,11 @@ function addDaysIso(dateIso, days) {
 export default function TeacherCalendarView({
   schedule,
   students,
+  requests = [],
   weeklyLessons = [],
   onUpdateWeeklyLessons,
+  onOpenFinishLesson,
+  onApproveRequest,
   onToggleSlot,
   onAddSlot,
   onDeleteSlot,
@@ -478,7 +486,41 @@ export default function TeacherCalendarView({
         )}
       </div>
 
-      {/* Yaklaşan Planlı Öğrenci Dersleri */}
+      {/* Onay Bekleyen Ders / Telafi Talepleri (Takvimden Tek Tıkla Onay) */}
+      {(() => {
+        const pendingReqs = (requests || []).filter(
+          (r) => r.status !== 'onaylandi' && r.status !== 'reddedildi'
+        );
+        if (pendingReqs.length === 0 || !onApproveRequest) return null;
+        return (
+          <div className="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30 p-4 space-y-2.5">
+            <div className="text-xs font-extrabold text-amber-900 dark:text-amber-200">
+              Onay Bekleyen Ders &amp; Telafi Talepleri ({pendingReqs.length})
+            </div>
+            <div className="divide-y divide-amber-200/60 dark:divide-amber-800/60">
+              {pendingReqs.map((rq) => (
+                <div key={rq.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-extrabold text-slate-900 dark:text-white">{rq.parentName}</span>{' '}
+                    <span className="text-slate-600 dark:text-slate-300">
+                      — {getRequestTypeLabel(rq.requestType)} • {rq.day} {rq.timeSlot}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onApproveRequest(rq)}
+                    className="min-h-[34px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold"
+                  >
+                    Takvime Onayla
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Yaklaşan Planlı Öğrenci Dersleri (Durum Rengi + Tıklayınca Birleşik Ders Yönetimi) */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
         <div className="flex items-center justify-between">
           <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
@@ -492,40 +534,66 @@ export default function TeacherCalendarView({
             Henüz öğrenciye bağlı planlanmış ders yok. Müsait saatlerde &ldquo;Planla&rdquo;ya basarak ekleyebilirsiniz.
           </p>
         ) : (
-          <div className="space-y-2">
-            {allPlanned.map((ls) => (
-              <div
-                key={`${ls.student.code}-${ls.id}`}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
-              >
-                <div className="min-w-0">
-                  <div className="text-xs font-extrabold text-slate-900 dark:text-white">
-                    {ls.student.name} • {ls.date} ({ls.dayName}) • {ls.time}
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {ls.title}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5">
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {allPlanned.map((ls) => {
+              const stId = resolveLessonDayStatus({ student: ls.student, lesson: ls });
+              const meta = LESSON_STATUS_META[stId] || LESSON_STATUS_META.planned;
+              const existingLog = (ls.student.lessonLogs || []).find(
+                (l) => l.plannedLessonId === ls.id || String(l.isoDate || l.date || '').slice(0, 10) === ls.date
+              ) || null;
+              return (
+                <div
+                  key={`${ls.student.code}-${ls.id}`}
+                  className="py-2.5 flex flex-wrap items-center justify-between gap-2"
+                >
                   <button
                     type="button"
-                    onClick={() => onRescheduleLesson(ls.student, ls)}
-                    className="min-h-[38px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
+                    onClick={() => onOpenFinishLesson?.(ls.student, { plannedLesson: ls, existingLog })}
+                    className="text-left min-w-0 flex-1 hover:opacity-85 transition"
                   >
-                    <CalendarClock className="w-3.5 h-3.5" />
-                    <span>Ertele</span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                        {ls.student.name} • {ls.date} ({ls.dayName}) • {ls.time}
+                      </span>
+                      <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${meta.pill}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} />
+                        {meta.label}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {ls.title}
+                    </div>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeletePlannedLesson(ls.student, ls)}
-                    className="min-w-[38px] min-h-[38px] rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
-                    aria-label="Planlı dersi sil"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {onOpenFinishLesson && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenFinishLesson(ls.student, { plannedLesson: ls, existingLog })}
+                        className="min-h-[36px] px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                      >
+                        {existingLog ? 'Düzenle' : 'Dersi Yönet'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onRescheduleLesson(ls.student, ls)}
+                      className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
+                    >
+                      <CalendarClock className="w-3.5 h-3.5" />
+                      <span>Ertele</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeletePlannedLesson(ls.student, ls)}
+                      className="min-w-[36px] min-h-[36px] rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
+                      aria-label="Planlı dersi sil"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

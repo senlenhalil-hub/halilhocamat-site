@@ -22,6 +22,7 @@ import NotificationSettingsAndInbox from '../pwa/NotificationSettingsAndInbox';
 import MistakeNotebook from './MistakeNotebook';
 import DiagnosticTestModal from './DiagnosticTestModal';
 import { syncStudentPortalProgressApi } from '../../lib/portalProgressApi';
+import { getUpcomingLessonsForStudent } from '../../lib/calendarSync';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -192,10 +193,11 @@ export default function StudentPortal({
       ? Math.round((completedHomeworks.length / allHomeworks.length) * 100)
       : Number(activeStudent?.homeworkRate ?? 0);
 
-  const plannedLessons = Array.isArray(activeStudent?.plannedLessons)
-    ? activeStudent.plannedLessons
-    : [];
-  const nextPlannedLesson = plannedLessons[0] || null;
+  const upcomingLessons = useMemo(
+    () => getUpcomingLessonsForStudent(activeStudent),
+    [activeStudent]
+  );
+  const nextPlannedLesson = upcomingLessons[0] || null;
   const dailyTasks = Array.isArray(activeStudent?.dailyTasks) && activeStudent.dailyTasks.length > 0
     ? activeStudent.dailyTasks.filter(Boolean).slice(0, 3)
     : activeHomeworks.slice(0, 3).map((h) => h.title);
@@ -575,12 +577,22 @@ export default function StudentPortal({
                                     📚 {h.topicSummary}
                                   </span>
                                 )}
+                                {h.status === 'Tekrar Gözden Geçir' && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                    🔁 Tekrar Gözden Geçir
+                                  </span>
+                                )}
                                 {isPendingApproval && (
                                   <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10px] font-bold text-sky-700">
                                     ⏳ Öğretmen onayı bekleniyor
                                   </span>
                                 )}
                               </div>
+                              {h.teacherFeedback && (
+                                <div className="mt-1.5 rounded-xl bg-amber-50/80 border border-amber-200 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900">
+                                  👨‍🏫 Öğretmen notu: {h.teacherFeedback}
+                                </div>
+                              )}
                               {h.studentNote && (
                                 <div className="text-[11px] text-slate-600 mt-1">
                                   💬 “{h.studentNote}”

@@ -5,14 +5,15 @@ const PRIVATE_LOCAL_KEY = 'halilhocamat_teacher_private_v1';
 export function readLocalTeacherPrivate() {
   try {
     const raw = localStorage.getItem(PRIVATE_LOCAL_KEY);
-    if (!raw) return { payments: [], templates: [] };
+    if (!raw) return { payments: [], templates: [], privateNotes: [] };
     const parsed = JSON.parse(raw);
     return {
       payments: Array.isArray(parsed?.payments) ? parsed.payments : [],
       templates: Array.isArray(parsed?.templates) ? parsed.templates : [],
+      privateNotes: Array.isArray(parsed?.privateNotes) ? parsed.privateNotes : [],
     };
   } catch {
-    return { payments: [], templates: [] };
+    return { payments: [], templates: [], privateNotes: [] };
   }
 }
 
@@ -23,6 +24,7 @@ export function writeLocalTeacherPrivate(data) {
       JSON.stringify({
         payments: Array.isArray(data?.payments) ? data.payments : [],
         templates: Array.isArray(data?.templates) ? data.templates : [],
+        privateNotes: Array.isArray(data?.privateNotes) ? data.privateNotes : [],
       })
     );
   } catch {
@@ -44,11 +46,18 @@ export async function fetchTeacherPrivateData(adminToken) {
       throw new Error(data.error || 'Öğretmen özel verileri alınamadı.');
     }
     if (data.needsMigration) {
-      return { ok: true, needsMigration: true, ...local };
+      return {
+        ok: true,
+        needsMigration: true,
+        payments: Array.isArray(data.payments) && data.payments.length > 0 ? data.payments : local.payments,
+        templates: Array.isArray(data.templates) && data.templates.length > 0 ? data.templates : local.templates,
+        privateNotes: Array.isArray(data.privateNotes) && data.privateNotes.length > 0 ? data.privateNotes : local.privateNotes,
+      };
     }
     const merged = {
       payments: Array.isArray(data.payments) ? data.payments : local.payments,
       templates: Array.isArray(data.templates) ? data.templates : local.templates,
+      privateNotes: Array.isArray(data.privateNotes) ? data.privateNotes : local.privateNotes,
     };
     writeLocalTeacherPrivate(merged);
     return { ok: true, needsMigration: false, ...merged };
@@ -62,6 +71,7 @@ export async function saveTeacherPrivateData(adminToken, patch) {
   const next = {
     payments: Array.isArray(patch?.payments) ? patch.payments : current.payments,
     templates: Array.isArray(patch?.templates) ? patch.templates : current.templates,
+    privateNotes: Array.isArray(patch?.privateNotes) ? patch.privateNotes : current.privateNotes,
   };
   writeLocalTeacherPrivate(next);
 
@@ -79,11 +89,12 @@ export async function saveTeacherPrivateData(adminToken, patch) {
       action: 'save_private_data',
       payments: next.payments,
       templates: next.templates,
+      privateNotes: next.privateNotes,
     }),
   });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok || !data.ok) {
-    throw new Error(data.error || 'Ödeme ve şablon verileri sunucuya kaydedilemedi.');
+    throw new Error(data.error || 'Öğretmen özel verileri sunucuya kaydedilemedi.');
   }
   return { ok: true, needsMigration: Boolean(data.needsMigration), ...next };
 }
@@ -104,7 +115,6 @@ export async function saveAdminStateViaApi(adminToken, key, value) {
   if (!resp.ok || !data.ok) {
     throw new Error(data.error || 'Sunucuya kayıt sırasında hata oluştu.');
   }
-  // Keep local mirror updated
   try {
     localStorage.setItem(`halilhocamat_${key}`, JSON.stringify(value));
   } catch {
@@ -113,7 +123,7 @@ export async function saveAdminStateViaApi(adminToken, key, value) {
   return data;
 }
 
-export async function updateLessonRequestViaApi(adminToken, id, status, requestsList) {
+export async function updateLessonRequestViaApi(adminToken, id, status, requestsList, extra = {}) {
   if (!adminToken) {
     return updateLessonRequestStatus(id, status, requestsList);
   }
@@ -123,7 +133,13 @@ export async function updateLessonRequestViaApi(adminToken, id, status, requests
       'Content-Type': 'application/json',
       Authorization: `Bearer ${adminToken}`,
     },
-    body: JSON.stringify({ action: 'update_lesson_request', id, status }),
+    body: JSON.stringify({
+      action: 'update_lesson_request',
+      id,
+      status,
+      ...(extra.teacherNote !== undefined ? { teacherNote: extra.teacherNote } : {}),
+      ...(extra.approvedLessonId !== undefined ? { approvedLessonId: extra.approvedLessonId } : {}),
+    }),
   });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok || !data.ok) {
@@ -149,4 +165,45 @@ export async function deleteLessonRequestViaApi(adminToken, id, requestsList) {
     throw new Error(data.error || 'Talep silinemedi.');
   }
   return data;
+}
+
+export async function cancelScheduledReminderViaApi(adminToken, { studentCode, lessonId }) {
+  if (!adminToken) return { ok: true, skipped: true };
+  try {
+    const resp = await fetch('/api/teacher', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        action: 'cancel_scheduled_reminder',
+        studentCode,
+        lessonId,
+      }),
+    });
+    return await resp.json().catch(() => ({ ok: false }));
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function syncBookedSlotViaApi(adminToken, payload) {
+  if (!adminToken) return { ok: true, skipped: true };
+  try {
+    const resp = await fetch('/api/teacher', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        action: 'sync_booked_slot',
+        ...payload,
+      }),
+    });
+    return await resp.json().catch(() => ({ ok: false }));
+  } catch {
+    return { ok: false };
+  }
 }

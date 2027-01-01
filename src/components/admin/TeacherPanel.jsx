@@ -102,9 +102,10 @@ export default function TeacherPanel({
   const [studentSubTab, setStudentSubTab] = useState('ders');
   const [tabHistory, setTabHistory] = useState([]);
 
-  // Öğretmen özel verileri (ödeme takibi + şablonlar + isimli haftalık dersler — site_state'e yazılmaz)
+  // Öğretmen özel verileri (ödeme takibi + şablonlar + gizli ders notları — ASLA site_state'e yazılmaz)
   const [payments, setPayments] = useState([]);
   const [templates, setTemplates] = useState([]);
+  const [privateNotes, setPrivateNotes] = useState([]);
   const [weeklyLessons, setWeeklyLessons] = useState(() => loadTeacherWeeklyLessons());
   const [needsMigration, setNeedsMigration] = useState(false);
 
@@ -113,8 +114,16 @@ export default function TeacherPanel({
     saveTeacherWeeklyLessons(nextList);
   };
 
-  // Modallar
-  const [finishLessonStudent, setFinishLessonStudent] = useState(null);
+  // Birleşik Ders Yönetimi Modalı bağlamı: { student, plannedLesson, existingLog }
+  const [finishLessonCtx, setFinishLessonCtx] = useState(null);
+  const openUnifiedLessonModal = (student, opts = {}) => {
+    if (!student) return;
+    setFinishLessonCtx({
+      student,
+      plannedLesson: opts.plannedLesson || null,
+      existingLog: opts.existingLog || null,
+    });
+  };
   const [templatesModalOpen, setTemplatesModalOpen] = useState(false);
   const [addStudentOpen, setAddStudentOpen] = useState(false);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
@@ -202,6 +211,7 @@ export default function TeacherPanel({
     fetchTeacherPrivateData(adminSession?.token).then((res) => {
       setPayments(res.payments || []);
       setTemplates(res.templates || []);
+      setPrivateNotes(res.privateNotes || []);
       setNeedsMigration(Boolean(res.needsMigration));
     });
   }, [open, adminAuthenticated, adminSession?.token]);
@@ -323,10 +333,20 @@ export default function TeacherPanel({
     setNeedsMigration(Boolean(res.needsMigration));
   };
 
-  // DERSİ BİTİR (Tek seferde: ders kaydı + konu + ödev + karne + tek bildirim)
+  const handleSavePrivateNotes = async (nextNotes) => {
+    setPrivateNotes(nextNotes);
+    const res = await saveTeacherPrivateData(adminSession?.token, { privateNotes: nextNotes });
+    setNeedsMigration(Boolean(res.needsMigration));
+  };
+
+  // BİRLEŞİK DERS YÖNETİMİ (Tek seferde: ders durumu + takvim + paket + konu + ödev + gizli not + bildirim)
   const handleFinishLessonSave = async ({
     student,
+    plannedLessonId = '',
+    existingLogId = '',
+    lessonStatus = 'completed',
     lessonDate,
+    lessonTime = '',
     attendance,
     understanding,
     topicTitle,
@@ -334,49 +354,93 @@ export default function TeacherPanel({
     homeworkTitle,
     homeworkDue,
     parentComment,
+    privateTeacherNote = '',
     eveningQuestion,
   }) => {
     const nowId = Date.now();
-    const logId = `log-${nowId}`;
+    const isEdit = Boolean(existingLogId);
+    const logId = isEdit ? existingLogId : `log-${nowId}`;
+    const normStatus = normalizeLessonStatus(lessonStatus);
+    const isCompleted = normStatus === 'completed';
+
     const nextLog = {
       id: logId,
+      plannedLessonId: plannedLessonId || '',
+      lessonStatus: normStatus,
+      status: normStatus,
       date: lessonDate,
+      isoDate: lessonDate,
+      time: lessonTime || '',
       topicSummary: topicTitle,
+      outcomeCode: topicOutcomeCode || '',
       homework: homeworkTitle || '',
       homeworkGiven: homeworkTitle || '',
       homeworkDueDate: homeworkTitle ? homeworkDue || '' : '',
       teacherNote: parentComment || '',
-      attendance,
-      understanding,
-      createdAt: new Date().toISOString(),
+      attendance: isCompleted ? attendance : '',
+      understanding: isCompleted ? understanding : '',
+      createdAt: isEdit ? undefined : new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
 
     const nextStudents = await updateStudent(
       student.code,
       (s) => {
-        const prevTopics = Array.isArray(s.topics) ? s.topics : [];
-        const topicExists = prevTopics.some(
-          (t) => String(t.title || '').trim().toLowerCase() === topicTitle.toLowerCase()
-        );
-        const nextTopics = topicExists
-          ? prevTopics.map((t) =>
-              String(t.title || '').trim().toLowerCase() === topicTitle.toLowerCase()
-                ? { ...t, date: lessonDate, status: 'Tamamlandı', outcomeCode: topicOutcomeCode || t.outcomeCode || '' }
-                : t
-            )
-          : [
-              {
-                id: `top-${nowId}`,
-                date: lessonDate,
-                title: topicTitle,
-                status: 'Tamamlandı',
-                outcomeCode: topicOutcomeCode || '',
-              },
-              ...prevTopics,
-            ];
+        // 1) lessonLogs güncelle (ekle veya düzenle)
+        const prevLogs = Array.isArray(s.lessonLogs) ? s.lessonLogs : [];
+        const nextLogs = isEdit
+          ? prevLogs.map((l) => (l.id === logId ? { ...l, ...nextLog, createdAt: l.createdAt || new Date().toISOString() } : l))
+          : [{ ...nextLog, createdAt: new Date().toISOString() }, ...prevLogs];
 
-        const nextHomeworks = homeworkTitle
-          ? [
+        // 2) Takvimde planlı dersin durumunu ve rengini güncelle
+        const prevPlanned = Array.isArray(s.plannedLessons) ? s.plannedLessons : [];
+        const nextPlanned = prevPlanned.map((ls) => {
+          const matchById = plannedLessonId && ls.id === plannedLessonId;
+          const matchByDate = !plannedLessonId && ls.date === lessonDate && (!lessonTime || normalizeSlotStartHHMM(ls.time) === normalizeSlotStartHHMM(lessonTime));
+          if (matchById || matchByDate) {
+            return { ...ls, status: normStatus };
+          }
+          return ls;
+        });
+
+        // 3) Konular & müfredat (yalnızca tamamlanan derslerde tamamlandı işaretle)
+        const prevTopics = Array.isArray(s.topics) ? s.topics : [];
+        let nextTopics = prevTopics;
+        if (isCompleted && topicTitle) {
+          const topicExists = prevTopics.some(
+            (t) => String(t.title || '').trim().toLowerCase() === topicTitle.toLowerCase()
+          );
+          nextTopics = topicExists
+            ? prevTopics.map((t) =>
+                String(t.title || '').trim().toLowerCase() === topicTitle.toLowerCase()
+                  ? { ...t, date: lessonDate, status: 'Tamamlandı', outcomeCode: topicOutcomeCode || t.outcomeCode || '' }
+                  : t
+              )
+            : [
+                {
+                  id: `top-${nowId}`,
+                  date: lessonDate,
+                  title: topicTitle,
+                  status: 'Tamamlandı',
+                  outcomeCode: topicOutcomeCode || '',
+                },
+                ...prevTopics,
+              ];
+        }
+
+        // 4) Ödevler (sourceLogId ile bağlı, düzenlemede güncellenir)
+        const prevHomeworks = Array.isArray(s.homeworks) ? s.homeworks : [];
+        let nextHomeworks = prevHomeworks;
+        if (homeworkTitle) {
+          const linkedIdx = prevHomeworks.findIndex((h) => h.sourceLogId === logId || h.id === `loghw-${logId}`);
+          if (linkedIdx >= 0) {
+            nextHomeworks = prevHomeworks.map((h, idx) =>
+              idx === linkedIdx
+                ? { ...h, title: homeworkTitle, due: homeworkDue || h.due || 'Sonraki ders', topicSummary: topicTitle }
+                : h
+            );
+          } else {
+            nextHomeworks = [
               {
                 id: `hw-${nowId}`,
                 sourceLogId: logId,
@@ -385,36 +449,45 @@ export default function TeacherPanel({
                 topicSummary: topicTitle,
                 status: 'Bekliyor',
               },
-              ...(s.homeworks || []),
-            ]
-          : s.homeworks || [];
+              ...prevHomeworks,
+            ];
+          }
+        }
 
         const prevProgress = s.curriculumProgress || { themes: {}, outcomes: {} };
         const nextOutcomes = { ...(prevProgress.outcomes || {}) };
-        if (topicOutcomeCode) {
+        if (isCompleted && topicOutcomeCode) {
           nextOutcomes[topicOutcomeCode] = true;
         }
 
+        // 5) En son tamamlanan ders özeti (paket sayacı yalnızca tamamlananları sayar)
+        const latestCompleted = nextLogs.find(isCountableCompletedLesson) || null;
+        const completedCount = nextLogs.filter(isCountableCompletedLesson).length;
+
         return {
           ...s,
-          attendance,
-          attendanceStatus: attendance,
-          understanding,
-          weeklyNote: parentComment || s.weeklyNote || '',
-          parentQuestion: eveningQuestion || s.parentQuestion || '',
-          lastLessonSummary: {
-            date: lessonDate,
-            topic: topicTitle,
-            understanding,
-            homework: homeworkTitle || '',
-            homeworkDueDate: homeworkTitle ? homeworkDue || '' : '',
-            teacherNote: parentComment || '',
-          },
+          attendance: isCompleted && attendance ? attendance : s.attendance,
+          attendanceStatus: isCompleted && attendance ? attendance : s.attendanceStatus,
+          understanding: isCompleted && understanding ? understanding : s.understanding,
+          weeklyNote: isCompleted && parentComment ? parentComment : s.weeklyNote || '',
+          parentQuestion: isCompleted && eveningQuestion ? eveningQuestion : s.parentQuestion || '',
+          packageUsed: completedCount,
+          lastLessonSummary: latestCompleted
+            ? {
+                date: latestCompleted.date,
+                topic: latestCompleted.topicSummary,
+                understanding: latestCompleted.understanding || 'green',
+                homework: latestCompleted.homework || latestCompleted.homeworkGiven || '',
+                homeworkDueDate: latestCompleted.homeworkDueDate || '',
+                teacherNote: latestCompleted.teacherNote || '',
+              }
+            : s.lastLessonSummary,
           curriculumProgress: {
             themes: prevProgress.themes || {},
             outcomes: nextOutcomes,
           },
-          lessonLogs: [nextLog, ...(s.lessonLogs || [])],
+          plannedLessons: nextPlanned,
+          lessonLogs: nextLogs,
           topics: nextTopics,
           homeworks: nextHomeworks,
         };
@@ -422,22 +495,99 @@ export default function TeacherPanel({
       { silent: true }
     );
 
-    if (adminSession?.token) {
-      await triggerAutomaticNotificationFromAdmin(adminSession.token, {
-        eventType: 'lesson_completed_log',
+    // 6) Öğretmene Özel Gizli Not — YALNIZCA teacher_private_state'e kaydedilir (ASLA site_state'e yazılmaz!)
+    const cleanPrivate = String(privateTeacherNote || '').trim();
+    const existingPrivateIdx = (privateNotes || []).findIndex(
+      (n) => n.lessonId === logId && n.studentCode === student.code
+    );
+    let nextPrivateNotes = [...(privateNotes || [])];
+    if (cleanPrivate) {
+      const noteObj = {
+        id: existingPrivateIdx >= 0 ? nextPrivateNotes[existingPrivateIdx].id : `pnote-${nowId}`,
+        lessonId: logId,
         studentCode: student.code,
-        studentName: student.name,
-        logId,
-        lessonDate,
-        topicSummary: topicTitle,
-        homeworkTitle: homeworkTitle || '',
-        homeworkDueDate: homeworkTitle ? homeworkDue || '' : '',
-        clientHints: { students: nextStudents },
-      });
-      notify(`${student.name} dersi kaydedildi; veli ve öğrenciye bildirim gönderildi.`);
-    } else {
-      notify(`${student.name} dersi kaydedildi.`);
+        date: lessonDate,
+        topic: topicTitle,
+        text: cleanPrivate,
+        updatedAt: new Date().toISOString(),
+      };
+      if (existingPrivateIdx >= 0) {
+        nextPrivateNotes[existingPrivateIdx] = noteObj;
+      } else {
+        nextPrivateNotes = [noteObj, ...nextPrivateNotes];
+      }
+      await handleSavePrivateNotes(nextPrivateNotes);
+    } else if (existingPrivateIdx >= 0) {
+      nextPrivateNotes.splice(existingPrivateIdx, 1);
+      await handleSavePrivateNotes(nextPrivateNotes);
     }
+
+    // 7) İptal veya Telafi durumunda eski hatırlatmayı iptal et ve booked_slots senkronize et
+    if (adminSession?.token) {
+      if (normStatus === 'cancelled' || normStatus === 'makeup') {
+        await cancelScheduledReminderViaApi(adminSession.token, {
+          studentCode: student.code,
+          lessonId: plannedLessonId || logId,
+        });
+        if (lessonDate && lessonTime) {
+          await syncBookedSlotViaApi(adminSession.token, {
+            lessonDate,
+            startTime: normalizeSlotStartHHMM(lessonTime),
+            status: normStatus,
+            slotAction: 'delete',
+          });
+        }
+      } else if (isCompleted && !isEdit) {
+        await triggerAutomaticNotificationFromAdmin(adminSession.token, {
+          eventType: 'lesson_completed_log',
+          studentCode: student.code,
+          studentName: student.name,
+          logId,
+          lessonDate,
+          topicSummary: topicTitle,
+          homeworkTitle: homeworkTitle || '',
+          homeworkDueDate: homeworkTitle ? homeworkDue || '' : '',
+          clientHints: { students: nextStudents },
+        });
+      }
+    }
+
+    notify(
+      isEdit
+        ? `${student.name} ders kaydı güncellendi ve paket sayacı senkronize edildi.`
+        : isCompleted
+          ? `${student.name} dersi tamamlandı; veli ve öğrenciye bildirim gönderildi.`
+          : `${student.name} ders durumu (${normStatus === 'cancelled' ? 'İptal' : normStatus === 'makeup' ? 'Telafi Gerekli' : 'Planlandı'}) kaydedildi.`
+    );
+  };
+
+  // Ders Kaydını Sil (paket sayacını ve gizli notu otomatik geri alır)
+  const handleDeleteLessonLog = async (student, log) => {
+    if (!student?.code || !log?.id) return;
+    await updateStudent(
+      student.code,
+      (s) => {
+        const nextLogs = (s.lessonLogs || []).filter((l) => l.id !== log.id);
+        const nextPlanned = (s.plannedLessons || []).map((ls) =>
+          log.plannedLessonId && ls.id === log.plannedLessonId ? { ...ls, status: 'planned' } : ls
+        );
+        const completedCount = nextLogs.filter(isCountableCompletedLesson).length;
+        return {
+          ...s,
+          lessonLogs: nextLogs,
+          plannedLessons: nextPlanned,
+          packageUsed: completedCount,
+        };
+      },
+      { silent: true }
+    );
+    const nextPriv = (privateNotes || []).filter(
+      (n) => !(n.lessonId === log.id && n.studentCode === student.code)
+    );
+    if (nextPriv.length !== (privateNotes || []).length) {
+      await handleSavePrivateNotes(nextPriv);
+    }
+    notify('Ders kaydı silindi; paket sayacı otomatik güncellendi.');
   };
 
   // Ödev Onayla + XP + Tek Bildirim
@@ -447,7 +597,9 @@ export default function TeacherPanel({
       (s) => ({
         ...s,
         homeworks: (s.homeworks || []).map((h) =>
-          h.id === hw.id ? { ...h, status: 'Tamamlandı', studentSubmitted: false } : h
+          h.id === hw.id
+            ? { ...h, status: 'Tamamlandı', studentSubmitted: false, approvedAt: new Date().toISOString() }
+            : h
         ),
       }),
       { silent: true }
@@ -463,6 +615,205 @@ export default function TeacherPanel({
       });
     }
     notify(`${student.name} ödevi onaylandı ve XP eklendi.`);
+  };
+
+  // Ödev Tekrar Gözden Geçir (Not ekleyerek öğrenci ve veliye geri bildir)
+  const handleRequestHomeworkRevision = async (student, hw, feedbackText = '') => {
+    const cleanFeedback = String(feedbackText || '').trim();
+    const nextStudents = await updateStudent(
+      student.code,
+      (s) => ({
+        ...s,
+        homeworks: (s.homeworks || []).map((h) =>
+          h.id === hw.id
+            ? {
+                ...h,
+                status: 'Tekrar Gözden Geçir',
+                studentSubmitted: false,
+                teacherFeedback: cleanFeedback || 'Lütfen eksik veya hatalı kısımları tekrar kontrol et.',
+              }
+            : h
+        ),
+      }),
+      { silent: true }
+    );
+    if (adminSession?.token) {
+      await triggerAutomaticNotificationFromAdmin(adminSession.token, {
+        eventType: 'homework_revision_requested',
+        studentCode: student.code,
+        studentName: student.name,
+        homeworkId: hw.id,
+        homeworkTitle: hw.title,
+        teacherFeedback: cleanFeedback,
+        clientHints: { students: nextStudents },
+      });
+    }
+    notify(`${student.name} için tekrar gözden geçirme notu iletildi.`);
+  };
+
+  // Merkezi & Atomik Ders Talebi Onayı (Çakışma Kontrolü + Takvim + Öğrenci Sıradaki Ders + Hatırlatma)
+  const handleApproveLessonRequest = async (req, { teacherNote = '', forceOnConflict = false } = {}) => {
+    const targetDate = getNextDateForTurkishDay(req.day);
+    const targetTime = normalizeSlotStartHHMM(req.timeSlot);
+
+    // 1) Çakışma kontrolü
+    if (!forceOnConflict) {
+      const conflict = findLessonConflict({
+        students,
+        date: targetDate,
+        time: targetTime,
+        excludeLessonId: req.targetLessonId || '',
+      });
+      if (conflict) {
+        const proceed =
+          typeof window !== 'undefined'
+            ? window.confirm(
+                `Çakışma Uyarısı: ${targetDate} ${targetTime} saatinde ${conflict.student.name} ile onaylı başka bir ders görünüyor. Yine de onaylamak istiyor musunuz?`
+              )
+            : true;
+        if (!proceed) return;
+      }
+    }
+
+    // Eşleşen öğrenciyi bul (studentCode > telefon > ad)
+    const cleanReqPhone = String(req.phone || '').replace(/\D/g, '').slice(-10);
+    const matchedStudent =
+      (students || []).find(
+        (s) => req.studentCode && String(s.code || '').toUpperCase() === String(req.studentCode).toUpperCase()
+      ) ||
+      (students || []).find(
+        (s) => cleanReqPhone && String(s.parentPhone || '').replace(/\D/g, '').slice(-10) === cleanReqPhone
+      ) ||
+      null;
+
+    // WhatsApp onay mesajını senkron aç (iOS popup engelini aşar)
+    if (req?.phone && req.phone !== 'Portal Talebi' && typeof window !== 'undefined' && typeof buildWhatsAppUrl === 'function') {
+      const waUrl = buildWhatsAppUrl(req.phone, buildLessonRequestApprovalMessage(req, matchedStudent));
+      if (waUrl && waUrl.startsWith('http')) {
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+      }
+    }
+
+    const approvedLessonId = `ls-req-${Date.now()}`;
+    const prevReqs = [...requests];
+    const prevSched = [...schedule];
+    const prevStudents = [...students];
+
+    // 2) Talebi approved yap + takvimde slotu dolu işaretle
+    setRequests((p) =>
+      p.map((r) =>
+        r.id === req.id
+          ? { ...r, status: 'onaylandi', approvedLessonId, teacherNote: teacherNote || r.teacherNote || '' }
+          : r
+      )
+    );
+    await persistScheduleSafe(
+      (schedule || []).map((d) =>
+        d.day === req.day
+          ? {
+              ...d,
+              slots: (d.slots || []).map((s) =>
+                s.time === req.timeSlot ? { ...s, status: 'dolu' } : s
+              ),
+            }
+          : d
+      )
+    );
+
+    // 3) Öğrenci kaydı varsa Sıradaki Ders'i atomik güncelle (erteleme ise eskisini rescheduled yap)
+    let updatedStudents = prevStudents;
+    if (matchedStudent) {
+      const newLessonObj = {
+        id: approvedLessonId,
+        date: targetDate,
+        time: req.timeSlot || targetTime,
+        title:
+          req.requestType === 'makeup'
+            ? 'Telafi Matematik Dersi'
+            : req.requestType === 'reschedule'
+              ? 'Ertelenen Matematik Dersi'
+              : 'Onaylı Özel Ders',
+        lessonType: req.lessonType || 'Online',
+        status: 'planned',
+      };
+      updatedStudents = await updateStudent(
+        matchedStudent.code,
+        (s) => {
+          const prevPlanned = Array.isArray(s.plannedLessons) ? s.plannedLessons : [];
+          const mappedOld =
+            req.requestType === 'reschedule' && req.targetLessonId
+              ? prevPlanned.map((ls) =>
+                  ls.id === req.targetLessonId ? { ...ls, status: 'rescheduled' } : ls
+                )
+              : prevPlanned;
+          return {
+            ...s,
+            plannedLessons: [newLessonObj, ...mappedOld],
+          };
+        },
+        { silent: true }
+      );
+    }
+
+    // 4) Sunucu senkronizasyonu: lesson_requests + booked_slots + scheduled_notifications
+    try {
+      await updateLessonRequestViaApi(adminSession?.token, req.id, 'onaylandi', prevReqs, {
+        approvedLessonId,
+        teacherNote,
+      });
+      if (adminSession?.token) {
+        await syncBookedSlotViaApi(adminSession.token, {
+          lessonDate: targetDate,
+          startTime: targetTime,
+          status: 'booked',
+          studentName: matchedStudent?.name || req.parentName,
+        });
+        if (matchedStudent) {
+          if (req.requestType === 'reschedule' && req.targetLessonId) {
+            await cancelScheduledReminderViaApi(adminSession.token, {
+              studentCode: matchedStudent.code,
+              lessonId: req.targetLessonId,
+            });
+          }
+          await triggerAutomaticNotificationFromAdmin(adminSession.token, {
+            eventType: 'lesson_scheduled',
+            studentCode: matchedStudent.code,
+            studentName: matchedStudent.name,
+            lessonId: approvedLessonId,
+            lessonDate: targetDate,
+            lessonTime: targetTime,
+            lessonTitle: `${req.day} ${req.timeSlot} Birebir Matematik Dersi`,
+            clientHints: { students: updatedStudents },
+          }).catch(() => {});
+        }
+      }
+      notify(`${req.parentName} talebi onaylandı; takvim, öğrenci programı ve hatırlatma senkronize edildi.`);
+    } catch (err) {
+      setRequests(prevReqs);
+      await persistScheduleSafe(prevSched);
+      notify(err?.message || 'Talep onaylanırken hata oluştu.', 'error');
+    }
+  };
+
+  // Talep durumu güncelleme (Alternatif Saat / Reddedildi)
+  const handleUpdateRequestStatus = async (req, nextStatus, teacherNote = '') => {
+    const prevReqs = [...requests];
+    setRequests((p) =>
+      p.map((r) => (r.id === req.id ? { ...r, status: nextStatus, teacherNote } : r))
+    );
+    try {
+      await updateLessonRequestViaApi(adminSession?.token, req.id, nextStatus, prevReqs, {
+        teacherNote,
+      });
+      notify(
+        nextStatus === 'alternatif'
+          ? 'Alternatif saat notu veliye iletildi.'
+          : 'Talep durumu güncellendi.'
+      );
+    } catch (err) {
+      setRequests(prevReqs);
+      notify(err?.message || 'Talep güncellenemedi.', 'error');
+    }
   };
 
   // Yerinde Soru Yanıtla
@@ -962,7 +1313,7 @@ export default function TeacherPanel({
                     reviews={reviews}
                     buildWhatsAppUrl={buildWhatsAppUrl}
                     settings={settings}
-                    onOpenFinishLesson={(st) => setFinishLessonStudent(st)}
+                    onOpenFinishLesson={(st, opts = {}) => openUnifiedLessonModal(st, opts)}
                     onOpenAddStudentWithName={(name) => {
                       const codeBase = String(name || 'OGRENCI')
                         .toUpperCase()
@@ -985,51 +1336,8 @@ export default function TeacherPanel({
                       setRescheduleDate(ls.date || '');
                       setRescheduleTime(ls.time || '');
                     }}
-                    onApproveRequest={async (req) => {
-                      const prevReqs = [...requests];
-                      const prevSched = [...schedule];
-                      // Veli telefonu varsa tıklama anında senkron olarak WhatsApp onay mesajını aç (iOS Safari popup engelini aşar)
-                      if (req?.phone && typeof window !== 'undefined' && typeof buildWhatsAppUrl === 'function') {
-                        const cleanReqPhone = String(req.phone).replace(/\D/g, '').slice(-10);
-                        const matchedStudent = (students || []).find(
-                          (s) => cleanReqPhone && String(s.parentPhone || '').replace(/\D/g, '').slice(-10) === cleanReqPhone
-                        );
-                        const waUrl = buildWhatsAppUrl(
-                          req.phone,
-                          buildLessonRequestApprovalMessage(req, matchedStudent)
-                        );
-                        if (waUrl && waUrl.startsWith('http')) {
-                          window.open(waUrl, '_blank', 'noopener,noreferrer');
-                        }
-                      }
-                      scheduleUndo({
-                        label: `${req.parentName} talebi onaylandı`,
-                        applyImmediate: async () => {
-                          setRequests((p) =>
-                            p.map((r) => (r.id === req.id ? { ...r, status: 'onaylandi' } : r))
-                          );
-                          await persistScheduleSafe(
-                            schedule.map((d) =>
-                              d.day === req.day
-                                ? {
-                                    ...d,
-                                    slots: d.slots.map((s) =>
-                                      s.time === req.timeSlot ? { ...s, status: 'dolu' } : s
-                                    ),
-                                  }
-                                : d
-                            )
-                          );
-                        },
-                        commitAfterUndo: async () => {
-                          await updateLessonRequestViaApi(adminSession?.token, req.id, 'onaylandi', prevReqs);
-                        },
-                        undo: async () => {
-                          setRequests(prevReqs);
-                          await persistScheduleSafe(prevSched);
-                        },
-                      });
-                    }}
+                    onApproveRequest={handleApproveLessonRequest}
+                    onUpdateRequestStatus={handleUpdateRequestStatus}
                     onDeleteRequest={(req) => {
                       const prevReqs = [...requests];
                       scheduleUndo({
@@ -1042,6 +1350,7 @@ export default function TeacherPanel({
                     }}
                     onQuickAnswerQuestion={handleQuickAnswerQuestion}
                     onApproveHomework={handleApproveHomework}
+                    onRequestHomeworkRevision={handleRequestHomeworkRevision}
                     onApproveReview={async (rev) => {
                       const next = (reviews || []).map((r) =>
                         r.id === rev.id ? { ...r, status: 'approved' } : r
@@ -1079,12 +1388,15 @@ export default function TeacherPanel({
                     setStudentSubTab={setStudentSubTab}
                     adminSession={adminSession}
                     payments={payments}
+                    privateNotes={privateNotes}
+                    onSavePrivateNotes={handleSavePrivateNotes}
                     needsMigration={needsMigration}
                     templates={templates}
                     onSavePayments={handleSavePayments}
                     onScheduleUndo={scheduleUndo}
                     onOpenAddStudent={() => setAddStudentOpen(true)}
-                    onOpenFinishLesson={(st) => setFinishLessonStudent(st)}
+                    onOpenFinishLesson={(st, opts = {}) => openUnifiedLessonModal(st, opts)}
+                    onDeleteLessonLog={handleDeleteLessonLog}
                     ScoreChart={ScoreChart}
                     onOpenWorksheetGenerator={(st) => onOpenWorksheetGenerator(st)}
                     onOpenAiGenerator={onOpenAiGenerator}
@@ -1117,6 +1429,7 @@ export default function TeacherPanel({
                       notify('Ders kaydı işlendi; veli ve öğrenciye bildirildi.');
                     }}
                     onApproveHomework={handleApproveHomework}
+                    onRequestHomeworkRevision={handleRequestHomeworkRevision}
                     onAddHomework={async (st, title, due) => {
                       const hwId = `hw-${Date.now()}`;
                       const next = await updateStudent(
@@ -1216,8 +1529,11 @@ export default function TeacherPanel({
                   <TeacherCalendarView
                     schedule={schedule}
                     students={students}
+                    requests={requests}
                     weeklyLessons={weeklyLessons}
                     onUpdateWeeklyLessons={handleUpdateWeeklyLessons}
+                    onOpenFinishLesson={(st, opts = {}) => openUnifiedLessonModal(st, opts)}
+                    onApproveRequest={handleApproveLessonRequest}
                     onToggleSlot={async (dayName, slotId) => {
                       const next = (schedule || []).map((d) =>
                         d.day === dayName
@@ -1277,7 +1593,23 @@ export default function TeacherPanel({
                       scheduleUndo({
                         label: `${st.name} planlı dersi silindi`,
                         applyImmediate: () => setStudents(next),
-                        commitAfterUndo: () => persistStudentsSafe(next),
+                        commitAfterUndo: async () => {
+                          await persistStudentsSafe(next);
+                          if (adminSession?.token) {
+                            await cancelScheduledReminderViaApi(adminSession.token, {
+                              studentCode: st.code,
+                              lessonId: ls.id,
+                            });
+                            if (ls.date && ls.time) {
+                              await syncBookedSlotViaApi(adminSession.token, {
+                                lessonDate: ls.date,
+                                startTime: normalizeSlotStartHHMM(ls.time),
+                                status: 'cancelled',
+                                slotAction: 'delete',
+                              });
+                            }
+                          }
+                        },
                         undo: () => persistStudentsSafe(prev),
                       });
                     }}
@@ -1453,13 +1785,25 @@ export default function TeacherPanel({
         </div>
       )}
 
-      {/* DERSİ BİTİR MODALI */}
+      {/* BİRLEŞİK DERS YÖNETİMİ MODALI */}
       <FinishLessonModal
-        open={Boolean(finishLessonStudent)}
-        student={finishLessonStudent}
-        onClose={() => setFinishLessonStudent(null)}
+        open={Boolean(finishLessonCtx?.student)}
+        student={finishLessonCtx?.student || null}
+        plannedLesson={finishLessonCtx?.plannedLesson || null}
+        existingLog={finishLessonCtx?.existingLog || null}
+        existingPrivateNote={
+          finishLessonCtx?.existingLog?.id
+            ? (privateNotes || []).find(
+                (n) =>
+                  n.lessonId === finishLessonCtx.existingLog.id &&
+                  n.studentCode === finishLessonCtx.student?.code
+              )?.text || ''
+            : ''
+        }
+        onClose={() => setFinishLessonCtx(null)}
         templates={templates}
         onSaveAndNotify={handleFinishLessonSave}
+        onDeleteLesson={handleDeleteLessonLog}
         onQuickPlanNextTopic={async (st, entry) => {
           await handlePlanLessonsBulk([st.code], [entry]);
         }}
@@ -1752,17 +2096,49 @@ export default function TeacherPanel({
                   return;
                 }
                 const { student, lesson } = rescheduleTarget;
+                const oldDate = lesson.date;
+                const oldTime = lesson.time;
+                const conflict = findLessonConflict({
+                  students,
+                  date: rescheduleDate,
+                  time: rescheduleTime,
+                  excludeLessonId: lesson.id,
+                });
+                if (conflict && typeof window !== 'undefined') {
+                  const ok = window.confirm(
+                    `Çakışma Uyarısı: ${rescheduleDate} ${rescheduleTime} saatinde ${conflict.student.name} ile ders görünüyor. Yine de taşımak istiyor musunuz?`
+                  );
+                  if (!ok) return;
+                }
                 const nextStudents = await updateStudent(
                   student.code,
                   (s) => ({
                     ...s,
                     plannedLessons: (s.plannedLessons || []).map((l) =>
-                      l.id === lesson.id ? { ...l, date: rescheduleDate, time: rescheduleTime } : l
+                      l.id === lesson.id ? { ...l, date: rescheduleDate, time: rescheduleTime, status: 'planned' } : l
                     ),
                   }),
                   { silent: true }
                 );
                 if (adminSession?.token) {
+                  await cancelScheduledReminderViaApi(adminSession.token, {
+                    studentCode: student.code,
+                    lessonId: lesson.id,
+                  });
+                  if (oldDate && oldTime) {
+                    await syncBookedSlotViaApi(adminSession.token, {
+                      lessonDate: oldDate,
+                      startTime: normalizeSlotStartHHMM(oldTime),
+                      status: 'rescheduled',
+                      slotAction: 'delete',
+                    });
+                  }
+                  await syncBookedSlotViaApi(adminSession.token, {
+                    lessonDate: rescheduleDate,
+                    startTime: normalizeSlotStartHHMM(rescheduleTime),
+                    status: 'booked',
+                    studentName: student.name,
+                  });
                   await triggerAutomaticNotificationFromAdmin(adminSession.token, {
                     eventType: 'lesson_scheduled',
                     studentCode: student.code,
@@ -1775,7 +2151,7 @@ export default function TeacherPanel({
                   }).catch(() => {});
                 }
                 setRescheduleTarget(null);
-                notify('Ders yeni saate ertelendi.');
+                notify('Ders yeni saate ertelendi; eski hatırlatma iptal edilip yenisi planlandı.');
               }}
               className="w-full min-h-[48px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold"
             >

@@ -86,6 +86,11 @@ export async function loadAllSiteState(defaults) {
             day: r.day,
             timeSlot: r.time_slot,
             note: r.note || '',
+            studentCode: r.student_code || '',
+            requestType: r.request_type || 'new',
+            targetLessonId: r.target_lesson_id || '',
+            teacherNote: r.teacher_note || '',
+            approvedLessonId: r.approved_lesson_id || '',
             status: r.status || 'bekliyor',
             createdAt: r.created_at,
           }))

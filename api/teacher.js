@@ -1,8 +1,10 @@
 import {
+  cancelScheduledRemindersByLesson,
   deleteAdminLessonRequest,
   getTeacherPrivateState,
   saveAdminSiteStateKey,
   saveTeacherPrivateState,
+  syncBookedSlotRecord,
   updateAdminLessonRequestStatus,
 } from '../server/dataStore.js';
 import { extractSessionFromReq } from '../server/authToken.js';
@@ -61,6 +63,7 @@ export default async function handler(req, res) {
       const result = await saveTeacherPrivateState(teacherId, {
         payments: body?.payments,
         templates: body?.templates,
+        privateNotes: body?.privateNotes,
       });
       return sendJson(res, 200, result);
     }
@@ -75,7 +78,10 @@ export default async function handler(req, res) {
       const id = String(body?.id || '').trim();
       const status = String(body?.status || 'onaylandi').trim();
       if (!id) return sendJson(res, 400, { ok: false, error: 'Talep kimliği gerekli.' });
-      const result = await updateAdminLessonRequestStatus(id, status);
+      const result = await updateAdminLessonRequestStatus(id, status, {
+        teacherNote: body?.teacherNote,
+        approvedLessonId: body?.approvedLessonId,
+      });
       return sendJson(res, 200, result);
     }
 
@@ -83,6 +89,27 @@ export default async function handler(req, res) {
       const id = String(body?.id || '').trim();
       if (!id) return sendJson(res, 400, { ok: false, error: 'Talep kimliği gerekli.' });
       const result = await deleteAdminLessonRequest(id);
+      return sendJson(res, 200, result);
+    }
+
+    if (action === 'cancel_scheduled_reminder') {
+      const result = await cancelScheduledRemindersByLesson({
+        teacherId,
+        studentCode: body?.studentCode,
+        lessonId: body?.lessonId,
+      });
+      return sendJson(res, 200, result);
+    }
+
+    if (action === 'sync_booked_slot') {
+      const result = await syncBookedSlotRecord({
+        lessonDate: body?.lessonDate,
+        startTime: body?.startTime,
+        endTime: body?.endTime,
+        status: body?.status,
+        studentName: body?.studentName,
+        action: body?.slotAction || 'upsert',
+      });
       return sendJson(res, 200, result);
     }
 
